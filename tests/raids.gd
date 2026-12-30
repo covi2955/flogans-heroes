@@ -91,6 +91,8 @@ func test_theft():
 	check(game.stock.wood==1 and game.stock.caught==2,"facing away and bribe protect thief")
 	otto.yaw = 0.0
 	otto.bribe = 120.0
+	# Start a fresh suspicion reading after the two confirmed alarms above.
+	game.clock.alarm = 0.0
 	dog.pos = Vector3(8,0,1)
 	dog.bribe = 0.0
 	var suspicion = game.clock.alarm

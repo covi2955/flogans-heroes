@@ -15,6 +15,10 @@ const INK := Color("283540")
 const UP := Vector3.UP
 const RIGHT := Vector3.RIGHT
 const OUT := Vector3.BACK
+const CONTACT := Vector3(-20, 0, -54)
+const BUNKER := Vector3(3.4, 0, 16.15)
+const BUNKER_WIDTH := 5.4
+const BUNKER_DEPTH := 3.0
 
 var props: Dictionary = {}
 var jail := Vector3(12, 0.1, 9)
@@ -23,6 +27,8 @@ var _structures: Dictionary = {}
 var _batches: Dictionary = {}
 var _meshes: Dictionary = {}
 var _random := RandomNumberGenerator.new()
+var _dispatch: Node3D
+var _dossier: Node3D
 
 
 func build() -> void:
@@ -43,14 +49,16 @@ func build() -> void:
 	_landscape()
 	_fence()
 	_building("barracks", "BARRACKS   01", -12, 9, BLUE)
-	_building("mess", "MESS HALL", -12, -9, RED)
+	_building("mess", "MESS & REC HALL", -12, -9, RED)
 	_building("klink", "THE KLINK", 12, 9, IRON)
-	_building("office", "DUTY OFFICE", 12, -9, GREEN)
+	_building("office", "COMMANDANT'S OFFICE", 12, -9, GREEN)
 	_yard()
 	_village()
+	_rendezvous()
 	for sx in [-1, 1]:
 		for sz in [-1, 1]:
 			_tower(sx, sz)
+	_ammunition_bunker()
 	_flush()
 
 
@@ -194,6 +202,10 @@ func _landscape() -> void:
 		if (absf(p.x) < 27 and absf(p.z) < 21) or (absf(p.x) < 16 and p.z < 0):
 			continue
 		var size := _random.randf_range(0.4, 2.4)
+		# Leave the approach to the contact clear without changing the RNG
+		# sequence (or any other rocks in a saved world).
+		if p.distance_squared_to(CONTACT) < 25:
+			p -= RIGHT * 5
 		_shape(self, "rock", p, Vector3(size, size * 0.65, size * 0.77), _shade(Color("86918a")), Basis(OUT, _random.randf_range(-0.3, 0.3)))
 		if size > 1.4:
 			_solid(self, p, Vector3(size * 0.57, size * 0.52, size * 0.5))
@@ -374,7 +386,9 @@ func _furnish(id: String, n: Node3D) -> void:
 			for side in [-1, 1]:
 				_table(n, Vector3(side * 4.2, 0, 0), 1.25, 4.1)
 				_barrel(n, Vector3(side * 4.71, 0, -3.32))
+			_checkers(_group(n, Vector3(4.2, 0.92, 0)))
 		"office":
+			_commandants_desk(n)
 			_register("duty", "duty", Vector3(12, 1.14, -7), "Extra duty")
 			_table(n, Vector3(0, 0, 2), 2.66, 1)
 			_plaque(n, Vector3(0, 0.73, 2.52), "SIGN IN", 0.21, GREEN)
@@ -390,6 +404,78 @@ func _furnish(id: String, n: Node3D) -> void:
 					_box(n, Vector3(side * 0.99, 1.8 + i * 0.47, -4.11), Vector3(1, 0.67, 0.02), _tint_for_map(side, i))
 				_crate(n, Vector3(side * 4.8, 0, -3.4), PLANK)
 				_crate(n, Vector3(side * 4.8, 0.84, -3.4), GREEN, false)
+
+
+func _checkers(board: Node3D) -> void:
+	_box(board, UP * 0.02, Vector3(1.1, 0.04, 1.1), BEAM)
+	_box(board, UP * 0.042, Vector3(1, 0.004, 1), CANVAS)
+	for row in 8:
+		for file in range(row % 2, 8, 2):
+			var square := Vector3((file - 3.5) / 8, 0.045, (row - 3.5) / 8)
+			_box(board, square, Vector3(0.125, 0.005, 0.125), GREEN)
+			if row in [3, 4]:
+				continue
+			var tint := RED if row < 3 else INK
+			_shape(board, "pole", square + UP * 0.021, Vector3(0.101, 0.038, 0.101), tint)
+			_shape(board, "pole", square + UP * 0.042, Vector3(0.077, 0.008, 0.077), tint.lightened(0.15))
+
+
+func _commandants_desk(office: Node3D) -> void:
+	var desk := _group(office, Vector3(0, 0, -2))
+	_register("intel", "intel", office.transform * desk.position + UP * 1.1, "Commandant's desk")
+	_table(desk, Vector3.ZERO, 2.64, 1.08)
+	_box(desk, Vector3(0, 0.44, 0.38), Vector3(2.31, 0.69, 0.13), BEAM)
+	_plaque(desk, Vector3(0, 0.53, 0.48), " COMMANDANT ", 0.18, GREEN)
+	_box(desk, UP * 0.928, Vector3(1.42, 0.016, 0.91), GREEN.darkened(0.24))
+	_desk_phone(_group(desk, Vector3(-0.97, 0.92, 0.06), 0.43))
+	# Brass banker's lamp.
+	var lamp := _group(desk, Vector3(0.98, 0.92, -0.15), -0.35)
+	_shape(lamp, "pole", UP * 0.026, Vector3(0.33, 0.052, 0.33), IRON)
+	_shape(lamp, "pole", UP * 0.27, Vector3(0.05, 0.5, 0.05), GOLD)
+	_shape(lamp, "pole", UP * 0.54, Vector3(0.225, 0.45, 0.225), GREEN, Basis(OUT, PI / 2))
+	_box(lamp, UP * 0.459, Vector3(0.4, 0.04, 0.21), Color("ffed99"))
+	_dispatch = _folder(desk, false)
+	_dossier = _folder(desk, true)
+	set_intel_available(true, false)
+
+
+func _desk_phone(phone: Node3D) -> void:
+	var black := Color("25252e")
+	_box(phone, UP * 0.061, Vector3(0.39, 0.12, 0.32), black)
+	_box(phone, Vector3(0, 0.146, -0.091), Vector3(0.32, 0.149, 0.12), INK)
+	var dial := _group(phone, Vector3(0, 0.128, 0.051))
+	dial.rotation.x = 0.39
+	_shape(dial, "pole", Vector3.ZERO, Vector3(0.199, 0.025, 0.199), LIGHT)
+	_shape(dial, "pole", UP * 0.014, Vector3(0.079, 0.01, 0.079), CANVAS)
+	for i in 10:
+		var p := Vector3(0.071, 0.014, 0).rotated(UP, i * TAU / 10)
+		_shape(dial, "pole", p, Vector3(0.026, 0.011, 0.026), black)
+	_shape(phone, "pole", Vector3(0, 0.248, -0.088), Vector3(0.072, 0.406, 0.072), black, Basis(OUT, PI / 2))
+	for side in [-1, 1]:
+		_shape(phone, "rock", Vector3(0.197 * side, 0.215, -0.088), Vector3(0.151, 0.138, 0.151), black)
+
+
+func _folder(desk: Node3D, large: bool) -> Node3D:
+	var folder := _group(desk, Vector3(0, 0.936, 0.052), -0.11 if large else 0.14)
+	var tint := RED if large else GOLD
+	var height := 0.193 if large else 0.058
+	if large:
+		folder.scale = Vector3(1.32, 1, 1.32)
+	_box(folder, UP * height / 2, Vector3(0.59, height, 0.44), CANVAS)
+	for y in [0.01, height]:
+		_box(folder, UP * y, Vector3(0.63, 0.02, 0.47), tint)
+	_box(folder, Vector3(-0.174, height, -0.245), Vector3(0.221, 0.021, 0.063), tint)
+	_box(folder, Vector3(-0.221, height / 2, 0), Vector3(0.051, height + 0.03, 0.477), BEAM)
+	var stamp := _group(folder, Vector3(0.058, height + 0.013, 0), -0.18)
+	stamp.rotation.x = -PI / 2
+	_box(stamp, Vector3.ZERO, Vector3(0.386, 0.119, 0.005), CANVAS)
+	_text(stamp, OUT * 0.005, "TOP SECRET" if large else "SECRET", 0.055 if large else 0.073, RED)
+	return folder
+
+
+func set_intel_available(normal: bool, large: bool) -> void:
+	_dispatch.visible = normal and not large
+	_dossier.visible = large
 
 
 func _barrack_front() -> void:
@@ -663,6 +749,82 @@ func _flags(a: Vector3, b: Vector3) -> void:
 		_line(self, start, end, 0.024, BEAM)
 		_shape(self, "roof", (start + end) * 0.5 - UP * 0.205, Vector3(0.07, 0.41, 0.53), [RED, CANVAS, BLUE, GOLD][k % 4], Basis(RIGHT, PI))
 		start=end
+
+
+static func in_bunker(pos: Vector3) -> bool:
+	var d := pos - BUNKER
+	return d.y >= -0.5 and d.y < 2.78 and absf(d.x) < BUNKER_WIDTH / 2 and absf(d.z) < BUNKER_DEPTH / 2
+
+
+func _ammunition_bunker() -> void:
+	# Face the parade ground. Leave the east-west patrol lane at z=14 open.
+	const CONCRETE := Color("838d83")
+	const OLIVE := Color("596142")
+	const DOOR := 2.2
+	var n := _group(self, BUNKER, PI)
+	n.name = "AmmunitionBunker"
+	var front := BUNKER_DEPTH / 2 - 0.1
+	var panel := (BUNKER_WIDTH - DOOR) / 2
+	var sections := [
+		[Vector3(0, 1.39, -front), Vector3(BUNKER_WIDTH, 2.78, 0.2)],
+		[Vector3(0, 2.51, front), Vector3(DOOR, 0.54, 0.2)],
+		[Vector3(0, 2.91, 0), Vector3(BUNKER_WIDTH + 0.27, 0.26, BUNKER_DEPTH + 0.25)],
+	]
+	for side in [-1, 1]:
+		var x: float = (BUNKER_WIDTH / 2 - 0.1) * side
+		sections.append([Vector3(x, 1.39, 0), Vector3(0.2, 2.78, BUNKER_DEPTH - 0.4)])
+		sections.append([Vector3((DOOR + panel) * 0.5 * side, 1.39, front), Vector3(panel, 2.78, 0.2)])
+		_box(n, Vector3(x, 1.39, front + 0.11), Vector3(0.21, 2.78, 0.11), IRON)
+		var jamb := Vector3((DOOR / 2 + 0.078) * side, 1.13, front + 0.08)
+		_box(n, jamb, Vector3(0.16, 2.26, 0.34), INK)
+		for i in 8:
+			_box(n, jamb + Vector3(0, i * 0.27 - 0.95, 0.176), Vector3(0.187, 0.125, 0.016),
+				GOLD, Basis(OUT, side * 0.52))
+		for level in (2 if side < 0 else 1):
+			var crate := Vector3(side * 1.64, 0.86 * level, -0.75)
+			_crate(n, crate, OLIVE)
+			_text(n, crate + Vector3(0, 0.33, 0.49), "AMMO", 0.186)
+	for section in sections:
+		_box(n, section[0], section[1], CONCRETE)
+		_solid(n, section[0], section[1])
+	# A staggered row of sandbags along the low concrete roof.
+	for level in 2:
+		for k in (7 - level):
+			var p := Vector3((k - 3 + 0.5 * level) * 0.77, 3.15 + level * 0.21, 1.15)
+			_shape(n, "rock", p, Vector3(0.83, 0.25, 0.66), _shade(Color("b5a773")))
+	_plaque(n, Vector3(0, 2.54, front + 0.17), "AMMO BUNKER", 0.298, RED)
+	_plaque(n, Vector3(1.89, 1.54, front + 0.18), "OFF LIMITS", 0.154, RED)
+	_box(n, Vector3(-1.9, 1.52, front + 0.15), Vector3(0.74, 0.74, 0.054), GOLD, Basis(OUT, PI/4))
+	_text(n, Vector3(-1.9, 1.52, front + 0.19), "!", 0.7, INK)
+	_lamp(n, Vector3(0, 2.49, 0))
+	var glow := OmniLight3D.new()
+	n.add_child(glow)
+	glow.position = UP * 2.26
+	glow.omni_range = 3.8
+	glow.light_energy = 1.5
+	glow.light_color = Color("ffdf9f")
+
+
+func _rendezvous() -> void:
+	var post := _group(self, CONTACT, 0.84)
+	_register("spy", "spy", CONTACT + UP * 1.25, "American spy")
+	var agent := preload("res://contact.gd").new()
+	post.add_child(agent)
+	agent.rotation.y = PI
+	agent.build("spy", 1)
+	# Stop feet and new dig sites without intercepting interaction rays.
+	_solid(post, UP * 0.46, Vector3(0.59, 0.92, 0.49))
+	var mailbox := _group(post, Vector3(1.25, 0, -0.2))
+	_solid(mailbox, UP * 0.83 + OUT * 0.19, Vector3(0.67, 1.66, 0.55))
+	_box(mailbox, UP * 1.42, Vector3(0.19, 2.84, 0.19), BEAM)
+	_box(mailbox, UP * 1.28 + OUT * 0.22, Vector3(0.67, 0.75, 0.48), BLUE)
+	_box(mailbox, UP * 1.66 + OUT * 0.22, Vector3(0.72, 0.11, 0.54), INK)
+	_box(mailbox, UP * 1.47 + OUT * 0.47, Vector3(0.47, 0.075, 0.025), INK)
+	_box(mailbox, UP * 1.19 + OUT * 0.47, Vector3(0.33, 0.2, 0.025), CANVAS)
+	for side in [-1, 1]:
+		_line(mailbox, Vector3(0, 1.16, 0.484), Vector3(side * 0.16, 1.28, 0.484), 0.014, BLUE)
+	_plaque(mailbox, UP * 2.31 + OUT * 0.1, "POST", 0.27, BLUE)
+	_lamp(mailbox, UP * 3.02)
 
 
 func _village() -> void:

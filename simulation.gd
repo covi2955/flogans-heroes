@@ -1,5 +1,8 @@
 extends Node3D
 ## Host-owned camp rules. State is deliberately separate from local camera and UI.
+const Casual = preload("res://casual.gd")
+var search = preload("res://search_party.gd").new()
+var intel = preload("res://intelligence.gd").new()
 const Pawn = preload("res://pawn.gd")
 const Link = preload("res://link.gd")
 const Patrol = preload("res://patrol.gd")
@@ -52,6 +55,8 @@ func add_pow(id:int,label:String):
 		var record = resume_state[label]
 		p.warp(record.pos)
 		p.state.merge(record.s,true)
+		intel.cancel(p)
+		Casual.stop(p)
 		resume_state.erase(label)
 	if link.host:
 		tell(label + " signed in.","ping")
@@ -60,7 +65,7 @@ func remove_pow(id:int):
 	if players.has(id):
 		var p = players[id]
 		if link.host:
-			if p.state.jail>0 or p.state.wanted or p.state.capture>0:
+			if p.state.jail>0 or p.state.wanted or p.state.capture>0 or p.state.packet!="":
 				resume_state[p.state.name] = {"s":p.state,"pos":p.position}
 			tell.call_deferred(p.state.name + " clocked out.","ping")
 		p.queue_free()
@@ -82,13 +87,15 @@ func snapshot() -> Dictionary:
 	for id in players:
 		var p = players[id]
 		poses[id] = [p.position,p.yaw,p.velocity,p.sneak,p.state]
-	return {"players":poses,"stock":stock,"clock":clock,"guards":patrol.guards,"jobs":machines}
+	return {"players":poses,"stock":stock,"clock":clock,"guards":patrol.guards,"jobs":machines,"intel":intel.data,"search":search.data}
 
 func receive_state(data:Dictionary):
 	stock = data.stock
 	clock = data.clock
 	patrol.guards = data.guards
 	machines = data.jobs
+	intel.data = data.intel
+	search.data = data.search
 	for id in players.keys():
 		if not data.players.has(id):
 			remove_pow(id)
@@ -121,7 +128,7 @@ func save_game():
 	var f = FileAccess.open(save_path+".tmp",FileAccess.WRITE)
 	if not f:
 		return
-	f.store_var({"map":map_data(),"stock":stock,"clock":clock,"players":records,"jobs":machines,"guards":patrol.guards,"klink_seconds":klink_seconds})
+	f.store_var({"map":map_data(),"stock":stock,"clock":clock,"players":records,"jobs":machines,"guards":patrol.guards,"klink_seconds":klink_seconds,"intel":intel.data,"search":search.data})
 	f.close()
 	DirAccess.rename_absolute(ProjectSettings.globalize_path(save_path+".tmp"),ProjectSettings.globalize_path(save_path))
 
@@ -137,6 +144,8 @@ func load_game():
 	stock = saved.stock
 	clock = saved.clock
 	machines = saved.jobs
+	intel.data = intel.EMPTY.merged(saved.get("intel",{}),true)
+	search.data = saved.get("search",{})
 	patrol.restore(saved.guards)
 	resume_state = saved.players
 	return true
@@ -146,6 +155,10 @@ func tell(line:String,sound:String="ping",id:int=0):
 
 func inside(pos:Vector3):
 	return absf(pos.x)<24 and absf(pos.z)<18
+
+func office_restricted(pos:Vector3) -> bool:
+	# The public counter just inside the door is required for extra duty.
+	return pos.y>=-0.5 and absf(pos.x-12)<6 and pos.z < -8 and pos.z > -13.5
 
 func in_barracks(pos:Vector3):
 	return absf(pos.x+12)<6 and absf(pos.z-9)<4.5
@@ -165,6 +178,13 @@ func raise_alarm(amount:float):
 	if clock.alarm >= 100 and clock.phase=="FREE" and clock.grace <= 0:
 		roll_call()
 
+# A confirmed incident bypasses suspicion cooldown. Additional witnesses
+# cannot extend the deadline or cancel a search that is already underway.
+func sound_alarm():
+	clock.alarm = 100.0
+	if clock.phase=="FREE":
+		roll_call()
+
 func roll_call():
 	clock.phase = "ROLL CALL"
 	clock.wait = 40.0
@@ -177,6 +197,11 @@ func punish(p,reason:String):
 	if s.jail>0 or s.capture>0:
 		return
 	stock.caught += 1
+	intel.cancel(p)
+	Casual.stop(p)
+	if s.packet!="":
+		reason += " • Packet seized"
+		s.packet = ""
 	s.wanted = false
 	s.rescued = false
 	s.heat = 0.0
@@ -247,8 +272,9 @@ func _tick_pow(p,dt:float):
 	if s.capture>0:
 		_capture(p,dt)
 		return
-	if s.busy<=0 and s.jail<=0:
-		s.hand = "shovel" if stock.shovel else "spoon"
+	Casual.tick(p,dt)
+	if s.busy<=0 and s.jail<=0 and s.emote=="":
+		s.hand = s.packet if s.packet!="" else ("shovel" if stock.shovel else "spoon")
 	if s.jail>0:
 		s.jail = maxf(0,s.jail-dt)
 		if s.jail<=0:
@@ -266,6 +292,7 @@ func _tick_pow(p,dt:float):
 	p.walk(dt)
 
 func _destroy(removed:Dictionary, raid:bool):
+	intel.discard(removed)
 	tunnels.discard(removed)
 	terrain.collapse_many(removed.keys())
 	for cell in removed:
@@ -325,9 +352,15 @@ func simulate(dt:float):
 		feet.append(p.position)
 	balls.tick(dt)
 	patrol.tick(dt)
+	search.tick(dt)
+	intel.tick(dt)
 	for g in patrol.guards:
 		if g.pos.y >= 0:
 			feet.append(g.pos)
+	if not search.data.is_empty():
+		for member in search.data.dogs+[search.data.handler]:
+			if member.pos.y>=0 and (not member.dog or clock.phase=="SEARCH"):
+				feet.append(member.pos)
 	for cell in terrain.tick(dt,feet):
 		cave_in(cell)
 	for job in machines.values():

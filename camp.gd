@@ -5,7 +5,7 @@ const Machine = preload("res://machine.gd")
 const KEYS = {
 	KEY_E:"use",KEY_Q:"drink",KEY_X:"whistle",KEY_G:"scatter",KEY_F:"cover",KEY_C:"cycle_cover",
 	KEY_R:"climb",KEY_SPACE:"jump",KEY_1:"press",KEY_2:"still",KEY_3:"mill",
-	KEY_B:"bulkhead",KEY_4:"shovel",KEY_5:"bottle"
+	KEY_B:"bulkhead",KEY_4:"shovel",KEY_5:"bottle",KEY_6:"radio",KEY_7:"antenna"
 }
 var ui = preload("res://ui.gd").new()
 var music = preload("res://score.gd").new()
@@ -19,6 +19,7 @@ var hands
 var me
 var airman
 var guard_models = []
+var guard_labels := []
 var backdrop = []
 var yaw := 0.0
 var tilt := 0.0
@@ -41,6 +42,8 @@ func _ready():
 	add_child(world)
 	world.build()
 	patrol.setup(self)
+	add_child(intel)
+	add_child(search)
 	add_child(sounds)
 	add_child(music)
 	add_child(comms)
@@ -59,6 +62,15 @@ func _ready():
 	for g in patrol.guards:
 		var a = character(self,"dog" if g.dog else "guard",guard_models.size(),g.pos)
 		guard_models.append(a)
+		var badge := Label3D.new()
+		a.add_child(badge)
+		badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		badge.font_size = 42
+		badge.outline_size = 13
+		badge.pixel_size = 0.0035
+		badge.position.y = 1.15 if g.dog else 2.34
+		badge.hide()
+		guard_labels.append(badge)
 	airman = character(self,"pow",4,Vector3(-3.37,0,8))
 	airman.rotation.y = PI*0.48
 	for side in [-1,1]:
@@ -218,7 +230,9 @@ func notice(line:String,sound:String):
 
 func _input(event):
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
-		if link.deadline>0:
+		if ui.emote_menu.visible:
+			ui.emote_menu.hide()
+		elif link.deadline>0:
 			leave("Connection cancelled.")
 		elif active:
 			ui.toggle_pause()
@@ -239,6 +253,18 @@ func _input(event):
 	if event is InputEventKey and not event.echo:
 		if event.physical_keycode==KEY_V and link.online:
 			comms.talk(event.pressed)
+		if event.pressed and event.physical_keycode==KEY_Z and me.state.jail<=0:
+			if me.state.emote!="":
+				link.act("emote_stop")
+			else:
+				ui.emote_menu.visible = not ui.emote_menu.visible
+			return
+		if event.pressed and ui.emote_menu.visible:
+			ui.emote_menu.hide()
+			var index:int = event.physical_keycode-KEY_1
+			if index>=0 and index<Casual.OPTIONS.size():
+				link.act("emote_"+Casual.OPTIONS[index])
+			return
 		if event.pressed and KEYS.has(event.physical_keycode):
 			if link.host:
 				me.yaw = yaw
@@ -284,6 +310,14 @@ func _process(dt):
 		if g.get("bounce",0)>0:
 			feet += Vector3.UP * sin(PI*minf(1,g.bounce/0.75))*0.92
 		actor.position = actor.position.lerp(feet,minf(16*dt,1))
+		var badge:Label3D = guard_labels[i]
+		var level = patrol.level(g)
+		var distance:float = feet.distance_to(me.position)
+		badge.visible = distance<(7 if level==0 else 16) and g.pos.y>=-0.1 and me.state.jail<=0
+		if badge.visible:
+			badge.text = g.label+"  /  "+("BRIBED" if g.bribe>0 else patrol.TITLES[level])
+			badge.modulate = patrol.COLORS[level]
+			badge.pixel_size = clampf(distance*0.00072,0.00195,0.011)
 		actor.rotation.y = lerp_angle(actor.rotation.y,g.yaw,minf(dt*8,1))
 		actor.animate(dt,g.speed,g.shock>0,0,false,"bone" if g.dog and g.bribe>0 else "")
 		if not g.dog:
@@ -293,6 +327,8 @@ func _process(dt):
 				actor.raid_pose(g.phase,g.progress)
 	tunnels.animate(dt)
 	_show_machines(dt)
+	intel.update_view(dt)
+	search.update_view(dt)
 	_show_rescue(dt)
 	_view(dt)
 	balls.render(dt)
@@ -347,3 +383,5 @@ func _view(dt):
 		lantern.light_energy = 0.0
 	hands.visible = s.jail<=0 and not me.ladder.active()
 	hands.animate(dt,speed,false,wobble,s.busy>0,s.hand)
+	if s.emote!="":
+		hands.emote_pose(s.emote,s.emote_time)

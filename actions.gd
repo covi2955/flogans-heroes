@@ -44,6 +44,8 @@ func describe(id:String) -> String:
 		return "E   Steal plank   /   %s   •   %s" % [prop.title,"LAST SUPPORT!" if left==1 else str(left)+" supports left"]
 	match prop.kind:
 		"stash": return "E   Take daily supplies" if stock.stash else "Supplies return at midnight"
+		"intel": return "E   Commandant’s desk"
+		"spy": return "E   American spy"
 		"mess": return "E   Take a soup bone"
 		"duty": return "E   Report for extra duty"
 		"klink": return "E   Bail out a friend   $6"
@@ -109,6 +111,9 @@ func _dig(id,p):
 	var above = p.position.y > -0.65
 	var upward = not above and target.y>here.y
 	var open_top = above or target.y==0
+	if (open_top and here==intel.data.antenna) or ((upward or above) and here==intel.data.radio) or (not above and target.y<here.y and target==intel.data.radio):
+		tell("Radio equipment blocks this shaft.","error",id)
+		return
 	if open_top and not can_open(here):
 		tell("Obstruction above. Try the middle of a clear floor.","error",id)
 		return
@@ -255,10 +260,16 @@ func _bulkhead(id,p):
 	p.state.busy = 0.5
 	tell("Bulkhead disguised. Check for other routes!" if close else "Bulkhead open. Raids can pass through.","hammer" if build else "wood",id)
 
+func room_free(p,cell:Vector3i) -> bool:
+	if not terrain.cells.has(cell) or machines.has(cell) or cell==intel.data.radio:
+		return false
+	var room = terrain.cells[cell]
+	return absf(p.position.y-cell.y*3)<0.45 and room.braced and not room.open
+
 func _build(id,p,kind):
 	var cell = terrain.cell_at(p.position)
 	var recipe = RECIPES[kind]
-	if p.position.y> -1 or not terrain.cells.has(cell) or not terrain.cells[cell].braced or terrain.cells[cell].open or machines.has(cell):
+	if not room_free(p,cell):
 		tell("Build in a braced underground room without a ladder.","error",id)
 	elif stock.wood<recipe.cost:
 		tell("Need %d planks."%recipe.cost,"error",id)
@@ -344,6 +355,8 @@ func _prop(id,p,what):
 			patrol.noise(p.position,4.0)
 		return
 	match prop.kind:
+		"intel": intel.take(id,p)
+		"spy": intel.deliver(id,p,false)
 		"stash":
 			if stock.stash and not patrol.stop_theft(p):
 				stock.wood += 3
@@ -415,6 +428,15 @@ func act(id:int,key:String):
 	if p.ladder.active() and key not in ["use","cover","climb","cycle_cover","surrender"]:
 		tell("Step off at a landing to use your hands.","error",id)
 		return
+	if key.begins_with("emote_") and s.task=="":
+		Casual.start(self,id,p,key.trim_prefix("emote_"))
+		return
+	if s.task!="" and key!="surrender":
+		if key=="use":
+			intel.cancel(p)
+			tell("Stopped.","ping",id)
+		return
+	Casual.stop(p)
 	s.busy = 0.23
 	var here = terrain.cell_at(p.position)
 	match key:
@@ -423,10 +445,14 @@ func act(id:int,key:String):
 			var what = focus(p)
 			if use_hatch(p,cell):
 				_hatch(id,p,cell,"use")
+			elif search.nearby(p):
+				search.bribe(p)
 			elif what.begins_with("@"):
 				_bribe(id,p,patrol.guards[int(what.substr(1))])
 			elif what!="":
 				_prop(id,p,what)
+			elif intel.at_radio(p):
+				intel.send(id,p)
 			elif p.position.y < -1 and machines.has(here):
 				_work(id,p,machines[here])
 			else:
@@ -436,6 +462,8 @@ func act(id:int,key:String):
 		"bulkhead": _bulkhead(id,p)
 		"cover","cycle_cover","climb": _hatch(id,p,shaft(p),key)
 		"press","still","mill": _build(id,p,key)
+		"radio": intel.install_radio(id,p)
+		"antenna": intel.install_mast(id,p)
 		"shovel","bottle":
 			if focus(p)=="shop":
 				_buy(id,key)

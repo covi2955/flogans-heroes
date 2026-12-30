@@ -18,6 +18,8 @@ var state := {
 	"busy":0.0, "hand":"spoon", "alarm":0.0, "talk":0.0, "seen":false,
 	"brace":0.0, "heat":0.0, "rescued":false, "dirt":0, "dig":0.0,
 	"ladder":Vector3i.ZERO, "ladder_exit":Vector3.ZERO, "ladder_hold":false, "peeking":false,
+	"exposure":0.0, "packet":"", "task":"", "finish":0.0,
+	"emote":"", "emote_time":0.0, "noticed":false,
 	"capture":0.0, "fade":0.0, "wanted":false
 }
 
@@ -104,8 +106,10 @@ func render(dt:float,interpolate:bool):
 		position = position.lerp(target, minf(dt * 17,1))
 	var facing = -PI/2 if ladder.active() and not state.peeking else yaw
 	model.rotation.y = lerp_angle(model.rotation.y,facing,minf(dt * 20,1))
-	model.scale.y = 0.77 if sneak and not ladder.active() else 1.0
+	model.scale.y = 0.77 if sneak and state.emote=="" and not ladder.active() else 1.0
 	model.animate(dt,velocity.length(),false,state.drunk / 45.0,state.busy > 0,"" if ladder.active() else state.hand)
+	if state.emote!="":
+		model.emote_pose(state.emote,state.emote_time)
 	ladder.pose(dt)
 	model.fade_model(state.fade)
 	tag.modulate.a = 1.0-state.fade

@@ -75,6 +75,19 @@ func equipment(holder: Node3D, what: String) -> void:
 	const IRON := Color("8692a4")
 	const BONE := Color("fff0c6")
 	match what:
+		"file","dossier":
+			var large := what=="dossier"
+			var tint := Color("ba422f") if large else Color("dfa457")
+			var h := 0.33 if large else 0.27
+			var d := 0.065 if large else 0.027
+			block(holder,Vector3(0,0.087,0),Vector3(0.226,h,d),BONE)
+			for side in [-1,1]:
+				var face := float(side)*d*0.5
+				block(holder,Vector3(0,0.082,face),Vector3(0.239,h,0.008),tint)
+				block(holder,Vector3(0,0.082,face*1.02),Vector3(0.03,h+0.002,0.012),Color("694238"))
+				block(holder,Vector3(0,0.149,face*1.08),Vector3(0.14,0.06,0.016),BONE)
+				block(holder,Vector3(0,0.149,face*1.11),Vector3(0.10,0.016,0.018),Color("ad3026"))
+			block(holder,Vector3(-0.066,0.094+h*0.5,-d*0.5),Vector3(0.106,0.031,0.007),tint)
 		"shovel":
 			block(holder, Vector3(0,0.06,0), Vector3(0.044,0.64,0.044), WOOD)
 			block(holder, Vector3(0,0.34,0), Vector3(0.075,0.12,0.065), IRON.darkened(0.28))
@@ -108,3 +121,60 @@ func equipment(holder: Node3D, what: String) -> void:
 			loft(holder, Vector3.ZERO, [Vector4(-0.08,0.18,0.18,0),Vector4(0.01,0.23,0.23,0),Vector4(0.10,0.17,0.17,0),Vector4(0.14,0.075,0.075,-0.026)], Color("905332"), 6)
 			for i in 3:
 				block(holder, Vector3(0.057*i-0.06,0.103,0.049), Vector3(0.066,0.059,0.073), Color("b6754c"), Vector3(i,0.3*i,0.24*i))
+		"coffee":
+			_coffee(holder)
+		"paper":
+			_newspaper(holder)
+
+
+func _coffee(holder: Node3D) -> void:
+	const ENAMEL := Color("ffefcf")
+	const BLUE := Color("325475")
+	var center := Vector3(-0.144, 0, 0)
+	loft(holder, center, [Vector4(-0.093,0.157,0.157,0),
+		Vector4(-0.082,0.175,0.175,0), Vector4(0.088,0.188,0.188,0)], ENAMEL, 12)
+	loft(holder, center, [Vector4(0.08,0.196,0.196,0), Vector4(0.096,0.196,0.196,0)], BLUE, 12)
+	loft(holder, center, [Vector4(0.096,0.167,0.167,0), Vector4(0.097,0.167,0.167,0)], Color("552918"), 12)
+	block(holder, Vector3.ZERO, Vector3(0.028,0.138,0.028), BLUE)
+	for side in [-1, 1]:
+		block(holder, Vector3(-0.04,side * 0.056,0), Vector3(0.086,0.028,0.028), BLUE)
+		block(holder, center + Vector3(0,0,side * 0.092), Vector3(0.051,0.051,0.005),
+			BLUE, Vector3(0,0,PI/4))
+
+
+func _newspaper(holder: Node3D) -> void:
+	const PAGE := Color("f7e6bc")
+	const PRINT := Color("484455")
+	const RULE := Color("bf4e35")
+	var center := Vector3(-0.31, 0.024, 0)
+	block(holder, center, Vector3(0.658,0.452,0.012), PAGE)
+	# Only the reader sees the inside. The squad sees the front page.
+	var side := 1 if _first_person else -1
+	var face := center + Vector3(0,0,0.008 * side)
+	var title := Label3D.new()
+	title.text = "THE CAMP BUGLE"
+	title.modulate = PRINT
+	title.font_size = 54
+	title.outline_size = 0
+	title.pixel_size = 0.00135
+	title.rotation.y = 0.0 if _first_person else PI
+	title.position = face + Vector3.UP * 0.17
+	holder.add_child(title)
+	block(holder, face + Vector3.UP * 0.126, Vector3(0.616,0.013,0.002), RULE)
+	block(holder, face - Vector3.UP * 0.055, Vector3(0.007,0.307,0.002), PAGE.darkened(0.23))
+	for column in 4:
+		var x := (column - 1.5) * 0.156
+		for row in 14:
+			if column < 2 and row < 7:
+				continue
+			var width := 0.091 if (row + column) % 5 == 0 else 0.135
+			var pos := face + Vector3(x, 0.098 - row * 0.022, 0)
+			block(holder, pos, Vector3(width,0.013 if row == 0 else 0.008,0.002), PRINT)
+	# A tiny illustration of the camp at sunrise.
+	var inset := face + Vector3(-0.156,0.035,0)
+	block(holder, inset, Vector3(0.293,0.141,0.002), Color("9faeb0"))
+	block(holder, inset + Vector3(0,-0.048,0.002 * side), Vector3(0.293,0.045,0.002), PRINT)
+	bulb(holder, inset + Vector3(0.091,0.025,0.004 * side), Vector3(0.056,0.056,0.004), RULE)
+	for tree in [-1,0,1]:
+		loft(holder, inset + Vector3(-0.053 + tree * 0.066,0,0.005 * side),
+			[Vector4(-0.032,0.065,0.003,0), Vector4(0.049-abs(tree)*0.023,0.002,0.003,0)], PRINT, 4)

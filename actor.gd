@@ -50,6 +50,8 @@ var _swing := 0.0
 var _swing_phase := 0.0
 var _fade_paint: StandardMaterial3D
 var _fade_amount := 0.0
+var _offhand: MeshInstance3D
+var _emoting := false
 
 func build(kind: String, variant: int) -> void:
 	_kind = kind
@@ -262,6 +264,15 @@ func _equip(holding: String) -> void:
 		_tongue.visible = holding != "bone"
 
 func animate(dt: float, speed: float, shocked: bool, drunk: float, action: bool, holding: String) -> void:
+	if _emoting:
+		# Normal locomotion only drives the hinge axes of these joints.
+		_emoting = false
+		_grip.rotation = Vector3.ZERO
+		if _offhand:
+			_offhand.hide()
+		for joints in [_legs, _boots, _elbows, _palms]:
+			for joint in joints:
+				joint.rotation = Vector3.ZERO
 	_equip(holding)
 	_clock += dt
 	_pace = move_toward(_pace, clampf(speed / 3.9,0,1.2), dt*7.0)
@@ -322,6 +333,85 @@ func animate(dt: float, speed: float, shocked: bool, drunk: float, action: bool,
 
 func carry_palm() -> Node3D:
 	return _palms[1]
+
+# Apply after animate(). Derive the gesture from replicated elapsed time so
+# the first-person view and a teammate's view agree even on a late join.
+func emote_pose(kind: String, elapsed: float) -> void:
+	_emoting = true
+	var phase := fmod(elapsed, 4.4)
+	var sip := smoothstep(0.48, 1.25, phase) - smoothstep(1.89, 2.82, phase)
+	var spread := 0.5 - 0.5 * cos(elapsed * TAU / 1.24)
+	var lift := smoothstep(0.0, 0.28, elapsed)
+	var bob := sin(elapsed * 2.9)
+	if _kind == "hands":
+		_view_emote(kind, sip, spread, lift, bob)
+		return
+	match kind:
+		"jacks":
+			var angle := 0.55 * spread
+			var height := ANKLE_HEIGHT + (THIGH + CALF) * cos(angle) + 0.13 * sin(PI * spread)
+			_body.position.y = height
+			for i in 2:
+				var side := 2 * i - 1
+				_legs[i].position.y = height
+				_legs[i].rotation = Vector3(0, 0, side * angle)
+				_knees[i].rotation = Vector3.ZERO
+				_boots[i].rotation = Vector3(0, 0, -side * angle)
+				_arms[i].rotation = Vector3(0.16, 0, side * lerpf(0.16, 2.94, spread))
+		"paper":
+			_head.rotation += Vector3(-0.32 + bob * 0.045, sin(elapsed * 2.1) * 0.21, 0)
+			for i in 2:
+				var side := 2 * i - 1
+				_reach(i, Vector3(side * 0.31, 0.45 + bob * 0.012, -0.33), Vector3(side,-1,0))
+			_grip.rotation = Vector3(-0.28, 0, 0)
+		"coffee":
+			_head.rotation.x += -0.13 + 0.26 * sip
+			_reach(1, Vector3(0.33, 0.30, -0.27).lerp(Vector3(0.15, 0.68, -0.31), sip), Vector3(1,-1,0))
+			_grip.rotation = Vector3(0.53 * sip, 0, 0)
+		"salute":
+			_head.rotation.x += 0.11 * lift
+			_reach(1, Vector3(0.44, -0.01, -0.08).lerp(Vector3(0.29, 0.87, -0.165), lift), Vector3.RIGHT)
+
+# Two-bone reach in torso space. Keep both wrists level so a folded paper
+# stays between the palms while the elbows bend independently.
+func _reach(i: int, point: Vector3, pole: Vector3) -> void:
+	var delta := point - _arms[i].position
+	var direction := delta.normalized()
+	var upper := _elbows[i].position.length()
+	var lower := _palms[i].position.length()
+	var length := clampf(delta.length(), absf(upper - lower) + 0.001, upper + lower - 0.001)
+	var along := (length * length + upper * upper - lower * lower) / (2.0 * length)
+	var bend := pole.slide(direction).normalized() * sqrt(maxf(0, upper * upper - along * along))
+	var elbow := direction * along + bend
+	var arm := Basis(Quaternion(Vector3.DOWN, elbow.normalized()))
+	var forearm := Basis(Quaternion(Vector3.DOWN, (direction * length - elbow).normalized()))
+	_arms[i].basis = arm
+	_elbows[i].basis = arm.transposed() * forearm
+	_palms[i].basis = forearm.transposed()
+
+func _view_emote(kind: String, sip: float, spread: float, lift: float, bob: float) -> void:
+	match kind:
+		"jacks":
+			var reach := 0.22 + 0.17 * sin(PI * spread)
+			_body.position = Vector3(reach, -0.24 + 0.46 * spread, -0.346) * VIEW_SCALE
+			_body.rotation = Vector3(-0.32 + 0.36 * spread, 0.23, -0.45 * spread)
+		"paper":
+			_body.position = Vector3(0.31 * 0.46, -0.16 + bob * 0.006, -0.42) * VIEW_SCALE
+			_body.rotation = Vector3(-0.17, 0, 0)
+		"coffee":
+			_body.position = Vector3(0.24 - 0.15 * sip, -0.17 + 0.09 * sip, -0.4 + 0.21 * sip) * VIEW_SCALE
+			_body.rotation = Vector3(-0.27 - 0.21 * sip, 0.11, 0)
+			_grip.rotation = Vector3(0.27 + 0.74 * sip, -0.11, 0)
+		"salute":
+			_body.position = _body.position.lerp(Vector3(0.25, 0.126, -0.255) * VIEW_SCALE, lift)
+			_body.rotation = Vector3(-0.33 + 0.79 * lift, 0.12, 0)
+	if kind in ["jacks", "paper"]:
+		if not _offhand:
+			# Mirror only the arm mesh, never its held prop.
+			_offhand = _body.get_node("Facets").duplicate()
+			add_child(_offhand)
+		_offhand.transform = _body.transform.scaled(Vector3(-1,1,1))
+		_offhand.show()
 
 func climb_pose(progress: float, up: bool) -> void:
 	if _kind == "pow":

@@ -1,8 +1,8 @@
 # Flogan’s Heroes
 
-Fox Hearth Games • Camp 47 • 0.1.2 playtest • 1–6 players
+Fox Hearth Games • Camp 47 • 0.1.3 playtest • 1–6 players
 
-You’re an Allied prisoner in a fictional wartime camp. Keep your cover, run a basement business and get downed airmen to safety. This is a persistent sandbox. There are no story episodes or final victory screen in this build.
+You’re an Allied prisoner in a fictional wartime camp. Keep your cover, run a basement business, rescue airmen and smuggle secrets to the Allies. This is a persistent sandbox. There are no story episodes or final victory screen in this build.
 
 ## Start here
 
@@ -42,12 +42,48 @@ Tunnel toward N on your compass. The north fence is at z = -18. Go at least one 
 
 With a route ready, use E beside the cot east of your barracks. Carry the airman through the tunnel and press E at Safe Passage beyond the shops to earn $25. A new airman arrives a minute later. Watch the clock on the way back.
 
+## Allied intelligence
+
+Hold **I** for the live briefing, bearings, antenna visibility and team score. One prisoner can carry one packet. The group earns points when a packet reaches the Allies. Getting caught costs you the packet. Reconnecting under the same call sign restores what you carried, but you must restart an interrupted action.
+
+- **100 points** for the gold file on the commandant’s back desk in the northeast office. Face the file, press E and stay still for 1.2 seconds. A replacement appears after 90 seconds.
+- **400 points** for the general’s red dossier. He visits at 07:30, 12:00, 16:00 and 20:00. A visit lasts 60 real seconds. Wait near the front counter until both officers turn to the map. You need two uninterrupted seconds to take the file. Keep an eye on the patrol, too. Each visit offers one large packet for the whole team.
+- The general takes any unclaimed dossier when he leaves. A packet already in your hands has no delivery deadline. Press E again to cancel a theft or transmission.
+
+### Two ways to score
+
+- **Courier** — Tunnel beyond the wire, head north through or around the village and turn west at Safe Passage. The American spy waits by a blue mailbox near the northwest tree line. Face him and press E.
+- **Radio** — Press 6 in an unoccupied, braced underground room without a ladder. The team set costs $80 and three planks. Press 7 on a clear patch of yard within 18 m of the set to put up a mast for $8 and two planks. Cable length includes depth. Hide it behind buildings, check the sightline in the briefing and watch where guards walk. Press 7 at its base to recover the parts.
+- Take a packet into the radio room, press E and stay there for five seconds. Patrols can spot and confiscate the antenna even while the set is idle. Losing the signal interrupts transmission and leaves you with the packet. A tunnel raid can destroy the radio. Both routes pay the same intel points.
+
+## Acting casual
+
+Press **Z**, then 1–4 to perform an emote. Move, interact or press Z to stop. Keep up a convincing act for a moment where an investigating guard can see you. A friend can deliberately use the wrong emote to draw a patrol away from your route.
+
+| Choice | Where it fits |
+| --- | --- |
+| 1 · Jumping jacks | Yard |
+| 2 · Read the paper | Mess & rec hall, barracks, village or woods |
+| 3 · Sip coffee | Mess & rec hall, barracks or village |
+| 4 · Salute | Yard or public office counter |
+
+| Guard state | What to expect |
+| --- | --- |
+| Casual | Follows a regular route. |
+| Concerned | Steps away to check a noise, missing planks or strange behavior. |
+| Alert | Closes in to inspect suspicious cargo, curfew violations or a distant figure outside. A fitting emote can hide a file. |
+| Alarm | A confirmed offense calls roll. The guard chases a suspect or investigates a discovered shaft. Acting casual cannot undo it. |
+
+It’s safe to sign in at the front desk. The back office and the ammunition bunker by the south fence are off limits. The village sentry can recognize a prisoner up close even during an emote.
+
 ## Keeping out of the Klink
 
-Each real second advances one game minute. Roll call is at 09:00 and 18:00, or when camp suspicion peaks. Get to the circle in the yard within 40 seconds. Any absences prompt a search until everyone checks in or is accounted for in custody. Lights out runs from 21:00 to 06:00. Guards notice suspicious activity and investigate noises.
+Each real second advances one game minute. Roll call is at 09:00 and 18:00, when camp suspicion peaks or immediately on a confirmed alarm. Get to the circle in the yard within 40 seconds. Any absences prompt a search until everyone checks in or is accounted for in custody. Lights out runs from 21:00 to 06:00. Later alarms never reset the 40-second deadline.
 
-- E offers a bribe to Otto or Fritz. Feed Pickles a bone the same way. The mess counter has spare bones. X whistles to distract patrols. Q drinks and makes walking a challenge.
-- Unbribed guards stop to stare, blow their whistle and sprint after you. Once wanted, you stay wanted until caught. Guards can raid a shaft you duck into. Taking the last support unseen still earns a timed report at the northeast duty office. Miss it and expect roll call.
+During a search, camp patrols look farther and are more likely to notice disguised entrances. The outside handler sends Pepper and Mustard into the woods. Sneak to shorten your scent trail. Going underground leaves them at your last known surface position. A bark gives you a brief chance to offer a bone with E. The dogs can sniff out hidden exits and summon the handler to raid them. Checking everyone in recalls the dogs. An entrance they already found is still in danger.
+
+- E offers a bribe to Otto, Fritz or Bruno. Feed Pickles a bone the same way. The mess counter has spare bones. X whistles to distract patrols. Q drinks and makes walking a challenge.
+- Unbribed guards stop to stare, blow their whistle and sprint after you. Once wanted, you stay wanted until caught. Guards can raid a shaft you duck into. Taking the last support unseen still earns a timed report at the northeast office. Miss it and expect roll call.
 - On arrest your view fades to black and friends see you disappear. You wake in the Klink with a rubber ball for three minutes. Left click to throw, aim at a wall, then left click again to catch the rebound. Consecutive catches build a streak. A missed ball can be retrieved with left click and returns automatically after five seconds. A friend can post $6 bail at the jail door. Tools and shared goods become available again on release.
 - The host controls the sentence. Change **Klink Seconds** on the Camp node in the Godot Inspector before starting a new camp. The exported variable `klink_seconds` defaults to 180. The camp save retains its own setting and each remaining sentence.
 
@@ -74,7 +110,7 @@ Each real second advances one game minute. Roll call is at 09:00 and 18:00, or w
 - Once spotted, the guard heads down the ladder and blows a whistle twice. Watch the countdown. You have until the guard climbs out to get clear or close off the rest of your base. Covering that entrance or bribing the guard is too late.
 - Face an adjacent tunnel and press B to fit a closed camouflaged bulkhead for two planks. Press B from either side to open or close it for free. Keep the doorway clear. A closed hatch protects a vertical connection.
 - Demolition follows every connected passage and open ladder. A closed bulkhead or covered hatch blocks that route, but a loop around it can still expose your workshop. Braces protect against foot traffic only. Every reachable cell, machine, unfinished batch and adjoining door is lost. Anyone caught inside faces punishment. Shared inventory and rooms isolated from the raid survive.
-- Earlier camp saves still load. Old plank covers become the first disguise tier. Everyone in a co-op session needs 0.1.2.
+- Earlier camp saves still load. Old plank covers become the first disguise tier. Everyone in a co-op session needs 0.1.3.
 
 ## Music
 
@@ -89,13 +125,14 @@ Use an isolated data directory to keep playtest saves separate from personal cam
 ```bash
 export XDG_DATA_HOME="$(mktemp -d)"
 godot --headless --editor --import
-for test in terrain_test tests/{camp,escape,bulkhead,raids,ladder,disguises,concealment,ball}
+for test in terrain_test tests/{camp,escape,bulkhead,raids,ladder,disguises,concealment,ball,intelligence,stealth,search_party}
 do
     godot --headless -s "$test.gd" || exit 1
 done
 bash tests/network.sh
 bash tests/network_raid.sh
 bash tests/network_chase.sh
+bash tests/network_intel.sh
 ```
 
 Use the Windows and Linux export presets with matching templates for release builds.

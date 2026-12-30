@@ -13,6 +13,9 @@ var inventory
 var blackout
 var glimpse
 var book
+var intel_ui = preload("res://intel_ui.gd").new()
+var emote_menu
+var emote_title
 var pause
 var nickname
 var code
@@ -257,16 +260,25 @@ void fragment() {
 	for l in [dot,compass,feed,prompt,hint,event]:
 		l.add_theme_color_override("font_outline_color",Color("14232de8"))
 		l.add_theme_constant_override("outline_size",6)
+	emote_menu = panel(hud,21,-124,288,248,Color("102a35f5"),0,0.5)
+	emote_title = label(emote_menu,"",17,11,258,34,17,GOLD,true)
+	for i in game.Casual.OPTIONS.size():
+		var choice = game.Casual.OPTIONS[i]
+		label(emote_menu,str(i+1),19,51+i*36,30,28,17,MINT,true)
+		label(emote_menu,game.Casual.TITLES[choice],54,51+i*36,209,28,17,PAPER,true)
+	label(emote_menu,"Z   Close     /     Move to stop",17,203,260,29,15,MINT)
+	emote_menu.hide()
+	intel_ui.setup(self)
 	book = panel(hud,-522,-250,1044,502,Color("102a35fa"),0.5,0.5)
 	label(book,"THE FIELD BOOK",28,16,560,54,32,GOLD,true)
-	label(book,"HOLD TAB    /    ESC   SESSION",609,21,400,40,16,MINT,true,2)
+	label(book,"I   BRIEFING   /   Z   ACT CASUAL   /   ESC",609,21,400,40,16,MINT,true,2)
 	var entries = [
 		["01   /   GET WOOD","E at the supply box, bunks, benches or towers.\nLeave one support. Hear a whistle? Run!\nWalk with WASD. Shift runs. Ctrl sneaks. Space jumps."],
 		["02   /   DIG & HIDE","LMB digs. RMB braces. B fits a bulkhead (2 wood).\nPush into rungs or R to grab. W / S climbs. E peeks.\nC picks a disguise. F fits it. E opens or closes it."],
 		["03   /   WORK UNDERGROUND","Brace an empty tunnel, then build with 1, 2 or 3.\nBrick press (2 wood) uses soil. Still (3) makes booze.\nToy mill (4) uses wood. E runs it. G dumps dirt outside."],
 		["04   /   GO NORTH","Tunnel under the north fence. E sells at the east shop.\nWest store sells wood (E), shovels (4) and booze (5).\nCarry the airman from the cot to the far north by E."],
-		["05   /   STAY IN LINE","Roll call at 09:00 and 18:00 or on high suspicion.\nStand in the yard circle or patrols hunt for tunnels.\nReport extra duty with E inside the northeast office."],
-		["06   /   PLAY INNOCENT","E bribes guards or feeds the dog a mess hall bone.\nQ drinks. X whistles. Hold V for nearby voice online.\nLoud voices attract patrols. ESC if trapped."]]
+		["05   /   STAY IN LINE","Roll call at 09:00 and 18:00 or on high suspicion.\nStand in the yard circle or patrols hunt for tunnels.\nE at the office sign-in desk. Past it is off limits."],
+		["06   /   PLAY INNOCENT","E bribes patrols or offers a bone. Z acts casual.\nQ drinks. X whistles. Hold V for nearby voice online.\nLoud voices attract patrols. ESC if trapped."]]
 	for i in entries.size():
 		var x = 30+int(i/3)*505
 		var y = 83+(i%3)*132
@@ -344,7 +356,7 @@ func update(dt,p):
 		event.text = "AIRMAN ABOARD   /   Head north   •   %dm"%p.position.distance_to(Vector3(0,0,-48))
 	elif s.drunk>0:
 		event.text = "HICCUPS   /   %ds"%ceili(s.drunk)
-	var warning = game.patrol.raid_warning()
+	var warning = game.search.raid_warning()
 	event.add_theme_color_override("font_color",HOT if warning!="" else GOLD)
 	if warning!="" and s.jail<=0:
 		event.text = warning + ("\n"+event.text.replace("\n","  •  ") if event.text!="" else "")
@@ -352,12 +364,15 @@ func update(dt,p):
 	var below = p.position.y < -1
 	var cell = game.terrain.cells.get(here,{})
 	var ladder = game.shaft(p)
-	prompt.text = game.describe(game.focus(p))
+	var focus:String = game.focus(p)
+	prompt.text = game.describe(focus)
 	if below and game.machines.has(here) and not game.use_hatch(p,ladder):
 		var job = game.machines[here]
 		prompt.text = game.RECIPES[job.kind].title+"    /    "+("E   Start batch" if job.remaining<=0 else "%ds remaining"%ceili(job.remaining))
-	var show_hatch = ladder!=Vector3i.ZERO and (game.use_hatch(p,ladder) or prompt.text=="")
-	if prompt.text=="" and b.dug==0 and not s.wanted:
+	var offer_bone:bool = game.search.nearby(p)
+	var station:bool = offer_bone or game.intel.at_radio(p)
+	var show_hatch = ladder!=Vector3i.ZERO and (game.use_hatch(p,ladder) or (prompt.text=="" and not station))
+	if prompt.text=="" and b.dug==0 and not s.wanted and s.packet=="" and s.emote=="":
 		prompt.text = "Find planks in the supply chest or take one from a bed."
 	if below and not cell.is_empty():
 		var dest = game.dig_target(p)
@@ -374,6 +389,24 @@ func update(dt,p):
 		hint.text = "LMB   Dig shaft      RMB   Brace      G   Scatter soil      Q   Drink      X   Whistle      TAB   Field book      ESC   Session"
 	if show_hatch:
 		_hatch_prompt(p,ladder)
+	if s.capture>0 or s.jail>0:
+		emote_menu.hide()
+		intel_ui.hide_all()
+	else:
+		intel_ui.update(dt,p,focus,show_hatch)
+		if emote_menu.visible:
+			emote_title.text = "ACT CASUAL   /   "+game.Casual.area(p.position).to_upper()
+		if not book.visible and not intel_ui.brief.visible and s.task=="":
+			if offer_bone and not show_hatch:
+				prompt.text = "E   Offer the search dog a bone   /   %d left" % b.bones
+			elif s.emote!="":
+				var effect = "Blending in" if game.Casual.fits(p) else ("Guard investigating" if s.noticed else "Looks out of place")
+				if s.wanted:
+					effect = "Already identified!"
+				prompt.text = "%s   /   %s     •     Z   Stop" % [game.Casual.TITLES[s.emote],effect]
+			elif game.world.in_bunker(p.position) or game.office_restricted(p.position):
+				if focus=="" and not show_hatch:
+					prompt.text = "OFF LIMITS   /   Stay out of sight"
 	if s.jail>0:
 		prompt.text = game.balls.hint(p)
 		hint.text = "A friend can post $6 bail at the door." if game.link.online else "Aim at the wall. Catch the rebound before it hits the floor."

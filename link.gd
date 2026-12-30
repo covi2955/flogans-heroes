@@ -2,7 +2,7 @@ extends Node
 ## ENet transport. Only the host can send simulation state. Never accept a player ID
 ## or a world position as part of a client's control command.
 const PORT = 27145
-const VERSION = 3
+const VERSION = 4
 var host := false
 var online := false
 var ready_ids := {}
