@@ -94,6 +94,9 @@ func run():
 	g._prop(1,p,"duty")
 	check(p.state.duty==0,"report")
 	p.warp(Vector3(-12,-3,6))
+	p.yaw=PI
+	act("bulkhead")
+	check(g.tunnels.doors.get(room+cell,false),"bulkhead protects the press")
 	g.raise_alarm(100)
 	g._schedule(41)
 	check(g.clock.phase=="SEARCH","miss roll call")
@@ -102,7 +105,11 @@ func run():
 	guard.pos=Vector3(-12,0,9)
 	g.patrol.sight_clock=0
 	g.patrol.tick(0.1)
-	check(not g.terrain.cells.has(cell),"search destroys exposed shaft")
+	check(g.terrain.cells.has(cell) and guard.phase=="approach","search spots exposed shaft")
+	for i in 90:
+		g.patrol.tick(0.1)
+	check(not g.terrain.cells.has(cell) and not g.terrain.cells.has(cell+Vector3i.DOWN),"raid destroys exposed ladder network")
+	check(g.terrain.cells.has(room) and g.machines.has(room),"disguised room survives")
 	p.warp(Vector3.ZERO)
 	g._schedule(0.2)
 	check(g.clock.phase=="FREE","check in")

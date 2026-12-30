@@ -35,6 +35,8 @@ var _ears: Array[Node3D] = []
 var _eyes: Array[Node3D] = []
 var _eye_whites: Array[Node3D] = []
 var _mouth: Node3D
+var _whistle: Node3D
+var _cheeks: Node3D
 var _tongue: Node3D
 var _tail: Node3D
 var _grip: Node3D
@@ -160,6 +162,7 @@ func _face() -> void:
 	if guard:
 		_mesh.bulb(_mouth,Vector3.ZERO,Vector3(0.142,0.158,0.041),INK)
 		_mesh.bulb(_mouth,Vector3(0,-0.049,-0.016),Vector3(0.086,0.045,0.014),LIP)
+		_guard_whistle()
 	else:
 		_box(_mouth,Vector3.ZERO,Vector3(0.091,0.017,0.018),INK)
 		for side in [-1,1]:
@@ -179,6 +182,19 @@ func _face() -> void:
 		else:
 			_mesh.bulb(_head,Vector3(0.057,0.239,-0.146),Vector3(0.393,0.193,0.256),_hair,Vector3(0.15,-0.25,0.103))
 			_mesh.bulb(_head,Vector3(-0.114,0.217,-0.148),Vector3(0.224,0.15,0.213),_hair.lightened(0.055),Vector3(0.33,-0.043,-0.179))
+
+func _guard_whistle() -> void:
+	# Keep the mouthpiece fixed even when the guard's jaw drops in surprise.
+	_whistle = _pivot(_head,"Whistle",_mouth.position)
+	_whistle.visible = false
+	_box(_whistle,Vector3(0,0,-0.067),Vector3(0.087,0.058,0.145),GOLD)
+	_mesh.loft(_whistle,Vector3(0,-0.03,-0.153),[
+		Vector4(-0.063,0.117,0.117,0),Vector4(-0.051,0.143,0.143,0),
+		Vector4(0.051,0.143,0.143,0),Vector4(0.063,0.117,0.117,0)],GOLD,10,Vector3(0,0,PI/2))
+	_box(_whistle,Vector3(0,0.04,-0.154),Vector3(0.065,0.006,0.032),INK)
+	_cheeks = _pivot(_whistle,"Cheeks",Vector3(0,0.025,0.063))
+	for side in [-1,1]:
+		_mesh.bulb(_cheeks,Vector3(side*0.166,0,0),Vector3(0.18,0.175,0.16),_skin)
 
 func _dog() -> void:
 	const COAT := Color("b96329")
@@ -299,6 +315,56 @@ func animate(dt: float, speed: float, shocked: bool, drunk: float, action: bool,
 		_palms[i].rotation.y = -sx*0.71*_alarm
 	_grip.rotation = Vector3(-1.57-0.48*swing,0,-0.18)
 
+## Apply after animate() so a canceled raid returns to the normal pose immediately.
+func raid_pose(phase: String, progress: float) -> void:
+	if _kind != "guard":
+		return
+	_whistle.visible = phase == "whistle"
+	match phase:
+		"descend", "retreat":
+			_climb(progress, phase == "retreat")
+		"whistle":
+			# The two short blasts start at the beginning and midpoint of the warning.
+			var breath := progress if progress < 0.5 else progress-0.5
+			var puff := 1.0-smoothstep(0.05,0.14,breath)
+			var wave := 0.5 + 0.5*sin(progress*TAU*4)
+			_cheeks.scale = Vector3.ONE*(0.87 + 0.23*puff)
+			_mouth.scale.y = 0.53
+			_body.rotation = Vector3(0.08 + 0.09*puff,0,0.04)
+			_head.rotation = Vector3(0.08*puff,0,-0.055)
+			# Cup the whistle with one hand and flag down the others with the free arm.
+			_arms[1].rotation = Vector3(1.62+0.063*puff,0.56,0)
+			_elbows[1].rotation.x = 0.83
+			_palms[1].rotation = Vector3(-1.22,0,0)
+			_arms[0].rotation = Vector3(0.17,0,-1.34-0.82*wave)
+			_elbows[0].rotation.x = 0.34
+			_palms[0].rotation = Vector3(0.48,0.68,0)
+
+func _climb(progress: float, up: bool) -> void:
+	# Match the shaft geometry in terrain.gd, starting at the top edge of rung one.
+	const RUNG_SPACING := 0.33
+	const FIRST_RUNG := 0.12
+	const SHAFT_DEPTH := 3.0
+	var weight := smoothstep(0,0.085,minf(progress,1.0-progress))
+	var depth := (1.0-progress if up else progress)*SHAFT_DEPTH
+	var rungs := (depth-FIRST_RUNG)/RUNG_SPACING
+	var sway := cos(rungs*PI)
+	_body.position.y = lerpf(_body.position.y,0.59 + 0.014*sway*sway,weight)
+	_body.rotation = _body.rotation.lerp(Vector3(-0.06,0,0.061*sway),weight)
+	_head.rotation = _head.rotation.lerp(Vector3(0.34 if up else -0.32,0,-0.09*sway),weight)
+	for i in 2:
+		# Each boot stays planted for one rung, then swings free to skip the next.
+		var step := fposmod(rungs + i,2.0)
+		var height := step if step < 1.0 else 1.0-smoothstep(1.0,2.0,step)
+		var lift := sin(PI*maxf(0,step-1.0))
+		_pose_leg(i,0.206-0.125*lift,height*RUNG_SPACING,-0.32*lift,weight)
+		var reach := 1.0-height
+		var release := sin(PI*minf(step,1.0))
+		var arm := Vector3(0.63 + 1.15*reach-0.27*release,0,0.04*(2*i-1))
+		_arms[i].rotation = _arms[i].rotation.lerp(arm,weight)
+		_elbows[i].rotation.x = lerpf(_elbows[i].rotation.x,1.43-0.6*reach+0.55*release,weight)
+		_palms[i].rotation = _palms[i].rotation.lerp(Vector3(-1.8,0,0),weight)
+
 ## Feet travel at ground speed during the stance portion of the stride. Shorten
 ## stance when running so the legs can still reach. Solve the knee and ankle
 ## separately to keep the boot sole flat during a drunk or startled lean.
@@ -320,11 +386,14 @@ func _walk(speed: float, cadence: float, swing: float) -> void:
 			forward = -reach*cos(PI*t)
 			rise = arc*arc*_pace*0.182
 			roll = -arc*(1.0-t)*_pace*1.17
-		_legs[i].position.y = _body.position.y
-		var down := _body.position.y-ANKLE_HEIGHT-rise
-		var cosine := (forward*forward+down*down-THIGH*THIGH-CALF*CALF)/(2.0*THIGH*CALF)
-		var knee := -acos(clampf(cosine,-1.0,1.0))
-		var hip := atan2(forward,down)-atan2(CALF*sin(knee),THIGH+CALF*cos(knee))
-		_legs[i].rotation.x = hip
-		_knees[i].rotation.x = knee
-		_boots[i].rotation.x = roll-hip-knee
+		_pose_leg(i,forward,rise,roll)
+
+func _pose_leg(i: int, forward: float, rise: float, roll: float, weight := 1.0) -> void:
+	_legs[i].position.y = _body.position.y
+	var down := _body.position.y-ANKLE_HEIGHT-rise
+	var cosine := (forward*forward+down*down-THIGH*THIGH-CALF*CALF)/(2.0*THIGH*CALF)
+	var knee := -acos(clampf(cosine,-1.0,1.0))
+	var hip := atan2(forward,down)-atan2(CALF*sin(knee),THIGH+CALF*cos(knee))
+	_legs[i].rotation.x = lerpf(_legs[i].rotation.x,hip,weight)
+	_knees[i].rotation.x = lerpf(_knees[i].rotation.x,knee,weight)
+	_boots[i].rotation.x = lerpf(_boots[i].rotation.x,roll-hip-knee,weight)

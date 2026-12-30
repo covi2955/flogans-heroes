@@ -1,6 +1,6 @@
 # Flogan’s Heroes
 
-Fox Hearth Games • Camp 47 • 0.1.0 playtest • 1–6 players
+Fox Hearth Games • Camp 47 • 0.1.1 playtest • 1–6 players
 
 You’re an Allied prisoner in a fictional wartime camp. Keep your cover, run a basement business and get downed airmen to safety. This is a persistent sandbox. There are no story episodes or final victory screen in this build.
 
@@ -23,10 +23,10 @@ Hold V online to transmit to nearby players within 18 m. Release to stop. Allow 
 ## First five minutes
 
 - Hold Tab to see the field book. Use WASD and mouse, Shift to run, Ctrl to sneak and Space to jump. E interacts with what you face.
-- Get three planks from the supplies chest by the barracks door. The chest refills at midnight. E on a bunk, watchtower, bench or drying rack removes wood. Leave at least one support. Taking the last one brings it down and lands you in trouble.
+- Get three planks from the supplies chest by the barracks door. The chest refills at midnight. E on a bunk, watchtower, bench or drying rack removes wood. Leave at least one support. Taking the last one brings it down and lands you in trouble. If an unbribed guard sees you take wood, even from the supply chest, the guard stops the theft immediately and assigns a penalty.
 - Left click in a clear area in the barracks to dig under your feet. Below ground the direction of your view picks a side, floor or ceiling. Each 3 m voxel is excavated separately. The ground is a sparse grid with finite horizontal map boundaries and no preset depth limit.
 - Right click shores your current voxel with a plank, then the one you face if yours is already safe. Unsupported earth lasts up to 100 seconds. Footfalls above can bring it down much sooner. This applies to other prisoners, guards and Pickles too.
-- R climbs a shaft. When there are ladders in both directions look down to descend or ahead to climb. F conceals an entrance with a plank and returns the wood when lifted. Guards can find exposed entrances during a search. If trapped, Esc offers a penalized return to camp.
+- R climbs a shaft. When there are ladders in both directions look down to descend or ahead to climb. F conceals an entrance with a plank and returns the wood when lifted. Hide your entrances before a patrol spots them. If trapped, Esc offers a penalized return to camp.
 - Soil fills your own pockets. G scatters it on the surface. Full pockets slow you down. The entire group shares tools, timber, money, drinks, bones and manufactured goods.
 - Try a brick press in a braced horizontal room. Machines require a solid ceiling and a clear room. Use E in the same voxel to start each batch. Products go into shared stock automatically.
 
@@ -48,7 +48,14 @@ Each real second advances one game minute. Roll call is at 09:00 and 18:00, or w
 
 - E offers a bribe to Otto or Fritz. Feed Pickles a bone the same way. The mess counter has spare bones. X whistles to distract patrols. Q drinks and makes walking a challenge.
 - Caught players can face 22 seconds in the Klink or a timed report at the duty counter in the northeast office. A friend can post $6 bail at the jail door. Miss extra duty and expect roll call.
-- Search parties can seal exposed entrances. Hide or brace an alternate route before getting too ambitious.
+
+## Keeping a tunnel secret
+
+- Patrols can spot an uncovered shaft inside camp on an ordinary round. Search parties look farther. Pickles barks and draws guards to the opening. Use F from above or below to cover the shaft before a guard sees it.
+- Once spotted, the guard heads down the ladder and blows a whistle twice. Watch the countdown. You have until the guard climbs out to get clear or close off the rest of your base. Covering that entrance or bribing the guard is too late.
+- Face an adjacent tunnel and press B to fit a closed camouflaged bulkhead for two planks. Press B from either side to open or close it for free. Keep the doorway clear. F covers a vertical connection for one plank.
+- Demolition follows every connected passage and open ladder. A closed bulkhead or covered hatch blocks that route, but a loop around it can still expose your workshop. Braces protect against foot traffic only. Every reachable cell, machine, unfinished batch and adjoining door is lost. Anyone caught inside faces punishment. Shared inventory and rooms isolated from the raid survive.
+- Camp saves from 0.1.0 still load. Everyone in a co-op session needs 0.1.1.
 
 ## Music
 
@@ -58,4 +65,4 @@ Click Load Music at the title screen to choose a local MP3 up to 48 MB. The game
 
 Open project.godot in Godot 4.8 with the Compatibility renderer. Simulation, terrain edits, time, patrols, purchases and enforcement run on the host. Clients predict local walking and interpolate remote poses. ENet uses reliable control and terrain data plus compressed snapshots and separate input and proximity voice channels. This is a friends-only playtest.
 
-Run `godot --headless -s terrain_test.gd`, `XDG_DATA_HOME=$(mktemp -d) godot --headless -s tests/camp.gd` and `bash tests/network.sh` on Linux. Always isolate the camp test from personal saves. Use the Windows and Linux export presets with matching templates for release builds.
+Run `godot --headless -s terrain_test.gd`, `XDG_DATA_HOME=$(mktemp -d) godot --headless -s tests/camp.gd` and `bash tests/network.sh` on Linux. Run the same way with scripts in `tests/bulkhead.gd`, `tests/raids.gd` and `tests/escape.gd`. Run `bash tests/network_raid.sh` to check door replication, late joining and a raid over ENet. Always isolate tests from personal saves. Use the Windows and Linux export presets with matching templates for release builds.

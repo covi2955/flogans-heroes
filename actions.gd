@@ -18,6 +18,8 @@ func focus(p) -> String:
 			found = id
 	for i in patrol.guards.size():
 		var g = patrol.guards[i]
+		if g.phase!="":
+			continue
 		var d = g.pos+Vector3.UP*(0.6 if g.dog else 1.45)-origin
 		if d.length()<3.4 and d.normalized().dot(forward)>maxf(best,0.45) and clear_line(origin,origin+d):
 			best = d.normalized().dot(forward)
@@ -65,7 +67,10 @@ func shaft(p) -> Vector3i:
 	var facing = Vector3.FORWARD.rotated(Vector3.UP,p.yaw)
 	var adjacent = terrain.cell_at(p.position + facing*1.45)
 	if adjacent != here and terrain.cells.has(adjacent) and terrain.cells[adjacent].open:
-		return adjacent
+		if p.position.y > -0.65:
+			return adjacent
+		if (here-adjacent).length_squared()==1 and not tunnels.doors.get(here+adjacent,false):
+			return adjacent
 	return Vector3i.ZERO
 
 func dig_target(p) -> Vector3i:
@@ -132,6 +137,9 @@ func _brace(id,p):
 	var cell = terrain.cell_at(p.position)
 	var target = dig_target(p)
 	if terrain.cells.has(target) and (not terrain.cells.has(cell) or terrain.cells[cell].braced):
+		if tunnels.doors.get(cell+target,false):
+			tell("Open the bulkhead first.","error",id)
+			return
 		cell = target
 	if not terrain.cells.has(cell) or terrain.cells[cell].braced:
 		tell("Stand in an unsupported tunnel first.","error",id)
@@ -151,6 +159,9 @@ func _ladder(id,p,cell,cover):
 		return
 	var h = terrain.cells[cell]
 	if cover or h.hidden:
+		if patrol.claimed(cell):
+			tell("They already spotted this shaft! Seal the tunnels below.","error",id)
+			return
 		if not h.hidden and stock.wood<1:
 			tell("Need a plank to cover the opening.","error",id)
 			return
@@ -177,6 +188,34 @@ func _ladder(id,p,cell,cover):
 			tell("Up you go!" if up else "Going down.","ladder",id)
 			return
 	tell("Blocked landing.","error",id)
+
+func bulkhead_target(p) -> Vector3i:
+	var here = terrain.cell_at(p.position)
+	var next = dig_target(p)
+	if p.position.y > -1 or here.y != next.y or not terrain.cells.has_all([here,next]):
+		return Vector3i.ZERO
+	return here + next
+
+func _bulkhead(id,p):
+	var edge = bulkhead_target(p)
+	if edge == Vector3i.ZERO:
+		tell("Face an adjoining tunnel to fit a bulkhead.","error",id)
+		return
+	var build = not tunnels.doors.has(edge)
+	var close = not tunnels.doors.get(edge,false)
+	if build and stock.wood < tunnels.COST:
+		tell("Camouflaged bulkhead needs %d planks." % tunnels.COST,"error",id)
+		return
+	if close and tunnels.occupied(edge,players):
+		tell("Someone is in the doorway! Step back.","error",id)
+		return
+	if build:
+		stock.wood -= tunnels.COST
+		p.state.hand = "plank"
+	tunnels.set_door(edge,close)
+	dirty = true
+	p.state.busy = 0.5
+	tell("Bulkhead disguised. Check for other routes!" if close else "Bulkhead open. Raids can pass through.","hammer" if build else "wood",id)
 
 func _build(id,p,kind):
 	var cell = terrain.cell_at(p.position)
@@ -250,6 +289,8 @@ func _prop(id,p,what):
 		var count = damage.get(what,0)
 		if count>=prop.max:
 			return
+		if patrol.stop_theft(p):
+			return
 		stock.wood += 1
 		damage[what] = count+1
 		world.set_damage(what,count+1)
@@ -257,19 +298,19 @@ func _prop(id,p,what):
 		p.state.busy = 0.6
 		dirty = true
 		if count+1==prop.max:
+			patrol.invalidate_grid.call_deferred()
 			tell(prop.title+" collapsed!","collapse")
 			punish(p,"Structural vandalism")
 		else:
 			tell("One plank liberated.","wood",id)
 			patrol.noise(p.position,4.0)
-			patrol.crime(p,34)
 		return
 	match prop.kind:
 		"stash":
-			if stock.stash:
+			if stock.stash and not patrol.stop_theft(p):
 				stock.wood += 3
 				stock.stash = false
-				tell("Three planks. Nobody saw a thing.","wood")
+				tell("Three planks secured.","wood")
 		"mess":
 			if stock.bones_at>clock.elapsed:
 				tell("Next soup bone in %ds"%ceili(stock.bones_at-clock.elapsed),"error",id)
@@ -342,6 +383,7 @@ func act(id:int,key:String):
 				_ladder(id,p,shaft(p),false)
 		"dig": _dig(id,p)
 		"brace": _brace(id,p)
+		"bulkhead": _bulkhead(id,p)
 		"cover": _ladder(id,p,shaft(p),true)
 		"climb": _ladder(id,p,shaft(p),false)
 		"press","still","mill": _build(id,p,key)

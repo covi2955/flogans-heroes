@@ -12,6 +12,7 @@ const RECIPES = {
 }
 var link = Link.new()
 var patrol = Patrol.new()
+var tunnels = preload("res://tunnels.gd").new()
 var world
 var terrain
 var players := {}
@@ -93,10 +94,11 @@ func receive_state(data:Dictionary):
 		p.sync_pose(a[0],a[1],a[2])
 
 func map_data():
-	return {"cells":terrain.cells,"damage":damage}
+	return {"cells":terrain.cells,"damage":damage,"doors":tunnels.doors}
 
 func apply_map(data):
 	terrain.sync(data.cells)
+	tunnels.sync(data.get("doors",{}))
 	for key in data.damage:
 		if damage.get(key,0) != data.damage[key]:
 			world.set_damage(key,data.damage[key])
@@ -126,7 +128,7 @@ func load_game():
 	stock = saved.stock
 	clock = saved.clock
 	machines = saved.jobs
-	patrol.guards = saved.guards
+	patrol.restore(saved.guards)
 	resume_state = saved.players
 	return true
 
@@ -230,26 +232,56 @@ func _tick_pow(p,dt:float):
 			tell("Someone skipped extra duty!","alarm")
 	p.walk(dt)
 
-func cave_in(cell:Vector3i,discovered:bool=false):
-	var where = Vector3(cell)*3
+func _destroy(removed:Dictionary, raid:bool):
+	tunnels.discard(removed)
+	terrain.collapse_many(removed.keys())
+	for cell in removed:
+		machines.erase(cell)
+	dirty = true
+	# A pawn's feet can be partway down a shaft or mid-jump. Use the floor
+	# beneath them, not the nearest floor, and leave surface bystanders alone.
+	for p in players.values():
+		var cell = _floor_cell(p.position)
+		if removed.has(cell):
+			p.warp(SPAWN)
+			if raid:
+				punish(p,"Caught in the raid")
+		elif removed.has(cell + Vector3i.DOWN) and absf(p.position.y-cell.y*3)<0.3:
+			p.velocity.y = 5.4
+	for record in resume_state.values():
+		if removed.has(_floor_cell(record.pos)):
+			record.pos = SPAWN
+
+func _floor_cell(pos:Vector3) -> Vector3i:
+	var cell = terrain.cell_at(pos)
+	cell.y = floori((pos.y+0.05)/terrain.CELL)
+	return cell
+
+func demolish(entrance:Vector3i):
+	var removed = tunnels.reachable(entrance,terrain.cells)
+	if removed.is_empty():
+		return
+	var lost = 0
+	for cell in machines:
+		if removed.has(cell):
+			lost += 1
+	_destroy(removed,true)
+	var damage_report = "%d section%s" % [removed.size(),"" if removed.size()==1 else "s"]
+	if lost>0:
+		damage_report += " and %d machine%s" % [lost,"" if lost==1 else "s"]
+	tell("Tunnel raid! Lost "+damage_report+".","collapse")
+	raise_alarm(30)
+
+func cave_in(cell:Vector3i):
 	for g in patrol.guards:
-		if cell.y==-1 and terrain.cell_at(g.pos)==cell:
+		if cell.y==-1 and terrain.cell_at(g.pos)==cell and g.phase=="":
 			g.bounce = 0.75
 			g.shock = 2.5
 			g.pause = 1.5
-	terrain.collapse(cell)
-	machines.erase(cell)
-	dirty = true
-	for p in players.values():
-		if terrain.cell_at(p.position) == cell and p.position.y < where.y+2.6:
-			p.warp(SPAWN)
-			if discovered:
-				punish(p,"Tunnel raid")
-		elif terrain.cell_at(p.position-Vector3.UP*3) == cell and absf(p.position.y-where.y-3)<0.3:
-			p.velocity.y = 5.4
-	tell("The patrol found a shaft and filled it in!" if discovered else "Cave-in! Brace fresh tunnels with right click.","collapse")
-	if inside(where):
-		raise_alarm(10 if not discovered else 30)
+	_destroy({cell:true},false)
+	tell("Cave-in! Brace fresh tunnels with right click.","collapse")
+	if inside(center(cell)):
+		raise_alarm(10)
 
 func simulate(dt:float):
 	_schedule(dt)
@@ -259,7 +291,8 @@ func simulate(dt:float):
 		feet.append(p.position)
 	patrol.tick(dt)
 	for g in patrol.guards:
-		feet.append(g.pos)
+		if g.pos.y >= 0:
+			feet.append(g.pos)
 	for cell in terrain.tick(dt,feet):
 		cave_in(cell)
 	for job in machines.values():

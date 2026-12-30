@@ -5,7 +5,7 @@ const Machine = preload("res://machine.gd")
 const KEYS = {
 	KEY_E:"use",KEY_Q:"drink",KEY_X:"whistle",KEY_G:"scatter",KEY_F:"cover",
 	KEY_R:"climb",KEY_SPACE:"jump",KEY_1:"press",KEY_2:"still",KEY_3:"mill",
-	KEY_4:"shovel",KEY_5:"bottle"
+	KEY_B:"bulkhead",KEY_4:"shovel",KEY_5:"bottle"
 }
 var ui = preload("res://ui.gd").new()
 var music = preload("res://score.gd").new()
@@ -35,6 +35,7 @@ func _ready():
 	add_child(link)
 	terrain = preload("res://terrain.gd").new()
 	add_child(terrain)
+	add_child(tunnels)
 	world = preload("res://world.gd").new()
 	add_child(world)
 	world.build()
@@ -281,6 +282,9 @@ func _process(dt):
 		actor.position = actor.position.lerp(feet,minf(16*dt,1))
 		actor.rotation.y = lerp_angle(actor.rotation.y,g.yaw,minf(dt*8,1))
 		actor.animate(dt,g.speed,g.shock>0,0,false,"bone" if g.dog and g.bribe>0 else "")
+		if not g.dog:
+			actor.raid_pose(g.phase,g.progress)
+	tunnels.animate(dt)
 	_show_machines(dt)
 	_show_rescue(dt)
 	_view(dt)

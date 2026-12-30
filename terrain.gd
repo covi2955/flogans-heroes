@@ -11,6 +11,7 @@ const LIMIT := 20
 const CHUNK := 5
 const DIRECTIONS := [Vector3i.RIGHT, Vector3i.BACK, Vector3i.LEFT, Vector3i.FORWARD]
 const LIFE := 100.0
+const DEBRIS_LIMIT := 12
 const EARTH := Color("875238")
 const SOIL := Color("af7347")
 const SAND := Color("d5995c")
@@ -134,16 +135,24 @@ func brace(cell: Vector3i) -> void:
 
 
 func collapse(cell: Vector3i) -> void:
-	if cells.erase(cell):
-		_traffic.erase(cell)
-		# A severed shaft terminates at intact soil. Re-excavating the
-		# upper voxel does not leave a surprise hole under the digger.
+	collapse_many([cell])
+
+
+func collapse_many(removed: Array) -> void:
+	var dirty := []
+	for cell: Vector3i in removed:
+		if cells.erase(cell):
+			dirty.append(cell)
+			_traffic.erase(cell)
+	for cell: Vector3i in dirty:
+		# A severed shaft now terminates at intact soil.
 		var under := cell + Vector3i.DOWN
 		if cells.has(under):
 			cells[under].open = false
 			cells[under].hidden = false
-		_refresh([cell])
-		_debris(cell)
+	_refresh(dirty)
+	for i in mini(dirty.size(), DEBRIS_LIMIT):
+		_debris(dirty[i])
 
 
 func _debris(cell: Vector3i) -> void:
@@ -215,7 +224,8 @@ func sync(data: Dictionary) -> void:
 	for cell in cells:
 		if not data.has(cell):
 			dirty.append(cell)
-			_debris(cell)
+			if dirty.size() <= DEBRIS_LIMIT:
+				_debris(cell)
 	for cell in data:
 		if not cells.has(cell) or cells[cell].open != data[cell].open \
 			or cells[cell].get("hidden", false) != data[cell].get("hidden", false) \

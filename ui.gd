@@ -117,7 +117,7 @@ func field(parent,value,x,y,w,max_len):
 func _menu():
 	menu = layer()
 	var m = panel(menu,44,-322,451,644,Color("102a35f5"),0,0.5)
-	label(m,"FOX HEARTH GAMES     /     PLAYTEST  0.1",30,19,400,26,14,MINT,true)
+	label(m,"FOX HEARTH GAMES     /     PLAYTEST  "+ProjectSettings.get_setting("application/config/version"),30,19,400,26,14,MINT,true)
 	label(m,"FLOGAN’S",27,42,415,76,62,PAPER,true)
 	label(m,"HEROES",27,101,415,85,74,GOLD,true)
 	label(m,"Keep your head down. Mind the floor.",32,188,390,32,18)
@@ -242,8 +242,8 @@ func _hud():
 	label(book,"THE FIELD BOOK",28,16,560,54,32,GOLD,true)
 	label(book,"HOLD TAB    /    ESC   SESSION",609,21,400,40,16,MINT,true,2)
 	var entries = [
-		["01   /   GET WOOD","E at the supply box, bunks, benches or towers.\nLeave one support or face the consequences.\nWalk with WASD. Shift runs. Ctrl sneaks. Space jumps."],
-		["02   /   DIG & HIDE","Left click digs underfoot on the surface. Below,\naim ahead, up or down. Right click braces your cell.\nF covers a shaft. R climbs. Look down to descend."],
+		["01   /   GET WOOD","E at the supply box, bunks, benches or towers.\nLeave one support. Witnessed theft means trouble.\nWalk with WASD. Shift runs. Ctrl sneaks. Space jumps."],
+		["02   /   DIG & HIDE","Left click digs. Right click braces. R climbs ladders.\nF hides a shaft (1 wood). B fits a bulkhead (2 wood).\nShut every route before a raid destroys your rooms."],
 		["03   /   WORK UNDERGROUND","Brace an empty tunnel, then build with 1, 2 or 3.\nBrick press (2 wood) uses soil. Still (3) makes booze.\nToy mill (4) uses wood. E runs it. G dumps dirt outside."],
 		["04   /   GO NORTH","Tunnel under the north fence. E sells at the east shop.\nWest store sells wood (E), shovels (4) and booze (5).\nCarry the airman from the cot to the far north by E."],
 		["05   /   STAY IN LINE","Roll call at 09:00 and 18:00 or on high suspicion.\nStand in the yard circle or patrols hunt for tunnels.\nReport extra duty with E inside the northeast office."],
@@ -284,6 +284,10 @@ func update(dt,p):
 		event.text = "AIRMAN ABOARD   /   Head north   •   %dm"%p.position.distance_to(Vector3(0,0,-48))
 	elif s.drunk>0:
 		event.text = "HICCUPS   /   %ds"%ceili(s.drunk)
+	var warning = game.patrol.raid_warning()
+	event.modulate = HOT if warning!="" else Color.WHITE
+	if warning!="":
+		event.text = warning + ("\n"+event.text.replace("\n","  •  ") if event.text!="" else "")
 	var here = game.terrain.cell_at(p.position)
 	var below = p.position.y < -1
 	var cell = game.terrain.cells.get(here,{})
@@ -294,12 +298,21 @@ func update(dt,p):
 		prompt.text = game.RECIPES[job.kind].title+"    /    "+("E   Start batch" if job.remaining<=0 else "%ds remaining"%ceili(job.remaining))
 	if prompt.text=="" and ladder!=Vector3i.ZERO:
 		prompt.text = "F   Lift cover" if game.terrain.cells[ladder].hidden else "R   Climb ladder     /     F   Conceal   ·   1 plank"
+		if game.patrol.claimed(ladder):
+			prompt.text = "Shaft discovered!   /   R   Climb ladder"
 	if prompt.text=="" and b.dug==0:
 		prompt.text = "Find planks in the supply chest or take one from a bed."
 	if below and not cell.is_empty():
 		var dest = game.dig_target(p)
 		var text = "UP" if dest.y>here.y else ("DOWN" if dest.y<here.y else "AHEAD")
-		hint.text = ("BRACED" if cell.braced else "UNSUPPORTED   %d%%   /   RMB   Brace"%cell.life)+"     •     LMB   Dig "+text+"     •     TAB   Field book\n1   Brick press      2   Still      3   Toy mill      R   Ladder      F   Cover"
+		var edge = game.bulkhead_target(p)
+		var bulkhead = "B   Bulkhead"
+		if edge!=Vector3i.ZERO:
+			if game.tunnels.doors.has(edge):
+				bulkhead = "B   Open disguised bulkhead" if game.tunnels.doors[edge] else "B   Shut bulkhead"
+			else:
+				bulkhead = "B   Fit bulkhead (%d wood)" % game.tunnels.COST
+		hint.text = ("BRACED" if cell.braced else "UNSUPPORTED   %d%%   /   RMB   Brace"%cell.life)+"     •     LMB   Dig "+text+"     •     TAB   Field book\n1   Brick press      2   Still      3   Toy mill      R   Ladder      F   Cover      "+bulkhead
 	else:
 		hint.text = "LMB   Dig shaft      RMB   Brace      G   Scatter soil      Q   Drink      X   Whistle      TAB   Field book      ESC   Session"
 	if s.jail>0:

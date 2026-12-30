@@ -1,6 +1,9 @@
 extends RefCounted
 ## Patrols run on the host. Routes share the camp collision layout, but
 ## each guard remembers his own bribe, current investigation and search path.
+const CLIMB_TIME := 1.3
+const WHISTLE_TIME := 3.5
+const LADDER_OFFSET := Vector3(0.35,0,0)
 var game
 var guards := []
 var paths := []
@@ -20,8 +23,25 @@ func setup(owner):
 		guards.append({"pos":Vector3(p.x,0,p.y),"yaw":0.0,"shock":0.0,"bribe":0.0,
 			"speed":0.0,"goal":1,"alert":0.0,"interest":Vector3.ZERO,"dog":i==2,
 			"label":["Otto","Fritz","Pickles"][i],"pause":0.0,"target":Vector3.ZERO,
-			"repath":0.0,"sniff":0.0,"bounce":0.0})
+			"repath":0.0,"sniff":0.0,"bounce":0.0,
+			"phase":"","progress":0.0,"shaft":Vector3i.ZERO})
 		paths.append([])
+
+func restore(saved:Array):
+	# Saves from 0.1.0 have no raid fields. Preserve the defaults for them.
+	for i in guards.size():
+		guards[i].phase = ""
+		guards[i].progress = 0.0
+		guards[i].shaft = Vector3i.ZERO
+		guards[i].merge(saved[i],true)
+	invalidate_grid()
+
+func invalidate_grid():
+	# A demolished prop can become the site of the next shaft.
+	initialized = false
+	for i in guards.size():
+		guards[i].repath = 0.0
+		paths[i] = []
 
 func build_grid():
 	grid.region = Rect2i(-23,-17,47,35)
@@ -35,12 +55,12 @@ func build_grid():
 	for x in range(-23,24):
 		for z in range(-17,18):
 			query.transform = Transform3D(Basis.IDENTITY,Vector3(x,0.48,z))
-			if not game.get_world_3d().direct_space_state.intersect_shape(query,1).is_empty():
-				grid.set_point_solid(Vector2i(x,z))
+			var blocked = not game.get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()
+			grid.set_point_solid(Vector2i(x,z),blocked)
 	initialized = true
 
-func visible(g, pos:Vector3, distance:float) -> bool:
-	if g.bribe > 0 or pos.y < -0.7:
+func visible(g, pos:Vector3, distance:float, on_ground:=false) -> bool:
+	if g.bribe > 0 or pos.y < -0.7 or g.pos.y < -0.1:
 		return false
 	var diff = pos - g.pos
 	if diff.length() > distance:
@@ -48,13 +68,35 @@ func visible(g, pos:Vector3, distance:float) -> bool:
 	if not g.dog and diff.length() > 2.0 and diff.normalized().dot(Vector3.FORWARD.rotated(Vector3.UP,g.yaw)) < 0.43:
 		return false
 	var up = Vector3.UP * (0.58 if g.dog else 1.48)
-	return game.clear_line(g.pos + up,pos + up)
+	return game.clear_line(g.pos + up,pos + (Vector3.UP*0.12 if on_ground else up))
 
 func noise(pos:Vector3, radius:float):
 	for g in guards:
 		if g.bribe <= 0 and g.pos.distance_to(pos) < radius:
 			g.alert = 7.0
 			g.interest = Vector3(pos.x,0,pos.z)
+
+func stop_theft(p) -> bool:
+	# Check at interaction time, independently of the last HUD sight sample.
+	var witness = ""
+	for g in guards:
+		if not visible(g,p.position,7 if g.dog else 12):
+			continue
+		g.shock = 2.2
+		g.interest = p.position
+		g.alert = 9.0
+		if g.dog:
+			if g.sniff<=0:
+				g.sniff = 3.0
+				game.raise_alarm(20)
+				game.tell("Pickles saw the heist!","bark")
+				noise(p.position,12)
+		elif witness=="":
+			witness = g.label
+	if witness=="":
+		return false
+	game.punish(p,witness+" caught you stealing wood")
+	return true
 
 func crime(p, amount:float):
 	if not game.inside(p.position):
@@ -92,12 +134,14 @@ func _advance(i:int,dt:float):
 	var goal = route[g.goal]
 	var dest = Vector3(goal.x,0,goal.y)
 	var search = game.clock.phase == "SEARCH" and g.bribe <= 0
-	if search:
+	if g.phase=="approach":
+		dest = game.center(g.shaft)
+	elif search:
 		var candidates = []
 		for cell in game.terrain.cells:
 			var hole = game.terrain.cells[cell]
 			var point = game.center(cell)
-			if cell.y == -1 and hole.open and not hole.hidden and game.inside(point):
+			if cell.y == -1 and hole.open and not hole.hidden and game.inside(point) and not claimed(cell):
 				candidates.append(point)
 		if not candidates.is_empty():
 			dest = candidates[i % candidates.size()]
@@ -117,7 +161,7 @@ func _advance(i:int,dt:float):
 	if g.pause > 0 or (g.dog and g.bribe > 0):
 		return
 	if path.is_empty() or g.pos.distance_to(dest) < 0.43:
-		if g.alert <= 0:
+		if g.alert <= 0 and g.phase=="":
 			g.goal = (g.goal+1)%route.size()
 			g.pause = 0.55
 		return
@@ -128,6 +172,123 @@ func _advance(i:int,dt:float):
 	g.pos = g.pos.move_toward(next,g.speed*dt)
 	if g.pos.distance_to(next)<0.04:
 		path.pop_front()
+
+func claimed(cell:Vector3i) -> bool:
+	for g in guards:
+		if g.phase!="" and g.shaft==cell:
+			return true
+	return false
+
+func _inspect_shafts(g):
+	var nearest = Vector3i.ZERO
+	var reach = 4.0 if g.dog else (11.0 if game.clock.phase=="SEARCH" else 7.0)
+	for cell in game.terrain.cells:
+		if cell.y != -1:
+			continue
+		var h = game.terrain.cells[cell]
+		if not h.open or h.hidden or claimed(cell):
+			continue
+		var pos = game.center(cell)
+		if game.inside(pos) and visible(g,pos,reach,true):
+			nearest = cell
+			reach = g.pos.distance_to(pos)
+	if nearest==Vector3i.ZERO:
+		return
+	g.shock = 2.0
+	if g.dog:
+		if g.sniff<=0:
+			g.sniff = 6.0
+			game.raise_alarm(18)
+			game.tell("Pickles is barking at an open shaft!","bark")
+			noise(game.center(nearest),16)
+		return
+	g.shaft = nearest
+	g.phase = "approach"
+	g.pause = 0.0
+	g.repath = 0.0
+	g.progress = 0.0
+	g.interest = game.center(nearest)
+	g.alert = 8.0
+	game.raise_alarm(18)
+	game.tell(g.label+" spotted a shaft! Seal your bulkheads!","alarm")
+
+func _end_raid(g):
+	g.pos.y = 0
+	g.phase = ""
+	g.shaft = Vector3i.ZERO
+	g.progress = 0.0
+	g.speed = 0.0
+	g.pause = 1.0
+	g.alert = 0.0
+	g.repath = 0.0
+
+func _face_passage(g):
+	for side in game.terrain.DIRECTIONS:
+		var cell = g.shaft + side
+		if game.terrain.cells.has(cell) and not game.tunnels.doors.get(g.shaft+cell,false):
+			return atan2(-side.x,-side.z)
+	return PI / 2
+
+func _raid(i:int,dt:float):
+	var g = guards[i]
+	var cell = g.shaft
+	if not game.terrain.cells.get(cell,{}).get("open",false):
+		_end_raid(g)
+		return
+	var ladder = game.center(cell) + LADDER_OFFSET
+	if g.phase=="approach":
+		if g.pos.distance_to(game.center(cell)) > 1.1:
+			_advance(i,dt)
+			return
+		g.pos = g.pos.move_toward(ladder,2.65*dt)
+		g.yaw = -PI/2
+		if g.pos.distance_to(ladder)<0.02:
+			g.speed = 0.0
+			g.phase = "descend"
+		return
+	var previous = g.progress
+	g.progress = minf(1.0,previous + dt / (WHISTLE_TIME if g.phase=="whistle" else CLIMB_TIME))
+	if g.phase=="whistle":
+		if previous<0.5 and g.progress>=0.5:
+			game.tell("Last warning! Shut the bulkheads!","whistle")
+		if g.progress>=1.0:
+			g.phase = "retreat"
+			g.yaw = -PI/2
+			g.progress = 0.0
+		return
+	var depth = g.progress if g.phase=="descend" else 1.0-g.progress
+	g.pos = ladder + Vector3.DOWN * game.terrain.CELL * depth
+	if g.progress<1.0:
+		return
+	if g.phase=="descend":
+		g.phase = "whistle"
+		g.progress = 0.0
+		g.yaw = _face_passage(g)
+		g.shock = WHISTLE_TIME
+		game.tell(g.label+" is inside! Seal every route or get out!","whistle")
+	else:
+		_end_raid(g)
+		game.demolish(cell)
+
+func raid_warning() -> String:
+	var soonest = INF
+	var warning = ""
+	for g in guards:
+		if g.phase=="":
+			continue
+		if g.phase=="approach":
+			if warning=="":
+				warning = g.label.to_upper()+" FOUND A SHAFT   /   Seal bulkheads!"
+			continue
+		var left = (1.0-g.progress)*CLIMB_TIME
+		if g.phase=="descend":
+			left += WHISTLE_TIME + CLIMB_TIME
+		elif g.phase=="whistle":
+			left = (1.0-g.progress)*WHISTLE_TIME + CLIMB_TIME
+		if left<soonest:
+			soonest = left
+			warning = "RAID   /   Collapse in %.1fs   •   Seal bulkheads!" % left
+	return warning
 
 func tick(dt:float):
 	if not initialized:
@@ -142,7 +303,10 @@ func tick(dt:float):
 		var g = guards[i]
 		for key in ["shock","alert","bribe","pause","repath","sniff","bounce"]:
 			g[key] = maxf(0,g[key] - dt)
-		_advance(i,dt)
+		if g.phase!="":
+			_raid(i,dt)
+		else:
+			_advance(i,dt)
 		if not inspect or g.bribe > 0:
 			continue
 		for p in game.players.values():
@@ -163,16 +327,5 @@ func tick(dt:float):
 					game.tell("Pickles smells trouble.","bark")
 				if not g.dog and p.state.heat > 60 and p.position.distance_to(g.pos)<2:
 					game.punish(p,"Busted by " + g.label)
-		for cell in game.terrain.cells.keys():
-			var h = game.terrain.cells[cell]
-			var pos = game.center(cell)
-			if cell.y != -1 or not h.open or h.hidden or not game.inside(pos):
-				continue
-			if visible(g,pos,3.0 if game.clock.phase != "SEARCH" else 4.5):
-				g.shock = 2.0
-				if g.sniff <= 0:
-					g.sniff = 2.0
-					game.raise_alarm(18)
-				if game.clock.phase == "SEARCH":
-					game.cave_in(cell,true)
-					break
+		if g.phase=="":
+			_inspect_shafts(g)

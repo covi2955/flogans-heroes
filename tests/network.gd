@@ -45,7 +45,7 @@ func run():
 			if stage==1 and game.stock.booze==1 and game.players.size()==6:
 				print("PASS host")
 				await create_timer(2.0).timeout
-				quit()
+				await finish()
 				return
 		elif joiner:
 			if stage==0:
@@ -58,7 +58,7 @@ func run():
 			if stage==2 and game.terrain.cells.has(cell) and game.terrain.cells[cell].braced and game.stock.booze==1:
 				print("PASS dig")
 				await create_timer(1.2).timeout
-				quit()
+				await finish()
 				return
 		elif late and stage==0 and game.players.size()==6 and game.terrain.cells.has(cell) and game.terrain.cells[cell].braced and game.stock.wood==7:
 			game.link.act("drink")
@@ -66,12 +66,20 @@ func run():
 		elif stage==1 and game.stock.booze==1 and game.me.state.drunk>0:
 			print("PASS late")
 			await create_timer(1.3).timeout
-			quit()
+			await finish()
 			return
 		elif not late and game.stock.booze==1 and game.players.size()==6:
 			print("PASS ",args[0])
 			await create_timer(1+float(args[0])*0.08).timeout
-			quit()
+			await finish()
 			return
 	push_error("Network timeout stage %d"%stage)
 	quit(1)
+
+func finish():
+	# Disconnect notifications can start new sounds as other peers exit.
+	# Release the scene and allow the audio thread to drain before shutdown.
+	game.multiplayer.multiplayer_peer.close()
+	game.queue_free()
+	await create_timer(0.3).timeout
+	quit()
