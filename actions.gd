@@ -1,4 +1,6 @@
 extends "res://simulation.gd"
+const Disguises = preload("res://disguises.gd")
+
 ## Resolve all interactions from the current server-side pose and shared stock.
 func focus(p) -> String:
 	var best = 0.0
@@ -18,7 +20,7 @@ func focus(p) -> String:
 			found = id
 	for i in patrol.guards.size():
 		var g = patrol.guards[i]
-		if g.phase!="":
+		if g.phase!="" or g.chase!="":
 			continue
 		var d = g.pos+Vector3.UP*(0.6 if g.dog else 1.45)-origin
 		if d.length()<3.4 and d.normalized().dot(forward)>maxf(best,0.45) and clear_line(origin,origin+d):
@@ -53,6 +55,8 @@ func describe(id:String) -> String:
 	return ""
 
 func shaft(p) -> Vector3i:
+	if p.ladder.active():
+		return p.state.ladder if terrain.cells.has(p.state.ladder) else Vector3i.ZERO
 	var here = terrain.cell_at(p.position)
 	var choices = [here]
 	if p.position.y < -0.65:
@@ -153,41 +157,75 @@ func _brace(id,p):
 		p.state.busy = 0.5
 		tell("Braced. Safe from foot traffic.","hammer",id)
 
-func _ladder(id,p,cell,cover):
+func next_cover(p,cell:Vector3i) -> int:
+	var installed = terrain.cells[cell].get("disguise",0)
+	return clampi(p.state.get("cover_tier",1),installed+1,3) if installed<3 else 3
+
+func _fit_cover(id,p,cell:Vector3i,upgrade:bool):
+	var h = terrain.cells[cell]
+	var installed = h.get("disguise",0)
+	var tier = next_cover(p,cell) if upgrade or installed==0 else installed
+	var cost = Disguises.cost(tier)-Disguises.cost(installed)
+	if cost>stock.wood:
+		tell("Need %d wood for %s." % [cost,Disguises.title(cell,tier)],"error",id)
+		return
+	if not h.hidden:
+		for other in players.values():
+			if other.ladder.blocks_cover(cell):
+				tell("Someone is halfway through the hatch!","error",id)
+				return
+	stock.wood -= cost
+	terrain.install(cell,tier)
+	for other in players.values():
+		if other.state.ladder==cell:
+			if other.position.y>=(cell.y+1)*terrain.CELL-0.05:
+				other.ladder.reset()
+			else:
+				other.ladder.leave_peek()
+	p.state.cover_tier = 1
+	dirty = true
+	tell("%s closed   •   Hidden %d" % [Disguises.title(cell,tier),Disguises.rating(tier)],"wood",id)
+
+func _hatch(id,p,cell:Vector3i,action:String):
 	if cell==Vector3i.ZERO:
-		tell("Move closer to an open shaft.","error",id)
+		tell("Move closer to a shaft.","error",id)
 		return
 	var h = terrain.cells[cell]
-	if cover or h.hidden:
-		if patrol.claimed(cell):
-			tell("They already spotted this shaft! Seal the tunnels below.","error",id)
-			return
-		if not h.hidden and stock.wood<1:
-			tell("Need a plank to cover the opening.","error",id)
-			return
-		stock.wood += 1 if h.hidden else -1
-		terrain.cover(cell,not h.hidden)
-		dirty = true
-		tell("Shaft concealed." if h.hidden else "Cover lifted. Plank recovered.","wood",id)
+	if action=="climb":
+		if not p.ladder.enter(cell):
+			tell("E opens a hatch from above. Step off at a landing.","error",id)
+		else:
+			tell("W / S   Climb at your own pace   •   Release to hold","ladder",id)
 		return
-	var up = p.position.y < cell.y*3+1.5
-	var dest = Vector3(cell)*3
-	if up:
-		dest += Vector3.UP*3
-	# Pick a clear ledge around the ladder, including multi-voxel shafts.
-	var query = PhysicsShapeQueryParameters3D.new()
-	query.shape = CapsuleShape3D.new()
-	query.shape.height = 1.75
-	query.shape.radius = 0.32
-	query.collision_mask = 1
-	for direction in [Vector3.LEFT,Vector3.BACK,Vector3.RIGHT,Vector3.FORWARD,Vector3.ZERO]:
-		var spot = dest + direction*1.28
-		query.transform = Transform3D(Basis.IDENTITY,spot+Vector3.UP*0.95)
-		if get_world_3d().direct_space_state.intersect_shape(query,1).is_empty():
-			p.warp(spot+Vector3.UP*0.065)
-			tell("Up you go!" if up else "Going down.","ladder",id)
+	if patrol.claimed(cell):
+		tell("They already spotted this shaft! Seal the tunnels below.","error",id)
+		return
+	if action=="cycle_cover":
+		var tier = next_cover(p,cell)
+		var lowest = mini(3,h.get("disguise",0)+1)
+		p.state.cover_tier = tier+1 if tier<3 else lowest
+		return
+	if action=="cover" or not h.hidden:
+		_fit_cover(id,p,cell,action=="cover")
+		return
+	if p.position.y < (cell.y+1)*terrain.CELL-0.45:
+		if not p.ladder.can_peek():
+			tell("Climb up to the hatch to peek first.","ladder",id)
 			return
-	tell("Blocked landing.","error",id)
+		if not p.state.peeking:
+			p.ladder.peek()
+			return
+	terrain.cover(cell,false)
+	for other in players.values():
+		if other.state.ladder==cell:
+			other.ladder.leave_peek()
+	dirty = true
+	tell("Hatch open. E to conceal again.","wood",id)
+
+func use_hatch(p,cell:Vector3i) -> bool:
+	if cell==Vector3i.ZERO:
+		return false
+	return p.ladder.active() or p.tilt < -0.65 or (p.position.y < -1 and p.tilt>0.65)
 
 func bulkhead_target(p) -> Vector3i:
 	var here = terrain.cell_at(p.position)
@@ -300,7 +338,7 @@ func _prop(id,p,what):
 		if count+1==prop.max:
 			patrol.invalidate_grid.call_deferred()
 			tell(prop.title+" collapsed!","collapse")
-			punish(p,"Structural vandalism")
+			assign_duty(p)
 		else:
 			tell("One plank liberated.","wood",id)
 			patrol.noise(p.position,4.0)
@@ -328,7 +366,7 @@ func _prop(id,p,what):
 				tell("No extra duty today.","ping",id)
 		"klink":
 			for friend in players.values():
-				if friend.state.jail>0 and stock.cash>=6:
+				if friend.state.jail>0.1 and friend.state.capture<=0 and stock.cash>=6:
 					stock.cash -= 6
 					friend.state.jail = 0.1
 					return
@@ -366,26 +404,37 @@ func act(id:int,key:String):
 		return
 	var p = players[id]
 	var s = p.state
-	if s.jail>0 or s.busy>0:
+	if s.capture>0:
+		return
+	if s.jail>0:
+		if key=="ball":
+			balls.act(p)
+		return
+	if s.busy>0:
+		return
+	if p.ladder.active() and key not in ["use","cover","climb","cycle_cover","surrender"]:
+		tell("Step off at a landing to use your hands.","error",id)
 		return
 	s.busy = 0.23
 	var here = terrain.cell_at(p.position)
 	match key:
 		"use":
+			var cell = shaft(p)
 			var what = focus(p)
-			if what.begins_with("@"):
+			if use_hatch(p,cell):
+				_hatch(id,p,cell,"use")
+			elif what.begins_with("@"):
 				_bribe(id,p,patrol.guards[int(what.substr(1))])
 			elif what!="":
 				_prop(id,p,what)
 			elif p.position.y < -1 and machines.has(here):
 				_work(id,p,machines[here])
 			else:
-				_ladder(id,p,shaft(p),false)
+				_hatch(id,p,shaft(p),"use")
 		"dig": _dig(id,p)
 		"brace": _brace(id,p)
 		"bulkhead": _bulkhead(id,p)
-		"cover": _ladder(id,p,shaft(p),true)
-		"climb": _ladder(id,p,shaft(p),false)
+		"cover","cycle_cover","climb": _hatch(id,p,shaft(p),key)
 		"press","still","mill": _build(id,p,key)
 		"shovel","bottle":
 			if focus(p)=="shop":
@@ -416,5 +465,3 @@ func act(id:int,key:String):
 			tell(s.name+" whistled. Here they come!","whistle")
 		"surrender":
 			punish(p,"Turned in")
-			if s.jail<=0:
-				p.warp(world.release_pos)

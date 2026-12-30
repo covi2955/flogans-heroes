@@ -9,6 +9,9 @@ const SLATE = Color("142b35eb")
 var game
 var menu
 var hud
+var inventory
+var blackout
+var glimpse
 var book
 var pause
 var nickname
@@ -224,11 +227,27 @@ Leave to save and return to the title screen."
 func _hud():
 	hud = layer()
 	hud.hide()
+	glimpse = ColorRect.new()
+	hud.add_child(glimpse)
+	glimpse.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	glimpse.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var shader = Shader.new()
+	shader.code = """
+shader_type canvas_item;
+void fragment() {
+	vec2 point = abs(UV - vec2(0.5)) * 2.0;
+	float lip = point.y + point.x*point.x*0.30;
+	float shade = smoothstep(0.49,1.10,lip)*0.62 + smoothstep(0.89,0.96,lip)*0.38;
+	COLOR = vec4(0.055,0.038,0.031,shade*COLOR.a);
+}"""
+	glimpse.material = ShaderMaterial.new()
+	glimpse.material.shader = shader
+	glimpse.modulate.a = 0.0
 	var top = panel(hud,21,20,322,77)
 	header = label(top,"",16,7,296,28,18,PAPER,true)
 	alert = label(top,"",16,39,294,28,16,GOLD,true)
-	var bag = panel(hud,-368,20,347,77,SLATE,1)
-	items = label(bag,"",14,6,320,62,16,PAPER,true,2)
+	inventory = panel(hud,-368,20,347,77,SLATE,1)
+	items = label(inventory,"",14,6,320,62,16,PAPER,true,2)
 	compass = label(hud,"",-170,19,340,32,18,PAPER,true,1,0.5)
 	event = label(hud,"",-270,68,540,56,20,GOLD,true,1,0.5)
 	feed = label(hud,"",-435,125,870,34,18,PAPER,true,1,0.5)
@@ -242,8 +261,8 @@ func _hud():
 	label(book,"THE FIELD BOOK",28,16,560,54,32,GOLD,true)
 	label(book,"HOLD TAB    /    ESC   SESSION",609,21,400,40,16,MINT,true,2)
 	var entries = [
-		["01   /   GET WOOD","E at the supply box, bunks, benches or towers.\nLeave one support. Witnessed theft means trouble.\nWalk with WASD. Shift runs. Ctrl sneaks. Space jumps."],
-		["02   /   DIG & HIDE","Left click digs. Right click braces. R climbs ladders.\nF hides a shaft (1 wood). B fits a bulkhead (2 wood).\nShut every route before a raid destroys your rooms."],
+		["01   /   GET WOOD","E at the supply box, bunks, benches or towers.\nLeave one support. Hear a whistle? Run!\nWalk with WASD. Shift runs. Ctrl sneaks. Space jumps."],
+		["02   /   DIG & HIDE","LMB digs. RMB braces. B fits a bulkhead (2 wood).\nPush into rungs or R to grab. W / S climbs. E peeks.\nC picks a disguise. F fits it. E opens or closes it."],
 		["03   /   WORK UNDERGROUND","Brace an empty tunnel, then build with 1, 2 or 3.\nBrick press (2 wood) uses soil. Still (3) makes booze.\nToy mill (4) uses wood. E runs it. G dumps dirt outside."],
 		["04   /   GO NORTH","Tunnel under the north fence. E sells at the east shop.\nWest store sells wood (E), shovels (4) and booze (5).\nCarry the airman from the cot to the far north by E."],
 		["05   /   STAY IN LINE","Roll call at 09:00 and 18:00 or on high suspicion.\nStand in the yard circle or patrols hunt for tunnels.\nReport extra duty with E inside the northeast office."],
@@ -254,28 +273,69 @@ func _hud():
 		label(book,entries[i][0],x,y,484,25,17,MINT,true)
 		label(book,entries[i][1],x,y+28,485,80,16)
 	book.hide()
+	blackout = ColorRect.new()
+	hud.add_child(blackout)
+	blackout.color = Color.BLACK
+	blackout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	blackout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	blackout.modulate.a = 0.0
 
 func notice(line:String):
 	feed.text = line
 	feed_timer = 3.3
 
+func _hatch_prompt(p,cell:Vector3i):
+	var h = game.terrain.cells[cell]
+	var tier = h.get("disguise",0)
+	var nameplate = game.Disguises.title(cell,tier)
+	var active = p.ladder.active()
+	var above = p.position.y >= (cell.y+1)*game.terrain.CELL-0.45
+	var motion = "W / S   Climb   •   Release to hold   •   A / D   Step off at a landing" if active else "Push into ladder or R to grab"
+	var extra = ""
+	if tier<3 and not game.patrol.claimed(cell):
+		var next = game.next_cover(p,cell)
+		var cost = game.Disguises.cost(next)-game.Disguises.cost(tier)
+		var cycle = "C   Change   •   " if tier<2 else ""
+		extra = "\n%sF   %s %s   /   %d wood   /   Hidden %d" % [cycle,"Upgrade to" if tier else "Fit", game.Disguises.title(cell,next),cost,game.Disguises.rating(next)]
+	hint.text = motion+extra
+	if game.patrol.claimed(cell):
+		prompt.text = "Shaft discovered!   /   Seal your bulkheads"
+	elif p.state.peeking:
+		prompt.text = "PEEKING     •     E   Open     /     S   Duck back down"
+		hint.text = nameplate+"   /   Hidden %d   •   Watch where the guards are looking." % game.Disguises.rating(tier)
+	elif h.hidden:
+		var how = "E   Open" if above else ("E   Peek" if p.ladder.can_peek() else "Climb to the hatch to peek")
+		prompt.text = "%s     •     %s   /   Hidden %d" % [how,nameplate,game.Disguises.rating(tier)]
+	elif p.ladder.blocks_cover(cell):
+		prompt.text = "W   Up     /     S   Down     •     Ctrl   Climb slowly"
+	elif tier>0:
+		prompt.text = "E   Close "+nameplate
+	else:
+		prompt.text = "E   Conceal shaft   •   "+game.Disguises.zone(cell)
+
 func update(dt,p):
 	var c = game.clock
 	var s = p.state
 	var b = game.stock
-	book.visible = Input.is_key_pressed(KEY_TAB)
+	blackout.modulate.a = s.fade
+	glimpse.modulate.a = move_toward(glimpse.modulate.a,1.0 if s.peeking else 0.0,dt*6.0)
+	inventory.visible = s.jail<=0
+	book.visible = Input.is_key_pressed(KEY_TAB) and s.jail<=0
 	feed_timer -= dt
 	feed.visible = feed_timer>0
 	header.text = "DAY %02d    %02d:%02d    /    %s"%[c.day,int(c.time/60),int(c.time)%60,"LIGHTS OUT" if game.night() else "CAMP  47"]
 	alert.text = "SUSPICION   %02d%%     %s"%[c.alarm,"SEEN" if s.seen else "HIDDEN"]
-	alert.modulate = HOT if s.seen or c.alarm>=70 else Color.WHITE
+	if s.wanted:
+		alert.text = "WANTED    /    PATROL IN PURSUIT"
+	alert.modulate = HOT if s.wanted or s.seen or c.alarm>=70 else Color.WHITE
 	items.text = "$%d    •    %d wood    %d bones    %d drinks\n%d/8 soil    %d bricks    %d toys    %d safe"%[b.cash,b.wood,b.bones,b.booze,s.dirt,b.goods,b.toys,b.rescues]
 	items.text = items.text.replace(" 1 bones "," 1 bone ").replace(" 1 drinks "," 1 drink ").replace(" 1 bricks "," 1 brick ").replace(" 1 toys "," 1 toy ")
 	var heading = ["N","NE","E","SE","S","SW","W","NW"][posmod(roundi(-p.yaw/(PI/4)),8)]
 	compass.text = "%s   /   %s   /   %s"%[heading,"%.0f m down"%(-p.position.y) if p.position.y < -1 else ("Camp" if game.inside(p.position) else "Country"),"MIC" if game.comms.speaking else str(game.players.size())+" POW"]
 	event.text = ""
 	if s.jail>0:
-		event.text = "THE KLINK   /   %ds"%ceili(s.jail)
+		var seconds = ceili(s.jail)
+		event.text = "THE KLINK    /    %d:%02d" % [int(seconds/60),seconds%60]
 	elif c.phase!="FREE":
 		event.text = "%s   %s\n%s"%[c.phase,str(ceili(c.wait))+"s" if c.wait>0 else "", "Accounted for" if s.present else "Yard circle   •   %dm"%p.position.length()]
 	elif s.duty>0:
@@ -285,22 +345,19 @@ func update(dt,p):
 	elif s.drunk>0:
 		event.text = "HICCUPS   /   %ds"%ceili(s.drunk)
 	var warning = game.patrol.raid_warning()
-	event.modulate = HOT if warning!="" else Color.WHITE
-	if warning!="":
+	event.add_theme_color_override("font_color",HOT if warning!="" else GOLD)
+	if warning!="" and s.jail<=0:
 		event.text = warning + ("\n"+event.text.replace("\n","  •  ") if event.text!="" else "")
 	var here = game.terrain.cell_at(p.position)
 	var below = p.position.y < -1
 	var cell = game.terrain.cells.get(here,{})
 	var ladder = game.shaft(p)
 	prompt.text = game.describe(game.focus(p))
-	if below and game.machines.has(here):
+	if below and game.machines.has(here) and not game.use_hatch(p,ladder):
 		var job = game.machines[here]
 		prompt.text = game.RECIPES[job.kind].title+"    /    "+("E   Start batch" if job.remaining<=0 else "%ds remaining"%ceili(job.remaining))
-	if prompt.text=="" and ladder!=Vector3i.ZERO:
-		prompt.text = "F   Lift cover" if game.terrain.cells[ladder].hidden else "R   Climb ladder     /     F   Conceal   ·   1 plank"
-		if game.patrol.claimed(ladder):
-			prompt.text = "Shaft discovered!   /   R   Climb ladder"
-	if prompt.text=="" and b.dug==0:
+	var show_hatch = ladder!=Vector3i.ZERO and (game.use_hatch(p,ladder) or prompt.text=="")
+	if prompt.text=="" and b.dug==0 and not s.wanted:
 		prompt.text = "Find planks in the supply chest or take one from a bed."
 	if below and not cell.is_empty():
 		var dest = game.dig_target(p)
@@ -312,9 +369,15 @@ func update(dt,p):
 				bulkhead = "B   Open disguised bulkhead" if game.tunnels.doors[edge] else "B   Shut bulkhead"
 			else:
 				bulkhead = "B   Fit bulkhead (%d wood)" % game.tunnels.COST
-		hint.text = ("BRACED" if cell.braced else "UNSUPPORTED   %d%%   /   RMB   Brace"%cell.life)+"     •     LMB   Dig "+text+"     •     TAB   Field book\n1   Brick press      2   Still      3   Toy mill      R   Ladder      F   Cover      "+bulkhead
+		hint.text = ("BRACED" if cell.braced else "UNSUPPORTED   %d%%   /   RMB   Brace"%cell.life)+"     •     LMB   Dig "+text+"     •     TAB   Field book\n1   Brick press      2   Still      3   Toy mill      R   Ladder      F   Disguise      "+bulkhead
 	else:
 		hint.text = "LMB   Dig shaft      RMB   Brace      G   Scatter soil      Q   Drink      X   Whistle      TAB   Field book      ESC   Session"
+	if show_hatch:
+		_hatch_prompt(p,ladder)
 	if s.jail>0:
-		prompt.text = "A friend can bail you out at the door for $6."
+		prompt.text = game.balls.hint(p)
+		hint.text = "A friend can post $6 bail at the door." if game.link.online else "Aim at the wall. Catch the rebound before it hits the floor."
+	elif s.capture>0:
+		prompt.text = ""
 		hint.text = ""
+		event.text = "CAUGHT"

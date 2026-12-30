@@ -3,7 +3,7 @@ extends "res://actions.gd"
 const Actor = preload("res://actor.gd")
 const Machine = preload("res://machine.gd")
 const KEYS = {
-	KEY_E:"use",KEY_Q:"drink",KEY_X:"whistle",KEY_G:"scatter",KEY_F:"cover",
+	KEY_E:"use",KEY_Q:"drink",KEY_X:"whistle",KEY_G:"scatter",KEY_F:"cover",KEY_C:"cycle_cover",
 	KEY_R:"climb",KEY_SPACE:"jump",KEY_1:"press",KEY_2:"still",KEY_3:"mill",
 	KEY_B:"bulkhead",KEY_4:"shovel",KEY_5:"bottle"
 }
@@ -36,6 +36,7 @@ func _ready():
 	terrain = preload("res://terrain.gd").new()
 	add_child(terrain)
 	add_child(tunnels)
+	add_child(balls)
 	world = preload("res://world.gd").new()
 	add_child(world)
 	world.build()
@@ -232,13 +233,16 @@ func _input(event):
 			me.yaw = yaw
 			me.tilt = tilt
 		if event.button_index==MOUSE_BUTTON_LEFT:
-			link.act("dig")
+			link.act("ball" if me.state.jail>0 else "dig")
 		if event.button_index==MOUSE_BUTTON_RIGHT:
 			link.act("brace")
 	if event is InputEventKey and not event.echo:
 		if event.physical_keycode==KEY_V and link.online:
 			comms.talk(event.pressed)
 		if event.pressed and KEYS.has(event.physical_keycode):
+			if link.host:
+				me.yaw = yaw
+				me.tilt = tilt
 			link.act(KEYS[event.physical_keycode])
 
 func _physics_process(dt):
@@ -283,11 +287,15 @@ func _process(dt):
 		actor.rotation.y = lerp_angle(actor.rotation.y,g.yaw,minf(dt*8,1))
 		actor.animate(dt,g.speed,g.shock>0,0,false,"bone" if g.dog and g.bribe>0 else "")
 		if not g.dog:
-			actor.raid_pose(g.phase,g.progress)
+			if g.chase=="whistle":
+				actor.raid_pose("whistle",0.5*g.chase_time/patrol.WARNING_TIME)
+			else:
+				actor.raid_pose(g.phase,g.progress)
 	tunnels.animate(dt)
 	_show_machines(dt)
 	_show_rescue(dt)
 	_view(dt)
+	balls.render(dt)
 	ui.update(dt,me)
 
 func _show_rescue(dt):
@@ -332,6 +340,10 @@ func _view(dt):
 			sounds.play("hiccup")
 	var bob = -sin(PI*steps)*0.025 if speed>0.5 else 0.0
 	cam.position = me.position+Vector3.UP*((1.18 if me.sneak else 1.61)+bob+0.06*wobble*sin(t*4))
+	cam.position.y = me.ladder.camera_y(cam.position.y,dt)
 	cam.rotation = Vector3(tilt+0.07*wobble*sin(t*1.5),yaw+0.1*wobble*cos(t*1.7),0.15*wobble*sin(t*2.3))
 	lantern.light_energy = 1.45 if me.position.y< -0.8 else (0.42 if night() else 0.0)
+	if s.peeking:
+		lantern.light_energy = 0.0
+	hands.visible = s.jail<=0 and not me.ladder.active()
 	hands.animate(dt,speed,false,wobble,s.busy>0,s.hand)

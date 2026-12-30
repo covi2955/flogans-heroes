@@ -17,6 +17,14 @@ func act(key):
 	p.state.busy = 0.0
 	g.act(1,key)
 
+func climb(direction:Vector2,limit:int=165):
+	for i in limit:
+		g.set_move(1,direction,0,p.tilt,false,false)
+		p.walk(1.0/60)
+		if not p.ladder.active():
+			break
+	g.set_move(1,Vector2.ZERO,0,p.tilt,false,false)
+
 func run():
 	g = load("res://camp.tscn").instantiate()
 	g.save_path = "user://test-%d.save"%OS.get_process_id()
@@ -34,25 +42,40 @@ func run():
 	check(g.stock.wood==3,"daily supply")
 	act("dig")
 	check(g.terrain.cells.has(cell),"surface dig")
-	for i in 68:
-		p.walk(1.0/60)
-		await physics_frame
-	check(absf(p.position.y+3)<0.12,"falls into voxel")
+	await physics_frame
+	climb(Vector2.DOWN)
+	check(absf(p.position.y+3)<0.12,"manual descent into voxel")
 	act("brace")
 	check(g.terrain.cells[cell].braced and g.stock.wood==2,"brace")
 	act("cover")
 	check(g.terrain.cells[cell].hidden and g.stock.wood==1,"conceal")
-	act("cover")
 	act("climb")
-	check(p.position.y>0,"exit")
+	climb(Vector2.UP,60)
+	check(p.ladder.can_peek(),"hold below lid")
+	act("use")
+	check(p.state.peeking and g.terrain.cells[cell].hidden,"peek without opening")
+	act("use")
+	check(not p.state.peeking and not g.terrain.cells[cell].hidden and g.stock.wood==1,"open without dismantling")
+	climb(Vector2.UP)
+	check(p.position.y>=-0.05,"exit")
+	p.tilt = -1.25
+	act("use")
+	check(g.terrain.cells[cell].hidden and g.stock.wood==1,"reclose from above for free")
+	act("use")
 	act("climb")
+	climb(Vector2.DOWN)
 	check(p.position.y< -2,"enter")
 	p.tilt=-1.32
 	act("dig")
 	check(g.terrain.cells.has(cell+Vector3i.DOWN),"dig under tunnel")
-	p.warp(Vector3(cell+Vector3i.DOWN)*3)
+	act("climb")
+	climb(Vector2.DOWN)
+	check(absf(p.position.y+6)<0.12,"descend stacked shaft")
 	p.tilt=1.32
 	act("climb")
+	climb(Vector2.UP,99)
+	act("climb")
+	climb(Vector2.ZERO,45)
 	check(absf(p.position.y+3)<0.12,"climb from deep shaft")
 	p.tilt=0
 	act("dig")
@@ -85,14 +108,17 @@ func run():
 			for i in g.world.props[id].max:
 				g._prop(1,p,id)
 			break
-	check(p.state.jail>0 and p.position==g.world.jail,"bed collapse")
+	check(p.state.duty>0 and p.state.jail==0,"unseen bed collapse triggers duty")
+	g._prop(1,p,"duty")
+	check(p.state.duty==0,"report")
+	g.punish(p,"Turned in")
+	g._tick_pow(p,0.85)
+	check(p.state.jail==180.0 and p.state.fade==1.0 and p.position==g.world.jail,"default sentence at blackout")
+	g._tick_pow(p,1.0)
 	p.state.jail=0.01
 	g._tick_pow(p,0.02)
 	check(p.state.jail==0 and p.position.distance_to(g.world.release_pos)<1,"release")
-	g.punish(p,"Repeat offender")
-	check(p.state.duty>0,"extra duty")
-	g._prop(1,p,"duty")
-	check(p.state.duty==0,"report")
+
 	p.warp(Vector3(-12,-3,6))
 	p.yaw=PI
 	act("bulkhead")

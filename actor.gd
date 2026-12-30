@@ -48,6 +48,8 @@ var _alarm := 0.0
 var _shock_time := 0.0
 var _swing := 0.0
 var _swing_phase := 0.0
+var _fade_paint: StandardMaterial3D
+var _fade_amount := 0.0
 
 func build(kind: String, variant: int) -> void:
 	_kind = kind
@@ -253,6 +255,9 @@ func _equip(holding: String) -> void:
 		part.free()
 	_mesh.equipment(_grip, holding)
 	_mesh.finish()
+	if _fade_paint and _fade_amount > 0:
+		for part in _grip.get_children():
+			part.material_override = _fade_paint
 	if _tongue:
 		_tongue.visible = holding != "bone"
 
@@ -314,6 +319,29 @@ func animate(dt: float, speed: float, shocked: bool, drunk: float, action: bool,
 		_palms[i].rotation.x = 0.75*_alarm
 		_palms[i].rotation.y = -sx*0.71*_alarm
 	_grip.rotation = Vector3(-1.57-0.48*swing,0,-0.18)
+
+func carry_palm() -> Node3D:
+	return _palms[1]
+
+func climb_pose(progress: float, up: bool) -> void:
+	if _kind == "pow":
+		_climb(progress,up)
+
+# Compatibility mode does not support per-instance transparency. Give each
+# fading prisoner a temporary material, leaving every other actor opaque.
+func fade_model(amount: float) -> void:
+	amount = clampf(amount,0.0,1.0)
+	if amount == _fade_amount:
+		return
+	visible = amount < 1.0
+	if not _fade_paint:
+		_fade_paint = Gear._paint.duplicate()
+		_fade_paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+	if amount == 0 or _fade_amount == 0:
+		for part in find_children("Facets","MeshInstance3D",true,false):
+			part.material_override = _fade_paint if amount > 0 else Gear._paint
+	_fade_paint.albedo_color.a = 1.0 - amount
+	_fade_amount = amount
 
 ## Apply after animate() so a canceled raid returns to the normal pose immediately.
 func raid_pose(phase: String, progress: float) -> void:

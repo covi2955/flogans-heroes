@@ -1,6 +1,11 @@
 extends RefCounted
 ## Patrols run on the host. Routes share the camp collision layout, but
 ## each guard remembers his own bribe, current investigation and search path.
+const Disguises = preload("res://disguises.gd")
+const STARTLE_TIME := 0.55
+const WARNING_TIME := 0.90
+const RUN_SPEED := 7.15
+const CATCH_RANGE := 1.18
 const CLIMB_TIME := 1.3
 const WHISTLE_TIME := 3.5
 const LADDER_OFFSET := Vector3(0.35,0,0)
@@ -15,6 +20,9 @@ var routes := [
 ]
 var initialized := false
 var sight_clock := 0.0
+var rng := RandomNumberGenerator.new()
+# Per-guard memory keeps a single close inspection from becoming a roll every frame.
+var inspections := {}
 
 func setup(owner):
 	game = owner
@@ -24,16 +32,19 @@ func setup(owner):
 			"speed":0.0,"goal":1,"alert":0.0,"interest":Vector3.ZERO,"dog":i==2,
 			"label":["Otto","Fritz","Pickles"][i],"pause":0.0,"target":Vector3.ZERO,
 			"repath":0.0,"sniff":0.0,"bounce":0.0,
-			"phase":"","progress":0.0,"shaft":Vector3i.ZERO})
+			"phase":"","progress":0.0,"shaft":Vector3i.ZERO,
+			"chase":"","chase_time":0.0,"suspect":""})
 		paths.append([])
 
 func restore(saved:Array):
 	# Saves from 0.1.0 have no raid fields. Preserve the defaults for them.
 	for i in guards.size():
+		_end_chase(guards[i])
 		guards[i].phase = ""
 		guards[i].progress = 0.0
 		guards[i].shaft = Vector3i.ZERO
 		guards[i].merge(saved[i],true)
+	inspections.clear()
 	invalidate_grid()
 
 func invalidate_grid():
@@ -72,37 +83,95 @@ func visible(g, pos:Vector3, distance:float, on_ground:=false) -> bool:
 
 func noise(pos:Vector3, radius:float):
 	for g in guards:
-		if g.bribe <= 0 and g.pos.distance_to(pos) < radius:
+		if g.bribe <= 0 and g.chase=="" and g.pos.distance_to(pos) < radius:
 			g.alert = 7.0
 			g.interest = Vector3(pos.x,0,pos.z)
 
+func _end_chase(g):
+	g.chase = ""
+	g.suspect = ""
+	g.chase_time = 0.0
+	g.speed = 0.0
+	g.repath = 0.0
+
+func _accuse(g,p):
+	if p.state.jail>0 or p.state.capture>0 or g.dog or g.bribe>0:
+		return
+	p.state.wanted = true
+	if g.chase!="" or g.phase!="":
+		return
+	g.chase = "startle"
+	g.suspect = p.state.name
+	g.chase_time = 0.0
+	g.pause = 0.0
+	g.speed = 0.0
+	g.shock = STARTLE_TIME + WARNING_TIME
+	g.repath = 0.0
+	g.interest = p.position
+	game.tell("%s spotted %s!" % [g.label,g.suspect],"boing")
+
+func _chase(i:int,dt:float,inspect:bool):
+	var g = guards[i]
+	var p = null
+	# Call signs are unique on a host and survive a save/reconnect, peer IDs do not.
+	for other in game.players.values():
+		if other.state.name==g.suspect:
+			p = other
+			break
+	if p==null or not p.state.wanted or p.state.jail>0 or p.state.capture>0:
+		_end_chase(g)
+		return
+	g.chase_time += dt
+	var delta = p.position - g.pos
+	if g.chase!="run":
+		if absf(delta.x)+absf(delta.z)>0.01:
+			g.yaw = atan2(-delta.x,-delta.z)
+		if g.chase=="startle" and g.chase_time>=STARTLE_TIME:
+			g.chase = "whistle"
+			g.chase_time = 0.0
+			game.tell(g.label+" blows the whistle!","whistle")
+		elif g.chase=="whistle" and g.chase_time>=WARNING_TIME:
+			g.chase = "run"
+			g.chase_time = 0.0
+			g.shock = 0.0
+		return
+	# Follow the target across the yard. Below ground the last surface
+	# position is all a guard knows. Investigate an entrance by sight.
+	if p.position.y >= -0.55 and game.inside(p.position):
+		g.interest = Vector3(p.position.x,0,p.position.z)
+	elif inspect:
+		_inspect_shafts(g)
+		if g.phase!="":
+			_end_chase(g)
+			return
+	_advance(i,dt)
+	if p.position.y >= -0.55 and visible(g,p.position,CATCH_RANGE):
+		game.punish(p,"Caught by "+g.label)
+		_end_chase(g)
+
 func stop_theft(p) -> bool:
 	# Check at interaction time, independently of the last HUD sight sample.
-	var witness = ""
+	var witnessed = false
 	for g in guards:
 		if not visible(g,p.position,7 if g.dog else 12):
 			continue
-		g.shock = 2.2
-		g.interest = p.position
-		g.alert = 9.0
 		if g.dog:
 			if g.sniff<=0:
 				g.sniff = 3.0
+				g.shock = 2.2
 				game.raise_alarm(20)
 				game.tell("Pickles saw the heist!","bark")
 				noise(p.position,12)
-		elif witness=="":
-			witness = g.label
-	if witness=="":
-		return false
-	game.punish(p,witness+" caught you stealing wood")
-	return true
+		else:
+			_accuse(g,p)
+			witnessed = true
+	return witnessed
 
 func crime(p, amount:float):
 	if not game.inside(p.position):
 		return
 	for g in guards:
-		if visible(g,p.position,7 if g.dog else 12):
+		if g.chase=="" and visible(g,p.position,7 if g.dog else 12):
 			g.shock = 2.2
 			g.interest = p.position
 			g.alert = 9.0
@@ -113,7 +182,7 @@ func crime(p, amount:float):
 				p.state.heat = minf(100,p.state.heat + amount)
 				game.raise_alarm(amount)
 				if p.state.heat >= 90 or g.pos.distance_to(p.position)<2.5:
-					game.punish(p,"Caught red-handed")
+					_accuse(g,p)
 					return
 
 func _nearest(point:Vector3):
@@ -134,7 +203,10 @@ func _advance(i:int,dt:float):
 	var goal = route[g.goal]
 	var dest = Vector3(goal.x,0,goal.y)
 	var search = game.clock.phase == "SEARCH" and g.bribe <= 0
-	if g.phase=="approach":
+	var running = g.chase=="run"
+	if running:
+		dest = g.interest
+	elif g.phase=="approach":
 		dest = game.center(g.shaft)
 	elif search:
 		var candidates = []
@@ -152,7 +224,7 @@ func _advance(i:int,dt:float):
 	dest.y = 0
 	if g.repath <= 0 or dest.distance_to(g.target) > 1.5:
 		g.target = dest
-		g.repath = 1.2
+		g.repath = 0.20 if running else 1.2
 		paths[i] = grid.get_id_path(_nearest(g.pos),_nearest(dest),true)
 		if paths[i].size() > 1:
 			paths[i].pop_front()
@@ -161,7 +233,7 @@ func _advance(i:int,dt:float):
 	if g.pause > 0 or (g.dog and g.bribe > 0):
 		return
 	if path.is_empty() or g.pos.distance_to(dest) < 0.43:
-		if g.alert <= 0 and g.phase=="":
+		if g.alert <= 0 and g.phase=="" and not running:
 			g.goal = (g.goal+1)%route.size()
 			g.pause = 0.55
 		return
@@ -169,6 +241,8 @@ func _advance(i:int,dt:float):
 	var dir = next - g.pos
 	g.yaw = atan2(-dir.x,-dir.z)
 	g.speed = (3.35 if g.dog else 2.65) if search or g.alert>0 else (2.3 if g.dog else 1.6)
+	if running:
+		g.speed = RUN_SPEED
 	g.pos = g.pos.move_toward(next,g.speed*dt)
 	if g.pos.distance_to(next)<0.04:
 		path.pop_front()
@@ -179,19 +253,56 @@ func claimed(cell:Vector3i) -> bool:
 			return true
 	return false
 
+# Three opportunities per pass at most: a seam up close, motion in the
+# periphery, then direct eye contact. A better finish lowers every chance.
+static func discovery_chance(tier:int, risk:int) -> float:
+	var exposure = 1.0 - Disguises.rating(tier)/100.0
+	match risk:
+		1: return exposure*0.22
+		2: return exposure*0.36
+		3: return 0.52 + exposure*0.78
+	return 0.0
+
+func _recognize(g,cell:Vector3i,h:Dictionary,prior:Dictionary,current:Dictionary) -> bool:
+	if g.dog:
+		return false
+	var delta = game.center(cell)-g.pos
+	var distance = delta.length()
+	var risk = 1 if distance<=(3.0 if game.clock.phase=="SEARCH" else 2.15) else 0
+	for p in game.players.values():
+		if p.state.peeking and p.state.ladder==cell:
+			var direct = distance < 0.75 or delta.normalized().dot(Vector3.FORWARD.rotated(Vector3.UP,g.yaw))>0.94
+			risk = 3 if direct else 2
+			break
+	if risk==0:
+		return false
+	current[cell] = maxi(risk,prior.get(cell,0))
+	if prior.get(cell,0)>=risk:
+		return false
+	return rng.randf()<discovery_chance(h.get("disguise",1),risk)
+
 func _inspect_shafts(g):
 	var nearest = Vector3i.ZERO
 	var reach = 4.0 if g.dog else (11.0 if game.clock.phase=="SEARCH" else 7.0)
+	var closest = INF
+	var prior = inspections.get(g.label,{})
+	var current = {}
 	for cell in game.terrain.cells:
 		if cell.y != -1:
 			continue
 		var h = game.terrain.cells[cell]
-		if not h.open or h.hidden or claimed(cell):
+		if not h.open or claimed(cell):
 			continue
 		var pos = game.center(cell)
-		if game.inside(pos) and visible(g,pos,reach,true):
+		if not game.inside(pos) or not visible(g,pos,reach,true):
+			continue
+		if h.hidden and not _recognize(g,cell,h,prior,current):
+			continue
+		var distance = g.pos.distance_to(pos)
+		if distance < closest:
 			nearest = cell
-			reach = g.pos.distance_to(pos)
+			closest = distance
+	inspections[g.label] = current
 	if nearest==Vector3i.ZERO:
 		return
 	g.shock = 2.0
@@ -202,6 +313,9 @@ func _inspect_shafts(g):
 			game.tell("Pickles is barking at an open shaft!","bark")
 			noise(game.center(nearest),16)
 		return
+	if game.terrain.cells[nearest].hidden:
+		game.terrain.cover(nearest,false)
+		game.dirty = true
 	g.shaft = nearest
 	g.phase = "approach"
 	g.pause = 0.0
@@ -303,19 +417,25 @@ func tick(dt:float):
 		var g = guards[i]
 		for key in ["shock","alert","bribe","pause","repath","sniff","bounce"]:
 			g[key] = maxf(0,g[key] - dt)
+		if g.chase!="":
+			_chase(i,dt,inspect)
+			continue
 		if g.phase!="":
 			_raid(i,dt)
-		else:
-			_advance(i,dt)
+			continue
+		_advance(i,dt)
 		if not inspect or g.bribe > 0:
 			continue
 		for p in game.players.values():
-			if p.state.jail>0 or not game.inside(p.position):
+			if p.state.jail>0 or p.state.capture>0 or p.state.peeking or not game.inside(p.position):
 				continue
 			var reach = (5.0 if g.dog else 11.0) * (0.65 if p.sneak else 1.0)
 			if not visible(g,p.position,reach):
 				continue
 			p.state.seen = true
+			if p.state.wanted and not g.dog:
+				_accuse(g,p)
+				break
 			if p.state.heat > 50 or p.state.rescued or p.state.dirt >= 5 or p.state.drunk > 30 or (game.night() and not game.in_barracks(p.position) and game.clock.phase == "FREE" and p.state.duty <= 0):
 				g.shock = 1.25
 				g.interest = p.position
@@ -326,6 +446,6 @@ func tick(dt:float):
 					g.sniff = 4.0
 					game.tell("Pickles smells trouble.","bark")
 				if not g.dog and p.state.heat > 60 and p.position.distance_to(g.pos)<2:
-					game.punish(p,"Busted by " + g.label)
-		if g.phase=="":
+					_accuse(g,p)
+		if g.phase=="" and g.chase=="":
 			_inspect_shafts(g)

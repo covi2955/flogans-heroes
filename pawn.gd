@@ -1,6 +1,7 @@
 extends CharacterBody3D
 
 const Actor = preload("res://actor.gd")
+var ladder = preload("res://ladder.gd").new(self)
 var model
 var tag:Label3D
 var axis := Vector2.ZERO
@@ -15,7 +16,9 @@ var local := false
 var state := {
 	"name":"", "drunk":0.0, "jail":0.0, "duty":0.0, "present":false,
 	"busy":0.0, "hand":"spoon", "alarm":0.0, "talk":0.0, "seen":false,
-	"brace":0.0, "heat":0.0, "rescued":false, "dirt":0, "dig":0.0
+	"brace":0.0, "heat":0.0, "rescued":false, "dirt":0, "dig":0.0,
+	"ladder":Vector3i.ZERO, "ladder_exit":Vector3.ZERO, "ladder_hold":false, "peeking":false,
+	"capture":0.0, "fade":0.0, "wanted":false
 }
 
 func build(id:int, label:String, mine:bool):
@@ -42,7 +45,9 @@ func build(id:int, label:String, mine:bool):
 		tag.visibility_range_end = 16
 		add_child(tag)
 
-func warp(pos:Vector3):
+func warp(pos:Vector3,keep_state:=false):
+	if not keep_state:
+		ladder.reset()
 	position = pos
 	target = pos
 	correction = Vector3.ZERO
@@ -51,9 +56,14 @@ func warp(pos:Vector3):
 
 func walk(dt:float,predict:bool=false):
 	input_age += dt
+	if state.capture>0:
+		velocity = Vector3.ZERO
+		return
 	var wish = Vector3(axis.x,0,axis.y).rotated(Vector3.UP,yaw)
 	if input_age > 0.35:
 		wish = Vector3.ZERO
+	if state.jail<=0 and ladder.walk(dt,wish,predict):
+		return
 	var wobble = state.drunk / 45.0
 	wish = wish.rotated(Vector3.UP,wobble * sin(Time.get_ticks_msec() * 0.004) * 0.72)
 	var speed = 2.1 if sneak else (6.5 if run else 4.25)
@@ -73,12 +83,16 @@ func walk(dt:float,predict:bool=false):
 func sync_pose(pos:Vector3,angle:float,v:Vector3):
 	target = pos
 	if position.distance_to(pos) > 1.65:
-		warp(pos)
+		warp(pos,true)
 	if local:
 		correction = pos - position
-		correction.y = 0
-		if absf(pos.y-position.y) > 0.45:
-			position.y = pos.y
+		if not ladder.active():
+			correction.y = 0
+			if absf(pos.y-position.y) > 0.45:
+				position.y = pos.y
+		else:
+			correction.x = 0
+			correction.z = 0
 	else:
 		yaw = angle
 		velocity = v
@@ -88,7 +102,13 @@ func render(dt:float,interpolate:bool):
 		return
 	if interpolate:
 		position = position.lerp(target, minf(dt * 17,1))
-	model.rotation.y = lerp_angle(model.rotation.y,yaw,minf(dt * 20,1))
-	model.scale.y = 0.77 if sneak else 1.0
-	model.animate(dt,velocity.length(),false,state.drunk / 45.0,state.busy > 0,state.hand)
+	var facing = -PI/2 if ladder.active() and not state.peeking else yaw
+	model.rotation.y = lerp_angle(model.rotation.y,facing,minf(dt * 20,1))
+	model.scale.y = 0.77 if sneak and not ladder.active() else 1.0
+	model.animate(dt,velocity.length(),false,state.drunk / 45.0,state.busy > 0,"" if ladder.active() else state.hand)
+	ladder.pose(dt)
+	model.fade_model(state.fade)
+	tag.modulate.a = 1.0-state.fade
+	tag.outline_modulate.a = 1.0-state.fade
+	tag.visible = not state.peeking
 	tag.text = ("♪ " if state.talk > 0 else "") + state.name + ("  + POW" if state.rescued else "")

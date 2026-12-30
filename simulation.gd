@@ -10,6 +10,12 @@ const RECIPES = {
 	"still":{"title":"Potato still","cost":3,"time":25,"output":"booze"},
 	"mill":{"title":"Toy workshop","cost":4,"time":20,"output":"toys"}
 }
+# Only the host applies this duration. Existing sentences retain their time.
+@export_range(1,3600,1,"or_greater","suffix:s") var klink_seconds: int = 180
+const FADE_SECONDS := 0.65
+const BLACK_SECONDS := 0.35
+const CAPTURE_SECONDS := 2.0 * FADE_SECONDS + BLACK_SECONDS
+var balls = preload("res://klink_ball.gd").new()
 var link = Link.new()
 var patrol = Patrol.new()
 var tunnels = preload("res://tunnels.gd").new()
@@ -44,8 +50,8 @@ func add_pow(id:int,label:String):
 	players[id] = p
 	if link.host and resume_state.has(label):
 		var record = resume_state[label]
-		p.state.merge(record.s,true)
 		p.warp(record.pos)
+		p.state.merge(record.s,true)
 		resume_state.erase(label)
 	if link.host:
 		tell(label + " signed in.","ping")
@@ -54,6 +60,8 @@ func remove_pow(id:int):
 	if players.has(id):
 		var p = players[id]
 		if link.host:
+			if p.state.jail>0 or p.state.wanted or p.state.capture>0:
+				resume_state[p.state.name] = {"s":p.state,"pos":p.position}
 			tell.call_deferred(p.state.name + " clocked out.","ping")
 		p.queue_free()
 		players.erase(id)
@@ -107,13 +115,13 @@ func apply_map(data):
 func save_game():
 	if not link.host or not host_save or not active:
 		return
-	var records = {}
+	var records = resume_state.duplicate()
 	for p in players.values():
 		records[p.state.name] = {"s":p.state,"pos":p.position}
 	var f = FileAccess.open(save_path+".tmp",FileAccess.WRITE)
 	if not f:
 		return
-	f.store_var({"map":map_data(),"stock":stock,"clock":clock,"players":records,"jobs":machines,"guards":patrol.guards})
+	f.store_var({"map":map_data(),"stock":stock,"clock":clock,"players":records,"jobs":machines,"guards":patrol.guards,"klink_seconds":klink_seconds})
 	f.close()
 	DirAccess.rename_absolute(ProjectSettings.globalize_path(save_path+".tmp"),ProjectSettings.globalize_path(save_path))
 
@@ -125,6 +133,7 @@ func load_game():
 	if not saved is Dictionary or not saved.has("map"):
 		return false
 	apply_map(saved.map)
+	klink_seconds = maxi(1,saved.get("klink_seconds",klink_seconds))
 	stock = saved.stock
 	clock = saved.clock
 	machines = saved.jobs
@@ -164,22 +173,42 @@ func roll_call():
 	tell("Roll call! Get to the painted circle in the yard.","alarm")
 
 func punish(p,reason:String):
-	if p.state.jail>0:
+	var s = p.state
+	if s.jail>0 or s.capture>0:
 		return
 	stock.caught += 1
-	p.state.rescued = false
-	p.state.heat = 0.0
-	p.state.dirt = 0
-	p.state.present = true
-	if stock.caught%2 == 1 or p.state.duty>0:
-		p.state.jail = 22.0
-		p.state.duty = 0
-		p.warp(world.jail)
-		tell("%s! %s gets 22 seconds in the Klink." % [reason,p.state.name],"jail")
-	else:
-		p.state.duty = 65.0
-		tell("%s! %s must report at the duty office." % [reason,p.state.name],"alarm")
+	s.wanted = false
+	s.rescued = false
+	s.heat = 0.0
+	s.dirt = 0
+	s.drunk = 0.0
+	s.duty = 0.0
+	s.busy = 0.0
+	s.present = true
+	s.capture = CAPTURE_SECONDS
+	s.fade = 0.0
+	s.hand = ""
+	p.velocity = Vector3.ZERO
+	tell("%s! %s is headed to the Klink." % [reason,s.name],"alarm")
 	raise_alarm(32)
+
+func _capture(p,dt:float):
+	var s = p.state
+	var previous = s.capture
+	s.capture = maxf(0.0,previous-dt)
+	s.fade = smoothstep(0.0,FADE_SECONDS,minf(s.capture,CAPTURE_SECONDS-s.capture))
+	# Change position only in the middle of the fully black interval, allowing
+	# several network snapshots of the old and new poses while invisible.
+	if previous > CAPTURE_SECONDS*0.5 and s.capture<=CAPTURE_SECONDS*0.5:
+		p.warp(world.jail)
+		s.jail = float(maxi(1,klink_seconds))
+		s.seen = false
+		tell("%s   /   The Klink   •   %d:%02d" % [s.name,int(s.jail/60),int(s.jail)%60],"jail")
+
+func assign_duty(p):
+	p.state.duty = 65.0
+	raise_alarm(32)
+	tell(p.state.name+" broke the last support! Report to the duty office.","alarm")
 
 func _schedule(dt:float):
 	var before = clock.time
@@ -198,7 +227,7 @@ func _schedule(dt:float):
 		clock.wait -= dt
 		var missing = 0
 		for p in players.values():
-			if p.state.jail>0 or (p.position.y > -0.4 and p.position.length()<4.2):
+			if p.state.jail>0 or p.state.capture>0 or (p.position.y > -0.4 and p.position.length()<4.2):
 				p.state.present = true
 			if not p.state.present:
 				missing += 1
@@ -215,11 +244,15 @@ func _tick_pow(p,dt:float):
 	var s = p.state
 	for key in ["busy","talk","drunk","heat","alarm","dig","brace"]:
 		s[key] = maxf(0,s[key]-dt*(2.5 if key=="heat" else 1.0))
-	if s.busy<=0:
+	if s.capture>0:
+		_capture(p,dt)
+		return
+	if s.busy<=0 and s.jail<=0:
 		s.hand = "shovel" if stock.shovel else "spoon"
 	if s.jail>0:
 		s.jail = maxf(0,s.jail-dt)
 		if s.jail<=0:
+			s.hand = "shovel" if stock.shovel else "spoon"
 			p.warp(world.release_pos)
 			tell(s.name+" has been released.","whistle")
 	if s.duty>0:
@@ -243,9 +276,10 @@ func _destroy(removed:Dictionary, raid:bool):
 	for p in players.values():
 		var cell = _floor_cell(p.position)
 		if removed.has(cell):
-			p.warp(SPAWN)
 			if raid:
 				punish(p,"Caught in the raid")
+			else:
+				p.warp(SPAWN)
 		elif removed.has(cell + Vector3i.DOWN) and absf(p.position.y-cell.y*3)<0.3:
 			p.velocity.y = 5.4
 	for record in resume_state.values():
@@ -289,6 +323,7 @@ func simulate(dt:float):
 	for p in players.values():
 		_tick_pow(p,dt)
 		feet.append(p.position)
+	balls.tick(dt)
 	patrol.tick(dt)
 	for g in patrol.guards:
 		if g.pos.y >= 0:

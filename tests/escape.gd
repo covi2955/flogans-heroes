@@ -19,9 +19,12 @@ func run():
 	await physics_frame
 	await physics_frame
 	g.act(1,"dig")
-	for i in 64:
+	await physics_frame
+	for i in 140:
+		g.set_move(1,Vector2.DOWN,0,0,false,false)
 		p.walk(1.0/60)
-		await physics_frame
+		if not p.ladder.active():
+			break
 	if p.position.y> -2.9:
 		return fail("never entered shaft")
 	for i in 5:
@@ -43,7 +46,12 @@ func run():
 	await physics_frame
 	p.state.busy = 0
 	g.act(1,"climb")
-	if p.position.y < 0 or g.inside(p.position):
+	for i in 170:
+		g.set_move(1,Vector2.UP,0,1.2,false,false)
+		p.walk(1.0/60)
+		if not p.ladder.active():
+			break
+	if p.position.y < -0.05 or g.inside(p.position):
 		return fail("exit failed")
 	await create_timer(1.0).timeout
 	print("PASS  Escape from camp ",p.position)

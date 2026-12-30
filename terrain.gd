@@ -2,6 +2,7 @@ extends Node3D
 ## The host simulates the lifetime of each excavation. Both host and clients
 ## build the same small collision and render chunks from the replicated cells.
 
+const Disguises = preload("res://disguises.gd")
 const CELL := 3.0
 const HALF := CELL / 2.0
 const DEPTH := CELL
@@ -117,12 +118,22 @@ func dig(cell: Vector3i, open: bool) -> void:
 			return
 		cells[cell].open = true
 	else:
-		cells[cell] = {"open": open, "braced": false, "hidden": false, "life": LIFE}
+		cells[cell] = {"open": open, "braced": false, "hidden": false, "disguise": 0, "life": LIFE}
+	_refresh([cell])
+
+
+func install(cell: Vector3i, tier: int) -> void:
+	if not cells.has(cell) or not cells[cell].open or Disguises.cost(tier) == 0:
+		return
+	cells[cell].disguise = tier
+	cells[cell].hidden = true
 	_refresh([cell])
 
 
 func cover(cell: Vector3i, hidden: bool) -> void:
 	if cells.has(cell) and cells[cell].open and cells[cell].get("hidden", false) != hidden:
+		if hidden and not cells[cell].get("disguise", 0):
+			cells[cell].disguise = 1
 		cells[cell].hidden = hidden
 		_refresh([cell])
 
@@ -150,6 +161,7 @@ func collapse_many(removed: Array) -> void:
 		if cells.has(under):
 			cells[under].open = false
 			cells[under].hidden = false
+			cells[under].disguise = 0
 	_refresh(dirty)
 	for i in mini(dirty.size(), DEBRIS_LIMIT):
 		_debris(dirty[i])
@@ -229,9 +241,14 @@ func sync(data: Dictionary) -> void:
 	for cell in data:
 		if not cells.has(cell) or cells[cell].open != data[cell].open \
 			or cells[cell].get("hidden", false) != data[cell].get("hidden", false) \
+			or cells[cell].get("disguise", 0) != data[cell].get("disguise", 0) \
 			or cells[cell].braced != data[cell].braced or _wear(cells[cell]) != _wear(data[cell]):
 			dirty.append(cell)
 	cells = data.duplicate(true)
+	# Legacy saves had a single removable plank cover.
+	for state in cells.values():
+		if not state.has("disguise"):
+			state.disguise = 1 if state.get("hidden", false) else 0
 	_refresh(dirty)
 
 
@@ -275,7 +292,7 @@ func _rebuild(section: Vector3i) -> void:
 			var cell := Vector3i(x, section.y, z)
 			if section.y == 0:
 				random.seed = hash(cell) ^ 77839
-				_surface(batch, Vector3(cell) * CELL, cells.get(cell + Vector3i.DOWN, {}).get("open", false), random)
+				_surface(batch, Vector3(cell) * CELL, cells.get(cell + Vector3i.DOWN, {}), random)
 			elif cells.has(cell):
 				random.seed = hash(cell) ^ 881
 				_cave(batch, Vector3(cell + Vector3i.UP) * CELL, cell, cells[cell], random)
@@ -340,7 +357,11 @@ func _road(p: Vector3) -> float:
 	return smoothstep(-1.0, 1.0, edge + sin(p.x * 1.3 + p.z * 0.8) * 0.55)
 
 
-func _surface(batch: Batch, p: Vector3, hole: bool, rng: RandomNumberGenerator) -> void:
+func _surface(batch: Batch, p: Vector3, below: Dictionary, rng: RandomNumberGenerator) -> void:
+	# A closed lid continues the local ground and floorboards seamlessly.
+	var hole: bool = below.get("open", false) and not below.hidden
+	var covered: bool = below.get("hidden", false)
+	var skip_grass: bool = hole or (covered and (below.disguise < 3 or Disguises.zone(cell_at(p)) == "Town"))
 	var start := batch.vertices.size()
 	_slab(batch, p, hole, TRACK)
 	# Sample shared vertices in world space so tracks blend into the grass
@@ -360,7 +381,7 @@ func _surface(batch: Batch, p: Vector3, hole: bool, rng: RandomNumberGenerator) 
 			return
 	for i in 15:
 		var offset := Vector3(rng.randf_range(-1.38, 1.38), 0.004 + i * 0.00025, rng.randf_range(-1.38, 1.38))
-		if hole and maxf(absf(offset.x), absf(offset.z)) < SHAFT + 0.28:
+		if skip_grass and maxf(absf(offset.x), absf(offset.z)) < SHAFT + 0.28:
 			continue
 		var at := p + offset
 		if building and absf(absf(at.x) - building) < 6.1:
@@ -369,6 +390,8 @@ func _surface(batch: Batch, p: Vector3, hole: bool, rng: RandomNumberGenerator) 
 		var mark := TRACK.lerp(TURF, local).darkened(rng.randf_range(-0.07, 0.19))
 		var r := rng.randf_range(0.05, 0.24)
 		if local > 0.72 and i < 5:
+			if covered and absf(offset.x) < SHAFT and absf(offset.z) < SHAFT:
+				r = minf(r, 0.12) # Keep the foliage below a peeking prisoner's eyes.
 			_tuft(batch, at, rng, r)
 		else:
 			batch.quad(at + Vector3(-r, 0, -0.04), at + Vector3(0.02, 0, -r * 0.6),
@@ -410,7 +433,8 @@ func _tuft(batch: Batch, at: Vector3, rng: RandomNumberGenerator, scale: float) 
 
 
 func _cave(batch: Batch, p: Vector3, cell: Vector3i, state: Dictionary, rng: RandomNumberGenerator) -> void:
-	var ladder_below: bool = cells.get(cell + Vector3i.DOWN, {}).get("open", false)
+	var below: Dictionary = cells.get(cell + Vector3i.DOWN, {})
+	var ladder_below: bool = below.get("open", false) and not below.hidden
 	_slab(batch, p + Vector3.DOWN * DEPTH, ladder_below, SOIL.darkened(rng.randf_range(0.16, 0.24)))
 	_slab(batch, p + Vector3.UP * ROOF, state.open, EARTH, true)
 	for direction in DIRECTIONS:
@@ -422,12 +446,14 @@ func _cave(batch: Batch, p: Vector3, cell: Vector3i, state: Dictionary, rng: Ran
 			var edge := p + outward * SHAFT
 			batch.quad(edge - right * SHAFT, edge + right * SHAFT, edge + right * SHAFT + Vector3.UP * ROOF,
 				edge - right * SHAFT + Vector3.UP * ROOF, EARTH, true)
-			batch.box(edge + outward * 0.06, right.abs() * 1.8 + outward.abs() * 0.12 + Vector3.UP * 0.07, BOARDS)
+			if not state.hidden:
+				batch.box(edge + outward * 0.06, right.abs() * 1.8 + outward.abs() * 0.12 + Vector3.UP * 0.07, BOARDS)
 	if state.open:
 		var hidden: bool = state.get("hidden", false)
 		_ladder(batch, p, hidden)
 		if hidden:
 			_hatch(batch, p)
+			Disguises.draw(batch, p, cell, state.disguise)
 	if state.braced:
 		_frame(batch, p, cell)
 	elif _wear(state) > 0:
@@ -467,17 +493,16 @@ func _rock_face(batch: Batch, p: Vector3, outward: Vector3, rng: RandomNumberGen
 
 func _hatch(batch: Batch, p: Vector3) -> void:
 	var span := Vector3(SHAFT, 0, SHAFT)
-	batch.flat(p - span, p + span, DARK, true)
+	# The upper voxel already supplies the lid’s walkable surface.
 	batch.flat(p - span + Vector3.UP * ROOF, p + span + Vector3.UP * ROOF, DARK, true, true)
 	for i in range(-3, 4):
 		var center := p + Vector3(i * 0.25, 0, 0)
-		batch.box(center, Vector3(0.24, 0.098, 1.8), BOARDS.darkened(0.05 * abs(i)))
 		var underside := center + Vector3.UP * (ROOF - 0.012)
 		var extent := Vector3(0.12, 0, SHAFT)
 		batch.flat(underside - extent, underside + extent, BOARDS, false, true)
-		for end in [-1, 1]:
-			batch.box(center + Vector3(0, 0.05, 0.81 * end), Vector3(0.04, 0.025, 0.04), METAL)
-	batch.box(p + Vector3(-0.75, 0.058, 0), Vector3(0.083, 0.04, 0.36), METAL)
+	var latch := p + Vector3(0.26, ROOF - 0.033, 0)
+	batch.box(latch, Vector3(0.28, 0.04, 0.086), METAL)
+	batch.box(latch - Vector3.UP * 0.023, Vector3(0.16, 0.024, 0.042), SAND)
 
 
 func _ladder(batch: Batch, p: Vector3, hidden: bool) -> void:

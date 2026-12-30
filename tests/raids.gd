@@ -68,13 +68,23 @@ func test_theft():
 		guard.yaw = -PI/2
 	check(game.focus(pawn)=="bench_1","bench selected")
 	act("use")
-	check(game.stock.caught==1 and pawn.state.jail>0,"two witnesses penalize the first plank exactly once")
+	check(game.stock.caught==0 and pawn.state.jail==0 and otto.chase=="startle","theft triggers a reaction first")
+	for i in 75:
+		game.patrol.tick(0.05)
+	check(game.stock.caught==1 and pawn.state.capture>0,"two witnesses arrest only once on contact")
 	check(game.stock.wood==0 and game.damage.is_empty(),"stopped theft grants no wood or damage")
+	game._tick_pow(pawn,2.0)
 	pawn.state.jail = 0
 	pawn.warp(Vector3(8.32,0.03,-0.94))
 	game._prop(1,pawn,"stash")
-	check(pawn.state.duty>0 and game.stock.stash and game.stock.wood==0,"daily stash also watched")
-	pawn.state.duty = 0
+	check(pawn.state.wanted and game.stock.stash and game.stock.wood==0,"daily stash also watched")
+	for i in 46:
+		game.patrol.tick(0.05)
+	game._tick_pow(pawn,2.0)
+	check(pawn.state.jail==180.0,"repeat theft also earns a full sentence")
+	pawn.state.jail = 0
+	pawn.warp(Vector3(8.32,0.03,-0.94))
+	otto.pos = Vector3(2,0,-0.94)
 	fritz.bribe = 120.0
 	otto.yaw = PI/2
 	act("use")
@@ -87,7 +97,8 @@ func test_theft():
 	act("use")
 	check(game.stock.wood==2 and game.clock.alarm>suspicion and game.stock.caught==2,"dog barks but cannot arrest")
 	act("use")
-	check(game.stock.caught==3,"last support still punishes an unseen theft")
+	check(pawn.state.duty>0,"unseen last support triggers duty")
+	pawn.state.duty = 0
 	pawn.state.jail = 0.0
 	game.clock.alarm = 0.0
 	game.clock.phase = "FREE"
@@ -155,7 +166,13 @@ func test_discovery():
 	inspect()
 	check(otto.phase=="","search ignores covered shaft")
 	game.clock.phase = "FREE"
-	act("cover")
+	act("climb")
+	for i in 45:
+		game.set_move(1,Vector2.UP,PI,0.0,false,false)
+		pawn.walk(1.0/60)
+	act("use")
+	act("use")
+	check(not game.terrain.cells[SHAFT].hidden,"peek then open from below")
 	otto.bribe = 60.0
 	dog.bribe = 0.0
 	dog.pos = game.center(SHAFT)
@@ -200,7 +217,7 @@ func test_discovery():
 	check(game.terrain.cells.size()==1 and game.terrain.cells.has(HALL),"last-second bulkhead isolates workshop")
 	check(game.machines.size()==1 and game.machines[HALL].remaining==10.0,"reachable jobs destroyed and isolated job retained")
 	check(game.tunnels.doors.is_empty(),"destroyed side no longer has a door")
-	check(game.players[2].state.duty>0 and pawn.state.duty==0 and pawn.state.jail==0,"only exposed prisoner punished")
+	check(game.players[2].state.capture>0 and pawn.state.capture==0 and pawn.state.jail==0,"only exposed prisoner punished")
 	game.terrain.dig(SHAFT,true)
 	game.tunnels.set_door(EDGE,true)
 	game.cave_in(SHAFT)
