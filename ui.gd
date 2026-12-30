@@ -31,6 +31,7 @@ var feed
 var feed_timer := 0.0
 var sessions
 var invite
+var cycle
 var btn_voice
 var button_font:FontVariation
 var mode := "menu"
@@ -39,6 +40,7 @@ var settings := ConfigFile.new()
 func _ready():
 	game = get_parent()
 	settings.load("user://settings.cfg")
+	game.music.gain = float(settings.get_value("audio","music",0.42))
 	button_font = FontVariation.new()
 	button_font.base_font = ThemeDB.fallback_font
 	button_font.variation_embolden = 0.75
@@ -126,8 +128,8 @@ func _menu():
 	code.placeholder_text = "For friends"
 	code.secret = true
 	resume = rect(m,CheckBox.new(),26,312,400,35)
-	resume.text = "Continue saved camp" if FileAccess.file_exists(game.SAVE) else "New camp  /  autosave enabled"
-	resume.disabled = not FileAccess.file_exists(game.SAVE)
+	resume.text = "Continue saved camp" if FileAccess.file_exists(game.save_path) else "New camp  /  autosave enabled"
+	resume.disabled = not FileAccess.file_exists(game.save_path)
 	resume.button_pressed = not resume.disabled
 	resume.tooltip_text = "Host or solo only. A new game replaces your last autosave."
 	button(m,"SOLO",30,355,122,49,func(): game.start("solo"),PAPER)
@@ -140,6 +142,18 @@ func _menu():
 	join_btn = button(m,"JOIN A FRIEND",30,506,390,47,func(): game.start("join"),MINT)
 	status = label(m,"Same Wi-Fi? Ask the host to copy their LAN address from Esc. For internet play see the guide.",31,563,390,72,15,PAPER)
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var picker = FileDialog.new()
+	picker.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	picker.access = FileDialog.ACCESS_FILESYSTEM
+	picker.title = "Choose your local theme"
+	picker.add_filter("*.mp3","MP3 music")
+	menu.add_child(picker)
+	picker.file_selected.connect(func(path):
+		status.text = "Music saved locally. Adjust it in camp with Esc." if game.music.load_mp3(path,true) else "Choose a valid MP3 smaller than 48 MB.")
+	var score_btn = button(menu,"LOAD MUSIC",0,0,156,42,func(): picker.popup_centered_ratio(0.72),PAPER)
+	score_btn.anchor_left = 1
+	score_btn.anchor_right = 1
+	score_btn.position = Vector2(menu.size.x-300,24)
 	var exit = button(menu,"QUIT",0,0,100,42,func(): get_tree().quit(),PAPER)
 	exit.anchor_left = 1
 	exit.anchor_right = 1
@@ -158,11 +172,16 @@ func _pause():
 	label(m,"BARRACKS   /   SESSION",26,19,480,43,26,GOLD,true)
 	sessions = label(m,"",26,68,475,58,16,MINT)
 	sessions.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	invite = button(m,"COPY LAN ADDRESS",26,139,476,45,func():
+	invite = button(m,"COPY ADDRESS",26,139,278,45,func():
 		DisplayServer.clipboard_set(game.lan_address())
-		invite.text = "COPIED   /   "+game.lan_address())
-	var help = label(m,"Same network: share the LAN address and room code. Online: use a private gaming VPN address or forward only the shown UDP port to this PC and share the router’s public IP. Allow the game in your firewall. Carrier NAT may need a VPN. The host must stay in game.",26,194,476,129,16)
+		invite.text = "COPIED!")
+	cycle = button(m,"NEXT ADAPTER",315,139,187,45,func():
+		game.lan_choice += 1
+		session_info(),PAPER)
+	var help = label(m,"Share your LAN or gaming VPN address plus room code privately. Across the internet you can instead forward the shown UDP port to the host and use the router’s public IP. Allow the game through the firewall. The host must stay in game. Online sessions keep running.",26,194,476,129,16)
 	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	help.name = "Guide"
+	pause.set_meta("guide",help)
 	btn_voice = button(m,"MUTE VOICE",26,331,225,42,func():
 		game.comms.muted = not game.comms.muted
 		btn_voice.text = "UNMUTE VOICE" if game.comms.muted else "MUTE VOICE",PAPER)
@@ -171,7 +190,14 @@ func _pause():
 		toggle_pause(),HOT)
 	button(m,"BACK TO CAMP",26,389,476,53,toggle_pause,MINT)
 	button(m,"LEAVE SESSION",26,457,476,44,func(): game.leave("Session ended."),PAPER)
-	label(m,"Solo pauses here. Online play continues.",26,509,476,32,15,PAPER,false,1)
+	label(m,"MUSIC",26,510,80,32,15,MINT,true)
+	var volume = rect(m,HSlider.new(),107,512,390,28)
+	volume.max_value = 100
+	volume.value = round(game.music.gain*100)
+	volume.value_changed.connect(func(value):
+		game.music.gain = value/100.0
+		settings.set_value("audio","music",game.music.gain)
+		settings.save("user://settings.cfg"))
 	pause.hide()
 
 func toggle_pause():
@@ -181,10 +207,19 @@ func toggle_pause():
 	pause.visible = mode=="pause"
 	hud.visible = not pause.visible
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if pause.visible else Input.MOUSE_MODE_CAPTURED
-	invite.visible = game.link.host and game.link.online
-	sessions.text = ("HOST    "+game.lan_address() if game.link.host else "GUEST") + "     /     UDP "+str(game.link.port)+"     /     "+str(game.players.size())+" here" if game.link.online else "SOLO   /   Saved locally"
+	session_info()
 	if pause.visible:
 		game.comms.talk(false)
+
+func session_info():
+	invite.visible = game.link.host and game.link.online
+	invite.text = "COPY ADDRESS"
+	cycle.visible = invite.visible and game.addresses().size()>1
+	if not game.link.online:
+		pause.get_meta("guide").text = "Time stands still while this menu is open. Hold Tab in camp for controls and recipes. Trapped underground? Turn yourself in to get back to camp with a penalty.
+
+Leave to save and return to the title screen."
+	sessions.text = ("HOST    "+game.lan_address() if game.link.host else "GUEST") + "     /     UDP "+str(game.link.port)+"     /     "+str(game.players.size())+" here" if game.link.online else "SOLO   /   Paused   •   Autosaves locally"
 
 func _hud():
 	hud = layer()
@@ -231,10 +266,11 @@ func update(dt,p):
 	book.visible = Input.is_key_pressed(KEY_TAB)
 	feed_timer -= dt
 	feed.visible = feed_timer>0
-	header.text = "DAY %02d    %02d:%02d    /    %s"%[c.day,int(c.time/60),int(c.time)%60,"LIGHTS OUT" if game.night() else "CAMP  07"]
+	header.text = "DAY %02d    %02d:%02d    /    %s"%[c.day,int(c.time/60),int(c.time)%60,"LIGHTS OUT" if game.night() else "CAMP  47"]
 	alert.text = "SUSPICION   %02d%%     %s"%[c.alarm,"SEEN" if s.seen else "HIDDEN"]
 	alert.modulate = HOT if s.seen or c.alarm>=70 else Color.WHITE
 	items.text = "$%d    •    %d wood    %d bones    %d drinks\n%d/8 soil    %d bricks    %d toys    %d safe"%[b.cash,b.wood,b.bones,b.booze,s.dirt,b.goods,b.toys,b.rescues]
+	items.text = items.text.replace(" 1 bones "," 1 bone ").replace(" 1 drinks "," 1 drink ").replace(" 1 bricks "," 1 brick ").replace(" 1 toys "," 1 toy ")
 	var heading = ["N","NE","E","SE","S","SW","W","NW"][posmod(roundi(-p.yaw/(PI/4)),8)]
 	compass.text = "%s   /   %s   /   %s"%[heading,"%.0f m down"%(-p.position.y) if p.position.y < -1 else ("Camp" if game.inside(p.position) else "Country"),"MIC" if game.comms.speaking else str(game.players.size())+" POW"]
 	event.text = ""

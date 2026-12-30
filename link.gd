@@ -17,6 +17,7 @@ var game
 
 func _ready():
 	game = get_parent()
+	multiplayer.server_relay = false
 	multiplayer.peer_connected.connect(_connected)
 	multiplayer.peer_disconnected.connect(_left)
 	multiplayer.connected_to_server.connect(_introduce)
@@ -116,12 +117,12 @@ func publish(map_changed:bool):
 	if not host or ready_ids.size() == 1:
 		return
 	var data = game.map_data() if map_changed else {}
-	var state = game.snapshot()
+	var packet = var_to_bytes(game.snapshot()).compress(FileAccess.COMPRESSION_DEFLATE)
 	for id in ready_ids:
 		if id != 1:
 			if map_changed:
 				map_update.rpc_id(id,data)
-			frame.rpc_id(id,state)
+			frame.rpc_id(id,packet)
 
 @rpc("authority","reliable")
 func map_update(data:Dictionary):
@@ -129,9 +130,12 @@ func map_update(data:Dictionary):
 		game.apply_map(data)
 
 @rpc("authority","call_remote","unreliable_ordered",1)
-func frame(state:Dictionary):
+func frame(packet:PackedByteArray):
 	if online:
-		game.receive_state(state)
+		var decoded = packet.decompress_dynamic(1048576,FileAccess.COMPRESSION_DEFLATE)
+		var state = bytes_to_var(decoded)
+		if state is Dictionary:
+			game.receive_state(state)
 
 func input_state(axis:Vector2,yaw:float,tilt:float,run:bool,sneak:bool):
 	if host:
@@ -154,19 +158,21 @@ func act(key:String):
 	if host:
 		game.act(1,key)
 	elif online:
-		request.rpc_id(1,key)
+		request.rpc_id(1,key,game.yaw,game.tilt)
 
 @rpc("any_peer","reliable")
-func request(key:String):
+func request(key:String,angle:float,pitch:float):
 	var id = multiplayer.get_remote_sender_id()
-	if host and ready_ids.has(id) and key.length() <= 32:
+	if host and ready_ids.has(id) and key.length() <= 32 and is_finite(angle) and is_finite(pitch):
+		game.players[id].yaw = wrapf(angle,-PI,PI)
+		game.players[id].tilt = clampf(pitch,-1.5,1.5)
 		game.act(id,key)
 
 func notice(id:int, line:String, sound:String):
 	if id == 0 or id == 1:
 		game.notice(line,sound)
 	for other in ready_ids:
-		if other != 1 and (id == 0 or other == id):
+		if other != 1 and (id == 0 or other == id) and other in multiplayer.get_peers():
 			message.rpc_id(other,line,sound)
 
 @rpc("authority","reliable")

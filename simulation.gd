@@ -4,7 +4,7 @@ const Pawn = preload("res://pawn.gd")
 const Link = preload("res://link.gd")
 const Patrol = preload("res://patrol.gd")
 const SPAWN = Vector3(-12,0.12,9)
-const SAVE = "user://camp_v1.save"
+var save_path = "user://camp_v1.save"
 const RECIPES = {
 	"press":{"title":"Brick press","cost":2,"time":12,"output":"goods"},
 	"still":{"title":"Potato still","cost":3,"time":25,"output":"booze"},
@@ -30,6 +30,12 @@ var machine_views := {}
 var host_save := true
 
 func add_pow(id:int,label:String):
+	if link.host:
+		var base = label
+		var index = 2
+		while players.values().any(func(other): return other.state.name==label):
+			label = base.left(13)+" "+str(index)
+			index += 1
 	var p = Pawn.new()
 	add_child(p)
 	p.build(id,label,id == multiplayer.get_unique_id())
@@ -47,7 +53,7 @@ func remove_pow(id:int):
 	if players.has(id):
 		var p = players[id]
 		if link.host:
-			tell(p.state.name + " clocked out.","ping")
+			tell.call_deferred(p.state.name + " clocked out.","ping")
 		p.queue_free()
 		players.erase(id)
 
@@ -102,15 +108,15 @@ func save_game():
 	var records = {}
 	for p in players.values():
 		records[p.state.name] = {"s":p.state,"pos":p.position}
-	var f = FileAccess.open(SAVE+".tmp",FileAccess.WRITE)
+	var f = FileAccess.open(save_path+".tmp",FileAccess.WRITE)
 	if not f:
 		return
 	f.store_var({"map":map_data(),"stock":stock,"clock":clock,"players":records,"jobs":machines,"guards":patrol.guards})
 	f.close()
-	DirAccess.rename_absolute(ProjectSettings.globalize_path(SAVE+".tmp"),ProjectSettings.globalize_path(SAVE))
+	DirAccess.rename_absolute(ProjectSettings.globalize_path(save_path+".tmp"),ProjectSettings.globalize_path(save_path))
 
 func load_game():
-	var f = FileAccess.open(SAVE,FileAccess.READ)
+	var f = FileAccess.open(save_path,FileAccess.READ)
 	if not f:
 		return false
 	var saved = f.get_var(false)
@@ -226,6 +232,11 @@ func _tick_pow(p,dt:float):
 
 func cave_in(cell:Vector3i,discovered:bool=false):
 	var where = Vector3(cell)*3
+	for g in patrol.guards:
+		if cell.y==-1 and terrain.cell_at(g.pos)==cell:
+			g.bounce = 0.75
+			g.shock = 2.5
+			g.pause = 1.5
 	terrain.collapse(cell)
 	machines.erase(cell)
 	dirty = true

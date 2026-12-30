@@ -20,7 +20,7 @@ func setup(owner):
 		guards.append({"pos":Vector3(p.x,0,p.y),"yaw":0.0,"shock":0.0,"bribe":0.0,
 			"speed":0.0,"goal":1,"alert":0.0,"interest":Vector3.ZERO,"dog":i==2,
 			"label":["Otto","Fritz","Pickles"][i],"pause":0.0,"target":Vector3.ZERO,
-			"repath":0.0,"sniff":0.0})
+			"repath":0.0,"sniff":0.0,"bounce":0.0})
 		paths.append([])
 
 func build_grid():
@@ -140,7 +140,7 @@ func tick(dt:float):
 			p.state.seen = false
 	for i in guards.size():
 		var g = guards[i]
-		for key in ["shock","alert","bribe","pause","repath","sniff"]:
+		for key in ["shock","alert","bribe","pause","repath","sniff","bounce"]:
 			g[key] = maxf(0,g[key] - dt)
 		_advance(i,dt)
 		if not inspect or g.bribe > 0:

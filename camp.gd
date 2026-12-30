@@ -8,6 +8,7 @@ const KEYS = {
 	KEY_4:"shovel",KEY_5:"bottle"
 }
 var ui = preload("res://ui.gd").new()
+var music = preload("res://score.gd").new()
 var sounds = preload("res://sounds.gd").new()
 var comms = preload("res://comms.gd").new()
 var cam = Camera3D.new()
@@ -39,6 +40,7 @@ func _ready():
 	world.build()
 	patrol.setup(self)
 	add_child(sounds)
+	add_child(music)
 	add_child(comms)
 	_lighting()
 	add_child(cam)
@@ -46,6 +48,7 @@ func _ready():
 	cam.near = 0.035
 	cam.fov = 72
 	cam.add_child(lantern)
+	lantern.position = Vector3(0,0.35,-1.2)
 	lantern.light_color = Color("ffdb99")
 	lantern.omni_range = 8
 	lantern.light_energy = 0
@@ -77,7 +80,7 @@ func _menu_cast():
 	cam.position = Vector3(-1,1.24,5)
 	cam.look_at(Vector3(-1,1.12,0))
 	cam.fov = 54
-	for data in [["guard",Vector3(-0.36,0,1.95),-2.45],["pow",Vector3(1.27,0,1.74),2.62],["dog",Vector3(0.52,0,2.53),-2.86]]:
+	for data in [["guard",Vector3(-0.61,0,1.90),-2.45],["pow",Vector3(1.08,0,1.62),2.62],["dog",Vector3(0.12,0,2.20),-2.86]]:
 		var actor = character(self,data[0],0,data[1])
 		actor.rotation.y = data[2]
 		backdrop.append(actor)
@@ -148,16 +151,25 @@ func start(kind:String):
 		return
 	enter()
 
-func lan_address():
-	var addresses = IP.get_local_addresses()
-	var result = "127.0.0.1"
-	for ip in addresses:
+var lan_choice := 0
+
+func addresses():
+	var local_ips = IP.get_local_addresses()
+	var result = []
+	for ip in local_ips:
 		if ip.contains(":") or ip.begins_with("127.") or ip.begins_with("169.254."):
 			continue
-		result = ip
 		if ip.begins_with("192.168.") or ip.begins_with("10."):
-			break
-	return result+":"+str(link.port)
+			result.push_front(ip)
+		else:
+			result.append(ip)
+	if result.is_empty():
+		result.append("127.0.0.1")
+	return result
+
+func lan_address():
+	var options = addresses()
+	return options[lan_choice % options.size()]+":"+str(link.port)
 
 func enter():
 	active = true
@@ -202,7 +214,7 @@ func notice(line:String,sound:String):
 	ui.notice(line)
 	sounds.play(sound)
 
-func _unhandled_input(event):
+func _input(event):
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
 		if link.deadline>0:
 			leave("Connection cancelled.")
@@ -215,6 +227,9 @@ func _unhandled_input(event):
 		yaw = wrapf(yaw-event.relative.x*0.0026,-PI,PI)
 		tilt = clampf(tilt-event.relative.y*0.0026,-1.48,1.48)
 	if event is InputEventMouseButton and event.pressed:
+		if link.host:
+			me.yaw = yaw
+			me.tilt = tilt
 		if event.button_index==MOUSE_BUTTON_LEFT:
 			link.act("dig")
 		if event.button_index==MOUSE_BUTTON_RIGHT:
@@ -260,7 +275,10 @@ func _process(dt):
 	for i in guard_models.size():
 		var g = patrol.guards[i]
 		var actor = guard_models[i]
-		actor.position = actor.position.lerp(g.pos,minf(16*dt,1))
+		var feet = g.pos
+		if g.get("bounce",0)>0:
+			feet += Vector3.UP * sin(PI*minf(1,g.bounce/0.75))*0.92
+		actor.position = actor.position.lerp(feet,minf(16*dt,1))
 		actor.rotation.y = lerp_angle(actor.rotation.y,g.yaw,minf(dt*8,1))
 		actor.animate(dt,g.speed,g.shock>0,0,false,"bone" if g.dog and g.bribe>0 else "")
 	_show_machines(dt)
