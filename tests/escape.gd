@@ -4,21 +4,25 @@ var g
 func _initialize():
 	run.call_deferred()
 
+func dig():
+	g.me.state.busy = 0
+	g.act(1,"dig")
+	g.digging.tick(g.me,4.1)
+
 func run():
 	g = load("res://camp.tscn").instantiate()
 	root.add_child(g)
 	g.host_save = false
 	g.ui.resume.button_pressed = false
-	g.start("solo")
+	g.start("solo",{"wood":20})
 	g.set_physics_process(false)
-	g.stock.wood = 20
 	for guard in g.patrol.guards:
 		guard.bribe = 90
 	var p = g.me
 	p.warp(Vector3(0,0.05,-9))
 	await physics_frame
 	await physics_frame
-	g.act(1,"dig")
+	dig()
 	await physics_frame
 	for i in 140:
 		g.set_move(1,Vector2.DOWN,0,0,false,false)
@@ -30,8 +34,7 @@ func run():
 	for i in 5:
 		p.state.busy = 0
 		g.act(1,"brace")
-		p.state.busy = 0
-		g.act(1,"dig")
+		dig()
 		for j in 43:
 			p.axis = Vector2.UP
 			p.input_age = 0
@@ -41,8 +44,7 @@ func run():
 		return fail("tunnel blocked")
 	p.tilt = 1.2
 	p.axis = Vector2.ZERO
-	p.state.busy = 0
-	g.act(1,"dig")
+	dig()
 	await physics_frame
 	p.state.busy = 0
 	g.act(1,"climb")

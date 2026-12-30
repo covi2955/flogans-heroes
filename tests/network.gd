@@ -1,5 +1,6 @@
 extends SceneTree
 ## Run via tests/network.sh. Each instance owns a real ENet socket.
+enum Dig { START, PARTIAL, CANCEL, FINISH, DESCEND, HOLD, LAND, BRACE }
 var game
 var server
 var joiner
@@ -9,6 +10,8 @@ var late = false
 var limit = 0
 var release_at = 0
 var saw_hold := false
+var barrier = preload("res://tests/peer_barrier.gd").new()
+
 func _initialize():
 	run.call_deferred()
 
@@ -20,17 +23,20 @@ func run():
 	game = load("res://camp.tscn").instantiate()
 	root.add_child(game)
 	current_scene = game
+	barrier.name = "TestBarrier"
+	game.add_child(barrier)
 	game.host_save = false
 	game.ui.resume.button_pressed = false
-	game.ui.port.text = "32047"
+	game.ui.port.text = args[1]
 	game.ui.nickname.text = args[0]
 	game.ui.code.text = "tester"
 	game.ui.address.text = "127.0.0.1"
-	game.start("host" if server else "join")
-	limit = Time.get_ticks_msec()+22000
+	limit = Time.get_ticks_msec()+40000
 	if server:
-		game.stock.wood=8
+		game.start("host",{"wood":8})
 		print("SERVER_READY")
+	else:
+		game.start("join")
 	while Time.get_ticks_msec()<limit:
 		await process_frame
 		if not is_instance_valid(game):
@@ -51,48 +57,73 @@ func run():
 				stage = 1
 			if stage==1 and game.stock.booze==1 and game.players.size()==6:
 				print("PASS host")
-				await create_timer(2.0).timeout
-				await finish()
+				barrier.finish(5)
 				return
 		elif joiner:
-			if stage==0:
-				print("DIG_REQUEST")
-				game.link.act("dig")
-				stage = 1
-			if stage==1 and game.me.state.ladder==cell and game.terrain.cells.has(cell):
-				descend(true)
-				stage = 2
-			if stage==2 and game.me.position.y < -1.2:
-				descend(false)
-				release_at = now + 450
-				stage = 3
-			if stage==3 and now>=release_at:
-				descend(true)
-				stage = 4
-			if stage==4 and game.me.target.y < -2.92 and not game.me.ladder.active():
-				descend(false)
-				game.link.act("brace")
-				stage = 5
-			if stage==5 and game.terrain.cells.has(cell) and game.terrain.cells[cell].braced and game.stock.booze==1:
+			if advance_digger(now):
 				print("PASS dig")
-				await create_timer(1.2).timeout
-				await finish()
+				barrier.finish(5)
 				return
 		elif late and stage==0 and game.players.size()==6 and game.terrain.cells.has(cell) and game.terrain.cells[cell].braced and game.stock.wood==7:
 			game.link.act("drink")
 			stage=1
 		elif stage==1 and game.stock.booze==1 and game.me.state.drunk>0:
 			print("PASS late")
-			await create_timer(1.3).timeout
-			await finish()
+			barrier.finish(5)
 			return
 		elif not late and game.stock.booze==1 and game.players.size()==6:
 			print("PASS ",args[0])
-			await create_timer(1+float(args[0])*0.08).timeout
-			await finish()
+			barrier.finish(5)
 			return
-	push_error("Network timeout stage %d"%stage)
+	push_error("Network timeout for %s in stage %s"%[args[0],Dig.keys()[stage] if joiner else str(stage)])
 	quit(1)
+
+func advance_digger(now:int) -> bool:
+	var state = game.me.state
+	var dug = game.terrain.cells.has(cell)
+	match stage:
+		Dig.START:
+			print("DIG_REQUEST")
+			hold_mouse(true)
+			stage = Dig.PARTIAL
+		Dig.PARTIAL:
+			# Only a host snapshot can confirm this progress to a joining player.
+			if state.excavation.get("elapsed",0.0)>=0.35 and not dug and state.dirt==0:
+				hold_mouse(false)
+				stage = Dig.CANCEL
+		Dig.CANCEL:
+			if state.excavation.is_empty() and state.busy<=0 and not dug and state.dirt==0:
+				print("DIG_CANCEL_CONFIRMED")
+				hold_mouse(true)
+				stage = Dig.FINISH
+		Dig.FINISH:
+			if dug and state.dirt==1 and state.ladder==cell:
+				hold_mouse(false)
+				descend(true)
+				stage = Dig.DESCEND
+		Dig.DESCEND:
+			if game.me.position.y < -1.2:
+				descend(false)
+				release_at = now + 450
+				stage = Dig.HOLD
+		Dig.HOLD:
+			if now>=release_at:
+				descend(true)
+				stage = Dig.LAND
+		Dig.LAND:
+			if game.me.target.y < -2.92 and not game.me.ladder.active():
+				descend(false)
+				game.link.act("brace")
+				stage = Dig.BRACE
+		Dig.BRACE:
+			return dug and game.terrain.cells[cell].braced and game.stock.booze==1
+	return false
+
+func hold_mouse(pressed:bool):
+	var event = InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = pressed
+	Input.parse_input_event(event)
 
 func descend(pressed:bool):
 	# Exercise both local prediction and the normal ENet input channel.
@@ -100,11 +131,3 @@ func descend(pressed:bool):
 	event.physical_keycode = KEY_S
 	event.pressed = pressed
 	Input.parse_input_event(event)
-
-func finish():
-	# Disconnect notifications can start new sounds as other peers exit.
-	# Release the scene and allow the audio thread to drain before shutdown.
-	game.multiplayer.multiplayer_peer.close()
-	game.queue_free()
-	await create_timer(0.3).timeout
-	quit()

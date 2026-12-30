@@ -125,6 +125,96 @@ func equipment(holder: Node3D, what: String) -> void:
 			_coffee(holder)
 		"paper":
 			_newspaper(holder)
+		"pick":
+			_pick(holder)
+		"rations":
+			_rations(holder)
+		"ammo":
+			_ammo(holder)
+		"kit":
+			_workshop_kit(holder)
+
+
+func _workshop_kit(holder: Node3D) -> void:
+	const RED := Color("c74731")
+	const IRON := Color("394657")
+	const BRASS := Color("fbc454")
+	const STENCIL := Color("ffefcf")
+	var center := Vector3(-0.048,0.105,0)
+	block(holder, center, Vector3(0.32,0.17,0.156), RED)
+	block(holder, center + Vector3.DOWN * 0.08, Vector3(0.33,0.022,0.164), IRON)
+	loft(holder, center, [Vector4(0.066,0.334,0.17,0),
+		Vector4(0.084,0.334,0.17,0), Vector4(0.12,0.286,0.118,0)], RED.darkened(0.2), 4)
+	block(holder, center + Vector3.UP * 0.164, Vector3(0.136,0.024,0.026), IRON)
+	for side in [-1, 1]:
+		block(holder, center + Vector3(0.056*side,0.14,0), Vector3(0.024,0.051,0.026), IRON)
+		for x in [-0.114, 0.114]:
+			block(holder, center + Vector3(x,0.052,0.085*side), Vector3(0.031,0.058,0.01), BRASS)
+		# Open-ended wrench on both faces of the toolbox.
+		var face := center + Vector3(0,0,0.079*side)
+		block(holder, face, Vector3(0.104,0.021,0.005), STENCIL)
+		bulb(holder, face + Vector3.LEFT * 0.056, Vector3(0.045,0.045,0.008), STENCIL)
+		block(holder, face + Vector3.RIGHT * 0.045, Vector3(0.016,0.052,0.005), STENCIL)
+		for y in [-1, 1]:
+			block(holder, face + Vector3(0.064,0.026*y,0), Vector3(0.045,0.015,0.005), STENCIL)
+
+
+func _pick(holder: Node3D) -> void:
+	const STEEL := Color("555e72")
+	const EDGE := Color("bfd1da")
+	const HEAD := Vector3(0, 0.45, 0)
+	loft(holder, Vector3.ZERO, [Vector4(-0.26,0.055,0.055,0),
+		Vector4(0.51,0.049,0.049,0)], Color("b9713b"))
+	block(holder, HEAD, Vector3(0.109,0.093,0.095), STEEL.darkened(0.23))
+	for side in [-1, 1]:
+		# Bend the two arms down from the socket. One ends in a broad chisel.
+		var tilt := Vector3(PI/2, side * PI/2, 0)
+		var bevel := Vector4(0.226,0.072 if side == 1 else 0.041,0.046,0.055)
+		loft(holder, HEAD, [Vector4(0.05,0.075,0.078,0),
+			Vector4(0.14,0.059,0.065,0.013), bevel], STEEL, 6, tilt)
+		loft(holder, HEAD, [bevel,
+			Vector4(0.303,0.106 if side == 1 else 0.006,0.007,0.126)], EDGE, 6, tilt)
+	for y in [0.326, 0.356, 0.386]:
+		loft(holder, Vector3(0,y,0), [Vector4(-0.014,0.064,0.064,0),
+			Vector4(0.014,0.064,0.064,0)], Color("ac412d"))
+
+
+func _rations(holder: Node3D) -> void:
+	const PAPER := Color("dda052")
+	const LABEL := Color("b33d26")
+	const CREAM := Color("ffeece")
+	var center := Vector3(-0.048, 0.105, 0)
+	block(holder, center, Vector3(0.275,0.178,0.133), PAPER)
+	block(holder, center, Vector3(0.145,0.182,0.136), LABEL)
+	for side in [-1, 1]:
+		block(holder, center + Vector3(0.105*side,0,0), Vector3(0.012,0.185,0.14), CREAM)
+		# Stencil a fork and spoon on both sides of the paper sleeve.
+		var spoon := center + Vector3(-0.03,0,0.069 * side)
+		var fork := spoon + Vector3.RIGHT * 0.06
+		for utensil in [spoon, fork]:
+			block(holder, utensil, Vector3(0.012,0.097,0.004), CREAM)
+		bulb(holder, spoon + Vector3.UP * 0.033, Vector3(0.041,0.056,0.008), CREAM)
+		block(holder, fork + Vector3.UP * 0.022, Vector3(0.04,0.022,0.004), CREAM)
+		for x in [-0.016, 0.0, 0.016]:
+			block(holder, fork + Vector3(x,0.045,0), Vector3(0.008,0.03,0.004), CREAM)
+
+
+func _ammo(holder: Node3D) -> void:
+	const OLIVE := Color("53623f")
+	const METAL := Color("343d39")
+	const BRASS := Color("ffcb5f")
+	var center := Vector3(-0.048, 0.102, 0)
+	block(holder, center, Vector3(0.292,0.165,0.137), OLIVE)
+	block(holder, center + Vector3.UP * 0.086, Vector3(0.301,0.033,0.149), METAL)
+	block(holder, center + Vector3.UP * 0.142, Vector3(0.137,0.018,0.02), METAL)
+	for side in [-1, 1]:
+		block(holder, center + Vector3(0.058*side,0.12,0), Vector3(0.02,0.05,0.02), METAL)
+		block(holder, center + Vector3(0.15*side,0.05,0), Vector3(0.018,0.088,0.064), BRASS)
+		for i in [-1, 0, 1]:
+			var face := center + Vector3(i*0.042,0,0.069*side)
+			loft(holder, face, [Vector4(-0.041,0.026,0.005,0),
+				Vector4(0.017,0.026,0.005,0), Vector4(0.046,0.004,0.005,0)], BRASS, 4)
+			block(holder, face - Vector3.UP * 0.05, Vector3(0.029,0.009,0.005), BRASS)
 
 
 func _coffee(holder: Node3D) -> void:

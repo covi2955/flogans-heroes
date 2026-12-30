@@ -17,6 +17,17 @@ func act(key):
 	p.state.busy = 0.0
 	g.act(1,key)
 
+func dig():
+	act("dig")
+	g.digging.tick(p,4.1)
+
+func trade_at(counter):
+	var pos = g.world.props[counter].pos
+	p.warp(Vector3(pos.x,0,pos.z+1.6))
+	p.yaw=0
+	p.tilt=0
+	act("use")
+
 func climb(direction:Vector2,limit:int=165):
 	for i in limit:
 		g.set_move(1,direction,0,p.tilt,false,false)
@@ -38,10 +49,15 @@ func run():
 	await physics_frame
 	await physics_frame
 	var cell = Vector3i(-4,-1,3)
+	check(g.stock.cash==0 and g.stock.wood==0,"fresh camp starts broke")
+	check(g.stock.tool=="spoon" and p.state.hand=="spoon","only spoons available at spawn")
 	g._prop(1,p,"stash")
 	check(g.stock.wood==3,"daily supply")
 	act("dig")
-	check(g.terrain.cells.has(cell),"surface dig")
+	g.digging.tick(p,3.9)
+	check(not g.terrain.cells.has(cell) and p.state.dirt==0,"spoon must be held for four seconds")
+	g.digging.tick(p,0.1)
+	check(g.terrain.cells.has(cell) and p.state.dirt==1,"surface dig")
 	await physics_frame
 	climb(Vector2.DOWN)
 	check(absf(p.position.y+3)<0.12,"manual descent into voxel")
@@ -66,7 +82,7 @@ func run():
 	climb(Vector2.DOWN)
 	check(p.position.y< -2,"enter")
 	p.tilt=-1.32
-	act("dig")
+	dig()
 	check(g.terrain.cells.has(cell+Vector3i.DOWN),"dig under tunnel")
 	act("climb")
 	climb(Vector2.DOWN)
@@ -78,25 +94,31 @@ func run():
 	climb(Vector2.ZERO,45)
 	check(absf(p.position.y+3)<0.12,"climb from deep shaft")
 	p.tilt=0
-	act("dig")
+	dig()
 	var room = cell+Vector3i.FORWARD
 	check(g.terrain.cells.has(room),"horizontal dig")
 	p.warp(Vector3(room)*3)
 	g.stock.wood=6
 	act("brace")
 	act("press")
+	check(not g.machines.has(room) and g.stock.wood==5,"planks alone cannot make a press")
+	p.state.cargo="press"
+	act("press")
+	check(g.machines.has(room) and p.state.cargo=="" and g.stock.wood==5,"assemble press from its kit")
 	act("use")
 	check(g.machines[room].remaining>0,"press running")
 	g.machines[room].remaining=0.01
 	g.simulate(0.02)
 	check(g.stock.goods==2,"press output")
-	g._prop(1,p,"buyer")
-	check(g.stock.cash==20 and g.stock.goods==0,"sell")
-	g._prop(1,p,"shop")
-	check(g.stock.wood==8 and g.stock.cash==14,"buy")
+	trade_at("buyer")
+	check(g.stock.cash==8 and g.stock.goods==0,"sell two bricks")
+	act("shop_wood")
+	check(g.stock.cash==8 and g.stock.wood==5,"reject a store order from the export office")
+	trade_at("shop")
+	check(g.stock.wood==10 and g.stock.cash==2,"buy five planks with empty hands")
 	g._prop(1,p,"rescue")
 	g._prop(1,p,"escape")
-	check(g.stock.rescues==1 and g.stock.cash==39,"rescue")
+	check(g.stock.rescues==1 and g.stock.cash==27,"rescue")
 	act("drink")
 	check(p.state.drunk>0,"drink")
 	var dog = g.patrol.guards[2]

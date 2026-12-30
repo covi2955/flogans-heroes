@@ -9,9 +9,9 @@ const Patrol = preload("res://patrol.gd")
 const SPAWN = Vector3(-12,0.12,9)
 var save_path = "user://camp_v1.save"
 const RECIPES = {
-	"press":{"title":"Brick press","cost":2,"time":12,"output":"goods"},
-	"still":{"title":"Potato still","cost":3,"time":25,"output":"booze"},
-	"mill":{"title":"Toy workshop","cost":4,"time":20,"output":"toys"}
+	"press":{"title":"Brick press","time":12,"output":"goods"},
+	"still":{"title":"Potato still","time":25,"output":"booze"},
+	"mill":{"title":"Toy workshop","time":20,"output":"toys"}
 }
 # Only the host applies this duration. Existing sentences retain their time.
 @export_range(1,3600,1,"or_greater","suffix:s") var klink_seconds: int = 180
@@ -21,12 +21,16 @@ const CAPTURE_SECONDS := 2.0 * FADE_SECONDS + BLACK_SECONDS
 var balls = preload("res://klink_ball.gd").new()
 var link = Link.new()
 var patrol = Patrol.new()
+var economy = preload("res://economy.gd").new(self)
+var digging = preload("res://digging.gd").new(self)
 var tunnels = preload("res://tunnels.gd").new()
 var world
 var terrain
 var players := {}
-var stock := {"cash":12,"wood":0,"bones":1,"booze":2,"goods":0,"toys":0,"shovel":false,
+const DEFAULT_STOCK := {"cash":0,"wood":0,"scrap":0,"bones":1,"booze":2,"goods":0,"toys":0,"tool":"spoon",
+	"loot_at":{"rations":0.0,"ammo":0.0,"scrap":0.0},
 	"rescues":0,"sales":0,"caught":0,"dug":0,"stash":true,"bones_at":0.0,"next_pow":0.0}
+var stock := DEFAULT_STOCK.duplicate(true)
 var clock := {"day":1,"time":420.0,"phase":"FREE","wait":0.0,"alarm":0.0,"grace":0.0,"elapsed":0.0}
 var damage := {}
 var machines := {}
@@ -51,10 +55,14 @@ func add_pow(id:int,label:String):
 	p.build(id,label,id == multiplayer.get_unique_id())
 	p.warp(SPAWN + Vector3(0,0,players.size()*0.52))
 	players[id] = p
+	p.state.tool = stock.tool
+	p.state.hand = stock.tool
 	if link.host and resume_state.has(label):
 		var record = resume_state[label]
 		p.warp(record.pos)
 		p.state.merge(record.s,true)
+		p.state.excavation = {}
+		p.state.erase("dig")
 		intel.cancel(p)
 		Casual.stop(p)
 		resume_state.erase(label)
@@ -65,7 +73,7 @@ func remove_pow(id:int):
 	if players.has(id):
 		var p = players[id]
 		if link.host:
-			if p.state.jail>0 or p.state.wanted or p.state.capture>0 or p.state.packet!="":
+			if p.state.jail>0 or p.state.wanted or p.state.capture>0 or p.state.packet!="" or p.state.cargo!="":
 				resume_state[p.state.name] = {"s":p.state,"pos":p.position}
 			tell.call_deferred(p.state.name + " clocked out.","ping")
 		p.queue_free()
@@ -141,7 +149,11 @@ func load_game():
 		return false
 	apply_map(saved.map)
 	klink_seconds = maxi(1,saved.get("klink_seconds",klink_seconds))
-	stock = saved.stock
+	stock = DEFAULT_STOCK.duplicate(true)
+	stock.merge(saved.stock,true)
+	if stock.get("shovel",false):
+		stock.tool = "shovel"
+	stock.erase("shovel")
 	clock = saved.clock
 	machines = saved.jobs
 	intel.data = intel.EMPTY.merged(saved.get("intel",{}),true)
@@ -202,6 +214,10 @@ func punish(p,reason:String):
 	if s.packet!="":
 		reason += " • Packet seized"
 		s.packet = ""
+	s.excavation = {}
+	if s.cargo!="":
+		reason += " • Cargo seized"
+		s.cargo = ""
 	s.wanted = false
 	s.rescued = false
 	s.heat = 0.0
@@ -267,18 +283,23 @@ func _schedule(dt:float):
 
 func _tick_pow(p,dt:float):
 	var s = p.state
-	for key in ["busy","talk","drunk","heat","alarm","dig","brace"]:
+	for key in ["busy","talk","drunk","heat","alarm","brace"]:
 		s[key] = maxf(0,s[key]-dt*(2.5 if key=="heat" else 1.0))
 	if s.capture>0:
 		_capture(p,dt)
 		return
 	Casual.tick(p,dt)
 	if s.busy<=0 and s.jail<=0 and s.emote=="":
-		s.hand = s.packet if s.packet!="" else ("shovel" if stock.shovel else "spoon")
+		s.hand = s.tool
+		if s.excavation.is_empty():
+			if s.packet!="":
+				s.hand = s.packet
+			elif s.cargo!="":
+				s.hand = s.cargo if s.cargo in ["rations","ammo"] else "kit"
 	if s.jail>0:
 		s.jail = maxf(0,s.jail-dt)
 		if s.jail<=0:
-			s.hand = "shovel" if stock.shovel else "spoon"
+			s.hand = s.tool
 			p.warp(world.release_pos)
 			tell(s.name+" has been released.","whistle")
 	if s.duty>0:
@@ -290,6 +311,7 @@ func _tick_pow(p,dt:float):
 			s.heat = 80.0
 			tell("Someone skipped extra duty!","alarm")
 	p.walk(dt)
+	digging.tick(p,dt)
 
 func _destroy(removed:Dictionary, raid:bool):
 	intel.discard(removed)

@@ -5,6 +5,7 @@ const Visit = preload("res://visit.gd")
 const Equipment = preload("res://signals_model.gd")
 const VISITS := [450,720,960,1200]
 const VALUES := {"file":100,"dossier":400}
+const SPY_PAY := {"file":8,"dossier":25}
 const NAMES := {"file":"Office packet","dossier":"Large packet"}
 const COPY_TIME := {"file":1.2,"dossier":2.0}
 const REFILL := 90.0
@@ -217,7 +218,11 @@ func deliver(id:int,p,via_radio:bool):
 	data.score += VALUES[packet]
 	data["sent" if via_radio else "handed"] += 1
 	var route := "radioed the Allies" if via_radio else "reached the American spy"
-	game.tell("%s %s!   +%d intel   /   Team %d" % [p.state.name,route,VALUES[packet],data.score],"coin")
+	var bonus := ""
+	if not via_radio:
+		game.stock.cash += SPY_PAY[packet]
+		bonus = "   +$%d" % SPY_PAY[packet]
+	game.tell("%s %s!   +%d intel%s   /   Team %d" % [p.state.name,route,VALUES[packet],bonus,data.score],"coin")
 
 func cancel(p):
 	p.state.task = ""

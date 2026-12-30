@@ -173,7 +173,7 @@ func _stations(p,focus:String):
 	if focus=="intel":
 		_office(p)
 	elif focus=="spy":
-		ui.prompt.text = "E   Hand over "+_packet(packet) if packet!="" else "American spy   /   Bring a packet from the commandant’s desk."
+		ui.prompt.text = "E   Hand over %s   /   +$%d" % [_packet(packet),intel.SPY_PAY[packet]] if packet!="" else "American spy   /   Bring a packet from the commandant’s desk."
 	elif intel.at_radio(p):
 		if not intel.connected():
 			ui.prompt.text = "Radio offline   /   Hold I to check the antenna"
@@ -221,7 +221,7 @@ func _briefing(p):
 	_write("visit",_countdown(),general,_timing() if visiting else "One %d-point packet per %ds visit" % [intel.VALUES.dossier,Visit.DURATION],Visit.watching(intel.age()))
 	var carried:String = p.state.packet
 	_write("spy",_bearing(p,game.world.props.spy.pos),
-		"Tunnel under the fence and go north past town.\nE at the blue mailbox to hand the files to the spy.",
+		"E at the blue mailbox northwest of town.\nSpy pays $%d per file or $%d per large packet." % [intel.SPY_PAY.file,intel.SPY_PAY.dossier],
 		"Carrying   /   "+_packet(carried) if carried!="" else "No packet in hand")
 	var radio:String = "Unbuilt"
 	if data.radio!=Vector3i.ZERO:

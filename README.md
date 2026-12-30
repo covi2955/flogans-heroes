@@ -1,6 +1,6 @@
 # Flogan’s Heroes
 
-Fox Hearth Games • Camp 47 • 0.1.4 playtest • 1–6 players
+Fox Hearth Games • Camp 47 • 0.1.5 playtest • 1–6 players
 
 You’re an Allied prisoner in a fictional wartime camp. Keep your cover, run a basement business, rescue airmen and smuggle secrets to the Allies. This is a persistent sandbox. There are no story episodes or final victory screen in this build.
 
@@ -9,6 +9,8 @@ You’re an Allied prisoner in a fictional wartime camp. Keep your cover, run a 
 Extract the entire archive before launching. On Windows, run FlogansHeroes.exe next to its .pck. On Linux x86-64, run ./FlogansHeroes.sh from the extracted folder. If an unzipper drops execute permissions, use `chmod +x FlogansHeroes.sh Godot`. The Linux archive includes a full Godot 4.8 binary and a launcher.
 
 Choose a call sign. Solo starts a private, pausable game. Host opens five guest slots. Continue saved camp loads your last local solo or hosted camp. There is one local autosave slot. Starting fresh replaces it on the next save. The host saves every 45 seconds, on leaving the session, and on window close. To resume in your old position, reuse your call sign. Friends can join a running game.
+
+For a fresh camp, uncheck **Continue saved camp** and choose Solo or Host. The New Camp screen lets you set shared cash, wood, scrap metal, bones, drinks, starting tool and the Klink sentence in seconds. Defaults are $0, no wood or scrap, one bone, two drinks, a spoon and 180 seconds. Guests use the host’s settings. Loading an earlier save keeps your money, unlocked shovel and existing machines.
 
 ## Get friends connected
 
@@ -24,21 +26,47 @@ Hold V online to transmit to nearby players within 18 m. Release to stop. Allow 
 
 - Hold Tab to see the field book. Use WASD and mouse, Shift to run, Ctrl to sneak and Space to jump. E interacts with what you face.
 - Get three planks from the supplies chest by the barracks door. The chest refills at midnight. E on a bunk, watchtower, bench or drying rack removes wood. Leave at least one support. Taking the last one brings it down and lands you in trouble. If an unbribed guard sees you take wood, even from the supply chest, the guard interrupts the theft, reacts, blows a whistle and gives chase. You can still run. An arrest requires the guard to reach you.
-- Left click in a clear area in the barracks to dig under your feet. Below ground the direction of your view picks a side, floor or ceiling. Each 3 m voxel is excavated separately. The ground is a sparse grid with finite horizontal map boundaries and no preset depth limit.
+- Hold the left mouse button in a clear area in the barracks until the circle fills. Release early or change the target to cancel. Below ground the direction of your view picks a side, floor or ceiling. Each 3 m voxel is excavated separately. The ground is a sparse grid with finite horizontal map boundaries and no preset depth limit.
 - Right click shores your current voxel with a plank, then the one you face if yours is already safe. Unsupported earth lasts up to 100 seconds. Footfalls above can bring it down much sooner. This applies to other prisoners, guards and Pickles too.
 - Push into the ladder or press R to grab it. Hold W to climb up or S to descend. Press E to use the hatch. If trapped, Esc lets you turn yourself in.
 - Soil fills your own pockets. G scatters it on the surface. Full pockets slow you down. The entire group shares tools, timber, money, drinks, bones and manufactured goods.
-- Try a brick press in a braced horizontal room. Machines require a solid ceiling and a clear room. Use E in the same voxel to start each batch. Products go into shared stock automatically.
+- Check the scrap bin outside the northwest corner of the barracks. E takes three pieces for the camp. The bin refills in 50 seconds. Steal out of sight.
+- For a starter workshop, dig a shaft and a side room. Brace both. In the side room, press H to build a workbench for three more planks. With one extra plank and two scrap, press 4 to make the first shovel.
 
-| Key | Facility | Build cost | Batch |
-| --- | --- | --- | --- |
-| 1 | Brick press | 2 wood | 1 soil into 2 bricks in 12 seconds |
-| 2 | Potato still | 3 wood | 1 drink in 25 seconds |
-| 3 | Toy workshop | 4 wood | 1 wood into 1 toy in 20 seconds |
+## Tools and attention
 
-## Beyond the wire
+Unlocks are shared. The crafter or buyer equips a new tool first. Everyone can press T to cycle independently. Picks require a shovel. A camp starting with an advanced tool also has the quieter choices.
 
-Tunnel toward N on your compass. The north fence is at z = -18. Go at least one full voxel beyond it, aim up and dig an exit. Leave enough space for the ladder. The village has two merchants. Use E at the eastern export office to sell all bricks ($4 each) and toys ($12 each). The western store sells five planks for $6 with E, a faster shovel for $18 with 4, or a drink for $3 with 5.
+| Tool | Seconds per voxel | Attention per completed dig | Craft at bench | General store |
+| --- | ---: | ---: | --- | ---: |
+| Spoon | 4.00 | 0% | Starting tool | Free |
+| 4 · Shovel | 1.40 | 35% | 1 wood + 2 scrap | $18 |
+| 8 · Pick | 0.55 | 75% | 2 wood + 4 scrap | $40 |
+
+A noisy strike can draw nearby patrols, even from underground. The shovel carries up to 8 m and the pick up to 14 m. Witnesses can raise suspicion. A spoon never draws attention from digging itself. Exposed shafts, bulging pockets and forbidden areas can still give you away.
+
+## Earn your first dollars
+
+Steal rations in the northwest mess hall ($10, restocks in 45 seconds) or ammunition inside the southern bunker ($20, restocks in 75 seconds). Guards who see you stealing give chase. One prisoner can carry one package or workshop kit alongside an intel packet. Cargo attracts patrols, and capture costs everything you are carrying in those slots.
+
+Tunnel north. The fence is at z = -18. Go at least one full voxel beyond it, aim up and dig an exit. A short route starting near the north side of camp leaves room in your pockets for the final shaft.
+
+- **West general store** — Look at the TRADE counter. E sells carried rations or ammunition. With no stolen goods, E buys five planks for $6. Press 5 for a $3 drink. The other number keys buy tools or workshop kits.
+- **East export office** — E sells the camp’s bricks at $4 each and toys at $12 each.
+- **American spy** — Deliver a regular packet for $8 or the general’s large packet for $25 in addition to the intel points.
+
+## Underground industry
+
+Buy a boxed kit in the village or make it at the workbench using the same numbered key. Carry it to an empty, braced room under camp with a solid ceiling and no ladder. Press its number again to assemble it. Each kit builds one machine. E inside its room starts a batch. Finished products go straight to shared stock.
+
+| Key | Workshop | Kit at bench | Kit in town | Batch |
+| --- | --- | --- | ---: | --- |
+| H | Workbench | 3 wood to build directly | — | Craft tools and kits by hand |
+| 1 | Brick press | 2 wood + 2 scrap | $20 | 1 soil into 2 bricks in 12 seconds |
+| 2 | Potato still | 3 wood + 3 scrap | $26 | 1 drink in 25 seconds, no ingredients required |
+| 3 | Toy workshop | 4 wood + 4 scrap | $32 | 1 wood into 1 toy in 20 seconds |
+
+## Rescue
 
 With a route ready, use E beside the cot east of your barracks. Carry the airman through the tunnel and press E at Safe Passage beyond the shops to earn $25. A new airman arrives a minute later. Watch the clock on the way back.
 
@@ -60,7 +88,7 @@ Hold **I** for the live briefing, bearings, antenna visibility and team score. O
 
 - **Courier** — Tunnel beyond the wire, head north through or around the village and turn west at Safe Passage. The American spy waits by a blue mailbox near the northwest tree line. Face him and press E.
 - **Radio** — Press 6 in an unoccupied, braced underground room without a ladder. The team set costs $80 and three planks. Press 7 on a clear patch of yard within 18 m of the set to put up a mast for $8 and two planks. Cable length includes depth. Hide it behind buildings, check the sightline in the briefing and watch where guards walk. Press 7 at its base to recover the parts.
-- Take a packet into the radio room, press E and stay there for five seconds. Patrols can spot and confiscate the antenna even while the set is idle. Losing the signal interrupts transmission and leaves you with the packet. A tunnel raid can destroy the radio. Both routes pay the same intel points.
+- Take a packet into the radio room, press E and stay there for five seconds. Patrols can spot and confiscate the antenna even while the set is idle. Losing the signal interrupts transmission and leaves you with the packet. A tunnel raid can destroy the radio. Both routes pay the same intel points. Only hand delivery earns cash.
 
 ## Acting casual
 
@@ -90,8 +118,8 @@ During a search, camp patrols look farther and are more likely to notice disguis
 
 - E offers a bribe to Otto, Fritz or Bruno. Feed Pickles a bone the same way. The mess counter has spare bones. X whistles to distract patrols. Q drinks and makes walking a challenge.
 - Unbribed guards stop to stare, blow their whistle and sprint after you. Once wanted, you stay wanted until caught. Guards can raid a shaft you duck into. Taking the last support unseen still earns a timed report at the northeast office. Miss it and expect roll call.
-- On arrest your view fades to black and friends see you disappear. You wake in the Klink with a rubber ball for three minutes. Left click to throw, aim at a wall, then left click again to catch the rebound. Consecutive catches build a streak. A missed ball can be retrieved with left click and returns automatically after five seconds. A friend can post $6 bail at the jail door. Tools and shared goods become available again on release.
-- The host controls the sentence. Change **Klink Seconds** on the Camp node in the Godot Inspector before starting a new camp. The exported variable `klink_seconds` defaults to 180. The camp save retains its own setting and each remaining sentence.
+- On arrest your view fades to black and friends see you disappear. You wake in the Klink with a rubber ball for three minutes by default. Left click to throw, aim at a wall, then left click again to catch the rebound. Consecutive catches build a streak. A missed ball can be retrieved with left click and returns automatically after five seconds. A friend can post $6 bail at the jail door. Tools and shared goods become available again on release.
+- The host controls the sentence. Set **Klink (seconds)** on the New Camp screen. Developers can change the default on the Camp node in the Godot Inspector. The exported variable `klink_seconds` defaults to 180. The camp save retains its own setting and each remaining sentence.
 
 ## Keeping a tunnel secret
 
@@ -116,7 +144,7 @@ During a search, camp patrols look farther and are more likely to notice disguis
 - Once spotted, the guard heads down the ladder and blows a whistle twice. Watch the countdown. You have until the guard climbs out to get clear or close off the rest of your base. Covering that entrance or bribing the guard is too late.
 - Face an adjacent tunnel and press B to fit a closed camouflaged bulkhead for two planks. Press B from either side to open or close it for free. Keep the doorway clear. A closed hatch protects a vertical connection.
 - Demolition follows every connected passage and open ladder. A closed bulkhead or covered hatch blocks that route, but a loop around it can still expose your workshop. Braces protect against foot traffic only. Every reachable cell, machine, unfinished batch and adjoining door is lost. Anyone caught inside faces punishment. Shared inventory and rooms isolated from the raid survive.
-- Earlier camp saves still load. Old plank covers become the first disguise tier. Everyone in a co-op session needs 0.1.4.
+- Earlier camp saves still load. Old plank covers become the first disguise tier. Everyone in a co-op session needs 0.1.5.
 
 ## Music
 
@@ -131,7 +159,7 @@ Use an isolated data directory to keep playtest saves separate from personal cam
 ```bash
 export XDG_DATA_HOME="$(mktemp -d)"
 godot --headless --editor --import
-for test in terrain_test tests/{camp,escape,bulkhead,raids,ladder,disguises,concealment,ball,intelligence,stealth,search_party,opportunities}
+for test in terrain_test tests/{new_camp,digging,economy,camp,escape,bulkhead,raids,ladder,disguises,concealment,ball,intelligence,stealth,search_party,opportunities}
 do
     godot --headless -s "$test.gd" || exit 1
 done
@@ -139,6 +167,7 @@ bash tests/network.sh
 bash tests/network_raid.sh
 bash tests/network_chase.sh
 bash tests/network_intel.sh
+bash tests/network_intel.sh economy
 ```
 
 Use the Windows and Linux export presets with matching templates for release builds.

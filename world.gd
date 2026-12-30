@@ -1,7 +1,8 @@
 extends Node3D
 ## Deterministic scenery and physical props shared by every peer.
-## Camp buildings use local +Z for the front. Only damaged parts animate.
+## Camp buildings use local +Z for the front.
 
+const Gear = preload("res://gear.gd")
 const BEAM := Color("714332")
 const PLANK := Color("b8713c")
 const LIGHT := Color("dc9952")
@@ -29,6 +30,7 @@ var _meshes: Dictionary = {}
 var _random := RandomNumberGenerator.new()
 var _dispatch: Node3D
 var _dossier: Node3D
+var _loot: Dictionary = {}
 
 
 func build() -> void:
@@ -387,6 +389,7 @@ func _furnish(id: String, n: Node3D) -> void:
 				_table(n, Vector3(side * 4.2, 0, 0), 1.25, 4.1)
 				_barrel(n, Vector3(side * 4.71, 0, -3.32))
 			_checkers(_group(n, Vector3(4.2, 0.92, 0)))
+			_ration_packs(_group(n, Vector3(-4.2, 0.92, 0), PI / 2))
 		"office":
 			_commandants_desk(n)
 			_register("duty", "duty", Vector3(12, 1.14, -7), "Extra duty")
@@ -478,7 +481,70 @@ func set_intel_available(normal: bool, large: bool) -> void:
 	_dossier.visible = large
 
 
+func _stockpile(base: Node3D, id: String, title: String, height: float) -> Node3D:
+	# Only the goods disappear. Keep the sign and interaction point for restock.
+	var pile := _group(base, Vector3.ZERO)
+	_loot[id] = pile
+	_register(id, id, to_local(base.to_global(UP * height)), title)
+	return pile
+
+
+func set_loot_available(id: String, available: bool) -> void:
+	_loot[id].visible = available
+
+
+func _packages(pile: Node3D, item: String, layout: Array[Vector4]) -> void:
+	# Reuse the held models, enlarged for readability. Each placement is x, y, z, yaw.
+	var gear := Gear.new()
+	for placement in layout:
+		var pack := _group(pile, Vector3(placement.x, placement.y, placement.z), placement.w)
+		pack.scale = Vector3.ONE * 1.7
+		pack.translate_object_local(Vector3(0.048, -0.016, 0))
+		gear.equipment(pack, item)
+	gear.finish()
+
+
+func _ration_packs(table: Node3D) -> void:
+	_plaque(table, Vector3(0, -0.16, 0.64), "RATIONS", 0.24, RED)
+	var pile := _stockpile(table, "rations", "Ration packs", 0.25)
+	_packages(pile, "rations", [
+		Vector4(-0.53, 0, 0.12, 0.12), Vector4(0, 0, 0.11, 0), Vector4(0.53, 0, 0.13, -0.19),
+		Vector4(-0.25, 0.31, 0.11, -0.09), Vector4(0.26, 0.31, 0.12, 0.13),
+	])
+
+
+func _ammo_boxes(crate: Node3D) -> void:
+	_plaque(crate, Vector3(0, 0.83, -0.51), " AMMO ", 0.23, GREEN)
+	var pile := _stockpile(crate, "ammo", "Ammo boxes", 0.29)
+	_packages(pile, "ammo", [
+		Vector4(-0.3, 0, -0.13, -0.26), Vector4(0.3, 0, -0.13, -0.14),
+		Vector4(0, 0, 0.23, -0.34),
+	])
+
+
+func _scrap_bin(bin: Node3D) -> void:
+	const STEEL := Color("a5b7c4")
+	# Shallow enough to leave the adjacent dig cell clear.
+	_box(bin, UP * 0.32, Vector3(1.38, 0.64, 0.46), GREEN)
+	_solid(bin, UP * 0.32, Vector3(1.38, 0.64, 0.46))
+	_box(bin, UP * 0.63, Vector3(1.45, 0.08, 0.51), IRON)
+	_box(bin, UP * 0.67, Vector3(1.32, 0.01, 0.4), INK)
+	_plaque(bin, Vector3(0, 0.34, 0.24), "SCRAP", 0.21, BLUE)
+	var pile := _stockpile(bin, "scrap", "Scrap metal", 0.8)
+	for i in 4:
+		var p := Vector3(0.02 + 0.14 * i, 0.74, -0.07)
+		var axis := Basis(OUT, -0.19 * i)
+		_shape(pile, "pole", p, Vector3(0.13, 0.42, 0.13), STEEL, axis)
+		_shape(pile, "pole", p + axis.y * 0.21, Vector3(0.09, 0.01, 0.09), INK, axis)
+	var hub := Vector3(-0.33, 0.79, 0.08)
+	for i in 4:
+		_box(pile, hub, Vector3(0.49, 0.095, 0.09), STEEL, Basis(OUT, PI / 4 * i))
+	_shape(pile, "pole", hub, Vector3(0.39, 0.12, 0.39), STEEL, Basis(RIGHT, PI / 2))
+	_shape(pile, "pole", hub + OUT * 0.06, Vector3(0.16, 0.02, 0.16), IRON, Basis(RIGHT, PI / 2))
+
+
 func _barrack_front() -> void:
+	_scrap_bin(_group(self, Vector3(-15.9, 0, 4.17), PI))
 	var locker := _group(self, Vector3(-9.72, 0, 5.98), -0.26)
 	_crate(locker, Vector3.ZERO, GREEN)
 	_plaque(locker, Vector3(0, 0.4, 0.54), "SUPPLIES", 0.17, GREEN)
@@ -783,7 +849,10 @@ func _ammunition_bunker() -> void:
 		for level in (2 if side < 0 else 1):
 			var crate := Vector3(side * 1.64, 0.86 * level, -0.75)
 			_crate(n, crate, OLIVE)
-			_text(n, crate + Vector3(0, 0.33, 0.49), "AMMO", 0.186)
+			if side > 0:
+				_ammo_boxes(_group(n, crate + UP * 0.86))
+			else:
+				_text(n, crate + Vector3(0, 0.33, 0.49), "RESERVE", 0.146)
 	for section in sections:
 		_box(n, section[0], section[1], CONCRETE)
 		_solid(n, section[0], section[1])
@@ -836,7 +905,7 @@ func _village() -> void:
 		var house := _building(key, title, side * 9, -36, tint, true)
 		_register(key, key, Vector3(side * 9, 1.21, -34), "General store" if shop else "Village buyer")
 		_table(house, OUT * 2, 3.6, 0.95)
-		_plaque(house, Vector3(0, 0.78, 2.54), "BUY" if shop else "SELL", 0.29, tint)
+		_plaque(house, Vector3(0, 0.78, 2.54), "TRADE" if shop else "SELL", 0.29, tint)
 		_box(house, Vector3(0.99, 1.13, 2), Vector3(0.61, 0.41, 0.52), INK)
 		_box(house, Vector3(0.99, 1.38, 2.03), Vector3(0.49, 0.18, 0.08), GOLD)
 		_lamp(house, Vector3(-1.22, 1.13, 1.93))

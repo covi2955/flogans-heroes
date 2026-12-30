@@ -78,6 +78,7 @@ func run():
 	act("use",4)
 	act("use",4)
 	check(intel.data.score==400 and intel.data.handed==1,"one delivery after departure despite repeated interaction")
+	check(g.stock.cash==25,"spy pays once for a large packet")
 	g.remove_pow(4)
 	g.remove_pow(3)
 	advance(91)
@@ -105,11 +106,11 @@ func run():
 	check(intel.data.antenna==Vector3i.ZERO and g.stock.cash==20,"no indoor or distant antenna")
 	p.warp(SITE)
 	act("dig")
-	check(not g.terrain.cells[ROOM].open,"cannot cut down through radio desk")
+	check(p.state.excavation.is_empty() and not g.terrain.cells[ROOM].open,"cannot cut down through radio desk")
 	act("antenna")
 	check(intel.connected() and g.stock.wood==1 and g.stock.cash==12,"mast completes circuit")
 	act("dig")
-	check(not g.terrain.cells[ROOM].open,"shaft cannot replace equipment")
+	check(p.state.excavation.is_empty() and not g.terrain.cells[ROOM].open,"shaft cannot replace equipment")
 	act("antenna")
 	check(not intel.connected() and g.stock.wood==3 and g.stock.cash==20,"relocate mast without duplicating stock")
 	act("antenna")
@@ -140,7 +141,9 @@ func run():
 	act("antenna")
 	p.warp(Vector3(ROOM)*3)
 	act("use")
+	var prior_cash = g.stock.cash
 	advance(5.1)
+	check(g.stock.cash==prior_cash,"transmission awards intel only")
 	check(intel.data.score==500 and intel.data.sent==1 and p.state.packet=="","five second send credits the team once")
 	g.save_game()
 	g._destroy({ROOM:true},true)
@@ -157,6 +160,13 @@ func run():
 	g.clock.time = 960
 	intel.tick(1.51)
 	check(p.state.wanted and g.clock.phase=="ROLL CALL","commandant recognizes intruder during watched interval")
+	g.add_pow(5,"Runner")
+	g.players[5].state.packet = "file"
+	g.players[5].warp(Vector3(-20,0.05,-52))
+	var cash = g.stock.cash
+	act("use",5)
+	act("use",5)
+	check(g.stock.cash==cash+8 and intel.data.score==600,"regular delivery pays cash and intel once")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(g.save_path))
 	await create_timer(1.2).timeout
 	print("%d intelligence checks, %d failures"%[checks,failures])

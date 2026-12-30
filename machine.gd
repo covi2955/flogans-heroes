@@ -28,8 +28,10 @@ var _power: Node3D
 
 func build(kind: String) -> void:
 	_kind = kind
-	_stand()
+	if kind != "bench":
+		_stand()
 	match kind:
+		"bench": _bench()
 		"press": _press()
 		"still": _still()
 		"mill": _mill()
@@ -39,6 +41,9 @@ func build(kind: String) -> void:
 
 
 func animate(dt: float, working: bool) -> void:
+	# Manual crafting has no powered parts.
+	if _kind == "bench":
+		return
 	_power.visible = working
 	if not working:
 		_phase = 0.0
@@ -91,6 +96,60 @@ func _stand() -> void:
 	_drum(self, Vector3(0.353, 0.274, 0.297), 0.09, 0.012, RED, FRONT)
 	_power = _joint("Working", Vector3(0.353, 0.274, 0.311))
 	_drum(_power, Vector3.ZERO, 0.09, 0.011, Color("7eff8c"), FRONT)
+
+
+func _bench() -> void:
+	# The back legs continue above the worktop to hold the tool rack.
+	const PINE := Color("e99e53")
+	for x in [-0.49, 0.49]:
+		_mesh.block(self, Vector3(x,0.403,0.183), Vector3(0.109,0.806,0.108), WALNUT)
+		_mesh.block(self, Vector3(x,0.725,-0.251), Vector3(0.109,1.45,0.108), WALNUT)
+		_mesh.block(self, Vector3(x,0.19,-0.032), Vector3(0.096,0.09,0.46), PLANK)
+		_drum(self, Vector3(x,0.726,0.265), 0.042, 0.022, STEEL, FRONT)
+	_mesh.block(self, Vector3(0,0.725,0.219), Vector3(1.103,0.15,0.089), PLANK)
+	_mesh.block(self, Vector3(0,0.263,-0.034), Vector3(0.917,0.063,0.459), PLANK)
+	for i in 3:
+		_mesh.block(self, Vector3(-0.095,0.326+i*0.059,-0.042),
+			Vector3(0.611-i*0.062,0.059,0.135), PINE if i != 1 else WALNUT, Vector3(0,0.16-i*0.14,0))
+		_mesh.block(self, Vector3(0,0.855,0.178-i*0.181), Vector3(1.2,0.108,0.176),
+			PINE if i != 1 else PLANK)
+		_mesh.block(self, Vector3(0,1.082+i*0.137,-0.17), Vector3(1.135,0.129,0.056), PLANK)
+	_bench_vise()
+	# A hanging hammer, with pegs either side of its handle.
+	for x in [-0.407, -0.294]:
+		_drum(self, Vector3(x,1.268,-0.09), 0.031, 0.12, BRASS, FRONT)
+	_mesh.block(self, Vector3(-0.35,1.172,-0.091), Vector3(0.047,0.335,0.046), PINE)
+	_mesh.block(self, Vector3(-0.35,1.322,-0.091), Vector3(0.22,0.078,0.082), STEEL)
+	_mesh.block(self, Vector3(-0.458,1.322,-0.091), Vector3(0.041,0.085,0.089), SILVER)
+	_mesh.block(self, Vector3(-0.35,1.044,-0.091), Vector3(0.054,0.108,0.053), RED)
+	# Pinned shovel plan with a D-grip, spade and ruler marks.
+	var plan := Vector3(0.221,1.215,-0.13)
+	_mesh.block(self, plan, Vector3(0.558,0.341,0.011), BLUE)
+	for x in [-0.235, 0.235]:
+		_drum(self, plan + Vector3(x,0.13,0.01), 0.029, 0.019, BRASS, FRONT)
+	_mesh.block(self, plan + Vector3(-0.043,0.01,0.008), Vector3(0.258,0.014,0.005), CREAM)
+	_mesh.block(self, plan + Vector3(-0.177,0.01,0.008), Vector3(0.058,0.105,0.005), CREAM)
+	_mesh.block(self, plan + Vector3(-0.177,0.01,0.012), Vector3(0.032,0.08,0.005), BLUE)
+	_mesh.loft(self, plan + Vector3(0.076,0.01,0.008), [Vector4(0,0.133,0.005,0),
+		Vector4(0.091,0.133,0.005,0), Vector4(0.134,0.05,0.005,0)], CREAM, 4, Vector3(0,0,-PI/2))
+	_mesh.block(self, plan + Vector3(0,-0.108,0.008), Vector3(0.431,0.008,0.005), CREAM)
+	for i in 7:
+		_mesh.block(self, plan + Vector3(0.071*i-0.213,-0.108,0.008), Vector3(0.007,0.033,0.005), CREAM)
+
+
+func _bench_vise() -> void:
+	var base := Vector3(-0.367,0.91,0.104)
+	_drum(self, base + UP*0.022, 0.258, 0.047, STEEL)
+	_mesh.block(self, base + UP*0.086, Vector3(0.126,0.094,0.223), RED)
+	for z in [-0.078, 0.079]:
+		_mesh.block(self, base + Vector3(0,0.148,z), Vector3(0.18,0.116,0.065), RED)
+		_mesh.block(self, base + Vector3(0,0.205,z), Vector3(0.205,0.04,0.076), SILVER)
+	_drum(self, base + Vector3(0,0.094,0.15), 0.074, 0.102, STEEL, FRONT)
+	var axis := Vector3(0.77,0.64,0).normalized()
+	var crank := base + Vector3(0,0.094,0.179)
+	_drum(self, crank, 0.023, 0.222, SILVER, axis)
+	for side in [-1, 1]:
+		_mesh.bulb(self, crank + axis*side*0.112, Vector3.ONE*0.045, BRASS)
 
 
 func _press() -> void:

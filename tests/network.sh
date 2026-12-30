@@ -2,14 +2,24 @@
 set -eu
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
-trap 'cat "$tmp"/*.log; rm -rf "$tmp"' EXIT
+pids=()
+port=$((30000 + RANDOM))
+cleanup() {
+  for child in "${pids[@]}"; do kill "$child" 2>/dev/null || true; done
+  wait || true
+  cat "$tmp"/*.log
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
 start_instance() {
-  XDG_DATA_HOME="$tmp/$1" godot --headless --script tests/network.gd -- "$1" >"$tmp/$1.log" 2>&1 &
+  XDG_DATA_HOME="$tmp/$1" godot --headless --max-fps 60 --script tests/network.gd -- "$1" "$port" >"$tmp/$1.log" 2>&1 &
   pid=$!
+  pids+=("$pid")
 }
 wait_for_event() {
-  for i in {1..150}; do
+  for i in {1..350}; do
     if grep -q "$1" "$tmp/host.log"; then return; fi
+    if grep -q 'ERROR:' "$tmp"/*.log; then return 1; fi
     sleep .1
   done
   exit 1

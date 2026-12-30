@@ -8,12 +8,14 @@ const HOT = Color("ff986f")
 const SLATE = Color("142b35eb")
 var game
 var menu
+var new_camp = preload("res://new_camp.gd").new()
 var hud
 var inventory
 var blackout
 var glimpse
 var book
 var opportunities = preload("res://opportunities.gd").new()
+var economy_ui = preload("res://economy_ui.gd").new()
 var intel_ui = preload("res://intel_ui.gd").new()
 var emote_menu
 var emote_title
@@ -52,6 +54,7 @@ func _ready():
 	button_font.base_font = ThemeDB.fallback_font
 	button_font.variation_embolden = 0.75
 	_menu()
+	new_camp.setup(self)
 	_hud()
 	_pause()
 	opportunities.setup(self)
@@ -140,8 +143,8 @@ func _menu():
 	resume.disabled = not FileAccess.file_exists(game.save_path)
 	resume.button_pressed = not resume.disabled
 	resume.tooltip_text = "Host or solo only. A new game replaces your last autosave."
-	button(m,"SOLO",30,355,122,49,func(): game.start("solo"),PAPER)
-	host_btn = button(m,"HOST   /   1 – 6 PLAYERS",164,355,256,49,func(): game.start("host"))
+	button(m,"SOLO",30,355,122,49,begin.bind("solo"),PAPER)
+	host_btn = button(m,"HOST   /   1 – 6 PLAYERS",164,355,256,49,begin.bind("host"))
 	label(m,"DIRECT IP   /   HOST ADDRESS",31,422,279,24,14,MINT,true)
 	label(m,"UDP PORT",316,422,100,24,14,MINT,true)
 	address = field(m,settings.get_value("net","ip",""),30,451,272,64)
@@ -167,6 +170,12 @@ func _menu():
 	exit.anchor_right = 1
 	exit.position.x = menu.size.x-130
 	exit.position.y = 24
+
+func begin(kind:String):
+	if resume.button_pressed:
+		game.start(kind)
+	else:
+		new_camp.open(kind)
 
 func remember():
 	settings.set_value("net","name",nickname.text)
@@ -218,6 +227,7 @@ func toggle_pause():
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if pause.visible else Input.MOUSE_MODE_CAPTURED
 	session_info()
 	if pause.visible:
+		game.link.act("dig_stop")
 		game.comms.talk(false)
 
 func session_info():
@@ -271,15 +281,16 @@ void fragment() {
 		label(emote_menu,game.Casual.TITLES[choice],54,51+i*36,209,28,17,PAPER,true)
 	label(emote_menu,"Z   Close     /     Move to stop",17,203,260,29,15,MINT)
 	emote_menu.hide()
+	economy_ui.setup(self)
 	intel_ui.setup(self)
 	book = panel(hud,-522,-250,1044,502,Color("102a35fa"),0.5,0.5)
 	label(book,"THE FIELD BOOK",28,16,560,54,32,GOLD,true)
 	label(book,"I   BRIEFING   /   Z   ACT CASUAL   /   ESC",609,21,400,40,16,MINT,true,2)
 	var entries = [
 		["01   /   GET WOOD","E at the supply box, bunks, benches or towers.\nLeave one support. Hear a whistle? Run!\nWalk with WASD. Shift runs. Ctrl sneaks. Space jumps."],
-		["02   /   DIG & HIDE","LMB digs. RMB braces. B fits a bulkhead (2 wood).\nPush into rungs or R to grab. W / S climbs. E peeks.\nC picks a disguise. F fits it. E opens or closes it."],
-		["03   /   WORK UNDERGROUND","Brace an empty tunnel, then build with 1, 2 or 3.\nBrick press (2 wood) uses soil. Still (3) makes booze.\nToy mill (4) uses wood. E runs it. G dumps dirt outside."],
-		["04   /   GO NORTH","Tunnel under the north fence. E sells at the east shop.\nWest store sells wood (E), shovels (4) and booze (5).\nCarry the airman from the cot to the far north by E."],
+		["02   /   DIG & HIDE","Hold LMB to dig. RMB braces. B fits a bulkhead.\nPush into rungs or R to grab. W / S climbs. E peeks.\nC picks a disguise. F fits it. E opens or closes it."],
+		["03   /   WORK UNDERGROUND","H builds a bench for 3 wood in a braced room.\nFind scrap by the barracks. Craft tools or kits.\n1 / 2 / 3 installs a kit. E runs it. T switches tools."],
+		["04   /   GO NORTH","E steals mess rations or ammo in the south bunker.\nDig north. E sells loot at the west store, goods east.\nTake the airman beyond town. The spy pays for files."],
 		["05   /   STAY IN LINE","Roll call at 09:00 and 18:00 or on high suspicion.\nStand in the yard circle or patrols hunt for tunnels.\nE at the office sign-in desk. Past it is off limits."],
 		["06   /   PLAY INNOCENT","E bribes patrols or offers a bone. Z acts casual.\nQ drinks. X whistles. Hold V for nearby voice online.\nLoud voices attract patrols. ESC if trapped."]]
 	for i in entries.size():
@@ -328,6 +339,9 @@ func _hatch_prompt(p,cell:Vector3i):
 	else:
 		prompt.text = "E   Conceal shaft   •   "+game.Disguises.zone(cell)
 
+func _count(amount:int,unit:String) -> String:
+	return str(amount)+" "+unit+("" if amount==1 else "s")
+
 func update(dt,p):
 	var c = game.clock
 	var s = p.state
@@ -343,10 +357,14 @@ func update(dt,p):
 	if s.wanted:
 		alert.text = "WANTED    /    PATROL IN PURSUIT"
 	alert.modulate = HOT if s.wanted or s.seen or c.alarm>=70 else Color.WHITE
-	items.text = "$%d    •    %d wood    %d bones    %d drinks\n%d/8 soil    %d bricks    %d toys    %d safe"%[b.cash,b.wood,b.bones,b.booze,s.dirt,b.goods,b.toys,b.rescues]
-	items.text = items.text.replace(" 1 bones "," 1 bone ").replace(" 1 drinks "," 1 drink ").replace(" 1 bricks "," 1 brick ").replace(" 1 toys "," 1 toy ")
+	items.text = "$%d   •   %d wood   %d scrap   %d/8 soil\n%s   %s   %s   %s" % [
+		b.cash,b.wood,b.scrap,s.dirt,_count(b.bones,"bone"),_count(b.booze,"drink"),_count(b.goods,"brick"),_count(b.toys,"toy")]
+	var widest := maxi(items.text.get_slice("\n",0).length(),items.text.get_slice("\n",1).length())
+	items.add_theme_font_size_override("font_size",clampi(605/widest,12,16))
 	var heading = ["N","NE","E","SE","S","SW","W","NW"][posmod(roundi(-p.yaw/(PI/4)),8)]
 	compass.text = "%s   /   %s   /   %s"%[heading,"%.0f m down"%(-p.position.y) if p.position.y < -1 else ("Camp" if game.inside(p.position) else "Country"),"MIC" if game.comms.speaking else str(game.players.size())+" POW"]
+	if b.rescues>0:
+		compass.text += "   /   %d safe" % b.rescues
 	event.text = ""
 	if s.jail>0:
 		var seconds = ceili(s.jail)
@@ -369,10 +387,13 @@ func update(dt,p):
 	var cell = game.terrain.cells.get(here,{})
 	var ladder = game.shaft(p)
 	var focus:String = game.focus(p)
-	prompt.text = game.describe(focus)
+	prompt.text = game.describe(focus,p)
 	if below and game.machines.has(here) and not game.use_hatch(p,ladder):
 		var job = game.machines[here]
-		prompt.text = game.RECIPES[job.kind].title+"    /    "+("E   Start batch" if job.remaining<=0 else "%ds remaining"%ceili(job.remaining))
+		if job.kind=="bench":
+			prompt.text = "Workbench   /   Choose a recipe"
+		else:
+			prompt.text = game.RECIPES[job.kind].title+"    /    "+("E   Start batch" if job.remaining<=0 else "%ds remaining"%ceili(job.remaining))
 	var offer_bone:bool = game.search.nearby(p)
 	var station:bool = offer_bone or game.intel.at_radio(p)
 	var show_hatch = ladder!=Vector3i.ZERO and (game.use_hatch(p,ladder) or (prompt.text=="" and not station))
@@ -388,9 +409,9 @@ func update(dt,p):
 				bulkhead = "B   Open disguised bulkhead" if game.tunnels.doors[edge] else "B   Shut bulkhead"
 			else:
 				bulkhead = "B   Fit bulkhead (%d wood)" % game.tunnels.COST
-		hint.text = ("BRACED" if cell.braced else "UNSUPPORTED   %d%%   /   RMB   Brace"%cell.life)+"     •     LMB   Dig "+text+"     •     TAB   Field book\n1   Brick press      2   Still      3   Toy mill      R   Ladder      F   Disguise      "+bulkhead
+		hint.text = ("BRACED" if cell.braced else "UNSUPPORTED   %d%%   /   RMB   Brace"%cell.life)+"     •     Hold LMB   Dig "+text+"     •     TAB   Field book\nH   Bench (3 wood)     1 / 2 / 3   Fit kit     R   Ladder     F   Disguise      "+bulkhead
 	else:
-		hint.text = "LMB   Dig shaft      RMB   Brace      G   Scatter soil      Q   Drink      X   Whistle      TAB   Field book      ESC   Session"
+		hint.text = "Hold LMB   Dig shaft      RMB   Brace      G   Scatter soil      Q   Drink      X   Whistle      TAB   Field book      ESC   Session"
 	if show_hatch:
 		_hatch_prompt(p,ladder)
 	if s.capture>0 or s.jail>0:
@@ -418,3 +439,7 @@ func update(dt,p):
 		prompt.text = ""
 		hint.text = ""
 		event.text = "CAUGHT"
+	if book.visible:
+		prompt.text = ""
+		hint.text = "Release Tab to close   •   The camp clock keeps running"
+	economy_ui.update(p,focus,show_hatch)

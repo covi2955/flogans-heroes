@@ -5,7 +5,7 @@ const Machine = preload("res://machine.gd")
 const KEYS = {
 	KEY_E:"use",KEY_Q:"drink",KEY_X:"whistle",KEY_G:"scatter",KEY_F:"cover",KEY_C:"cycle_cover",
 	KEY_R:"climb",KEY_SPACE:"jump",KEY_1:"press",KEY_2:"still",KEY_3:"mill",
-	KEY_B:"bulkhead",KEY_4:"shovel",KEY_5:"bottle",KEY_6:"radio",KEY_7:"antenna"
+	KEY_H:"bench",KEY_T:"tool",KEY_8:"pick",KEY_B:"bulkhead",KEY_4:"shovel",KEY_5:"bottle",KEY_6:"radio",KEY_7:"antenna"
 }
 var ui = preload("res://ui.gd").new()
 var music = preload("res://score.gd").new()
@@ -138,7 +138,7 @@ func _light_time(daylight:float):
 	env.ambient_light_color = Color("93b5ed").lerp(Color("fdf4ed"),daylight)
 	sun.light_energy = lerpf(0.09,0.56,daylight)
 
-func start(kind:String):
+func start(kind:String,settings:Dictionary={}):
 	if link.deadline>0 or active:
 		return
 	var address = ui.address.text.strip_edges()
@@ -162,6 +162,12 @@ func start(kind:String):
 	if ui.resume.button_pressed and not load_game():
 		ui.status.text = "Unable to read save. Uncheck Continue to start fresh."
 		return
+	if not ui.resume.button_pressed and not settings.is_empty():
+		for key in ["cash","wood","scrap","bones","booze"]:
+			stock[key] = clampi(settings.get(key,stock[key]),0,ui.new_camp.MAX_AMOUNT)
+		if settings.get("tool") in ui.new_camp.TOOLS:
+			stock.tool = settings.tool
+		klink_seconds = maxi(1,settings.get("klink_seconds",klink_seconds))
 	if link.start_server(port,ui.code.text,kind=="solo")!=OK:
 		leave("Could not open UDP %d. Try another port."%port)
 		return
@@ -232,7 +238,9 @@ func notice(line:String,sound:String):
 
 func _input(event):
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
-		if ui.emote_menu.visible:
+		if ui.new_camp.visible():
+			ui.new_camp.cancel()
+		elif ui.emote_menu.visible:
 			ui.emote_menu.hide()
 		elif link.deadline>0:
 			leave("Connection cancelled.")
@@ -244,6 +252,8 @@ func _input(event):
 	if event is InputEventMouseMotion:
 		yaw = wrapf(yaw-event.relative.x*0.0026,-PI,PI)
 		tilt = clampf(tilt-event.relative.y*0.0026,-1.48,1.48)
+	if event is InputEventMouseButton and not event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+		link.act("dig_stop")
 	if event is InputEventMouseButton and event.pressed:
 		if link.host:
 			me.yaw = yaw
@@ -271,7 +281,14 @@ func _input(event):
 			if link.host:
 				me.yaw = yaw
 				me.tilt = tilt
-			link.act(KEYS[event.physical_keycode])
+			var key:String = KEYS[event.physical_keycode]
+			if (key in economy.GOODS or key in ["use","bench"]) and (ui.book.visible or ui.intel_ui.brief.visible):
+				return
+			if key in economy.GOODS:
+				var station:String = economy.station(me,focus(me))
+				if station!="":
+					key = station+"_"+key
+			link.act(key)
 
 func _physics_process(dt):
 	if not active or (ui.mode=="pause" and not link.online):
@@ -329,6 +346,8 @@ func _process(dt):
 				actor.raid_pose(g.phase,g.progress)
 	tunnels.animate(dt)
 	_show_machines(dt)
+	for item in stock.loot_at:
+		world.set_loot_available(item,clock.elapsed>=stock.loot_at[item])
 	intel.update_view(dt)
 	search.update_view(dt)
 	_show_rescue(dt)
@@ -384,6 +403,6 @@ func _view(dt):
 	if s.peeking:
 		lantern.light_energy = 0.0
 	hands.visible = s.jail<=0 and not me.ladder.active()
-	hands.animate(dt,speed,false,wobble,s.busy>0,s.hand)
+	hands.animate(dt,speed,false,wobble,s.busy>0 or not s.excavation.is_empty(),s.hand)
 	if s.emote!="":
 		hands.emote_pose(s.emote,s.emote_time)

@@ -513,7 +513,7 @@ func _observe(g,p):
 			return
 		if s.emote=="" and not g.checking:
 			investigate(g,p.position,true)
-	var contraband:bool = s.packet!="" and not casual
+	var contraband:bool = (s.packet!="" or s.cargo!="") and not casual
 	if not (contraband or (s.heat>50 and not casual) or obvious):
 		return
 	if not g.checking:

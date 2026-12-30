@@ -290,7 +290,7 @@ func animate(dt: float, speed: float, shocked: bool, drunk: float, action: bool,
 	if _kind == "hands":
 		_body.position = Vector3(0.242+step*0.012-sway*0.02-swing*0.075,-0.179+absf(step)*0.011+sin(_clock*2.6)*0.005-swing*0.012,-0.338-0.045*swing)*VIEW_SCALE
 		_body.rotation = Vector3(-0.33-swing*1.02,0.18,0.093+sway*0.33-step*0.083)
-		if _item == "shovel" or _item == "plank":
+		if _item in ["shovel", "pick", "plank"]:
 			_grip.rotation.x = -0.43
 		else:
 			_grip.rotation.x = 0.0

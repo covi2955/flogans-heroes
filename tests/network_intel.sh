@@ -2,6 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
+suite=${1:-intel}
+case "$suite" in intel|economy) ;; *) exit 2 ;; esac
 port=$((30000 + RANDOM))
 pids=()
 
@@ -14,7 +16,7 @@ cleanup() {
 trap cleanup EXIT
 
 start_instance() {
-  XDG_DATA_HOME="$tmp/$1" godot --headless --script tests/network_intel.gd -- "$1" "$port" >"$tmp/$1.log" 2>&1 &
+  XDG_DATA_HOME="$tmp/$1" godot --headless --script "tests/network_${suite}.gd" -- "$1" "$port" >"$tmp/$1.log" 2>&1 &
   pids+=("$!")
 }
 

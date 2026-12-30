@@ -28,7 +28,7 @@ func focus(p) -> String:
 			found = "@"+str(i)
 	return found
 
-func describe(id:String) -> String:
+func describe(id:String,p) -> String:
 	if id.is_empty():
 		return ""
 	if id.begins_with("@"):
@@ -51,7 +51,8 @@ func describe(id:String) -> String:
 		"klink": return "E   Bail out a friend   $6"
 		"sign": return "TAB   Read the field book"
 		"buyer": return "E   Sell all bricks ($4) and toys ($12)"
-		"shop": return "E   5 planks $6    /    4   Shovel $18    /    5   Bottle $3"
+		"rations","ammo","scrap": return economy.source_hint(prop.kind,p)
+		"shop": return economy.shop_hint(p)
 		"rescue": return "E   Carry the airman to safety"
 		"escape": return "E   Hand over airman   +$25"
 	return ""
@@ -104,43 +105,6 @@ func can_open(cell:Vector3i) -> bool:
 	query.transform = Transform3D(Basis.IDENTITY,spot+Vector3.UP*0.88)
 	query.collision_mask = 1
 	return get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()
-
-func _dig(id,p):
-	var here = terrain.cell_at(p.position)
-	var target = dig_target(p)
-	var above = p.position.y > -0.65
-	var upward = not above and target.y>here.y
-	var open_top = above or target.y==0
-	if (open_top and here==intel.data.antenna) or ((upward or above) and here==intel.data.radio) or (not above and target.y<here.y and target==intel.data.radio):
-		tell("Radio equipment blocks this shaft.","error",id)
-		return
-	if open_top and not can_open(here):
-		tell("Obstruction above. Try the middle of a clear floor.","error",id)
-		return
-	if (not open_top and not terrain.can_dig(target)) or (not above and not terrain.cells.has(here)):
-		tell("No firm footing here.","error",id)
-		return
-	if (upward and terrain.cells[here].open) or (not upward and terrain.cells.has(target) and (target.y==here.y and not above or terrain.cells[target].open)):
-		tell("Already dug. Look at a wall, floor or ceiling.","error",id)
-		return
-	if p.state.dirt>=8:
-		tell("Pockets full. G to scatter soil outside or feed a press.","error",id)
-		return
-	patrol.crime(p,48)
-	if p.state.jail>0:
-		return
-	patrol.noise(p.position,6.0 if stock.shovel else 3.2)
-	if upward:
-		if target.y<0:
-			terrain.dig(target,false)
-		terrain.dig(here,true)
-	else:
-		terrain.dig(target,above or target.y<here.y)
-	p.state.dirt += 1
-	p.state.busy = 0.34 if stock.shovel else 0.78
-	stock.dug += 1
-	dirty = true
-	tell("Fresh excavation   /   Right click to shore with one plank","dig",id)
 
 func _brace(id,p):
 	var cell = terrain.cell_at(p.position)
@@ -266,19 +230,10 @@ func room_free(p,cell:Vector3i) -> bool:
 	var room = terrain.cells[cell]
 	return absf(p.position.y-cell.y*3)<0.45 and room.braced and not room.open
 
-func _build(id,p,kind):
-	var cell = terrain.cell_at(p.position)
-	var recipe = RECIPES[kind]
-	if not room_free(p,cell):
-		tell("Build in a braced underground room without a ladder.","error",id)
-	elif stock.wood<recipe.cost:
-		tell("Need %d planks."%recipe.cost,"error",id)
-	else:
-		stock.wood -= recipe.cost
-		machines[cell] = {"kind":kind,"remaining":0.0}
-		tell(recipe.title+" built. E to start a batch.","hammer")
-
 func _work(id,p,job):
+	if job.kind=="bench":
+		tell("Choose a recipe with its number key.","ping",id)
+		return
 	if job.remaining>0:
 		tell("Already running.","error",id)
 		return
@@ -317,20 +272,6 @@ func _bribe(id,p,g):
 	p.state.heat = 0.0
 	raise_alarm(-18)
 	tell(g.label+" has suddenly forgotten everything.","bark" if g.dog else "coin")
-
-func _buy(id,key):
-	var cost = {"use":6,"shovel":18,"bottle":3}[key]
-	if key=="shovel" and stock.shovel:
-		return
-	if stock.cash<cost:
-		tell("Not enough money.","error",id)
-		return
-	stock.cash -= cost
-	match key:
-		"use": stock.wood += 5
-		"shovel": stock.shovel = true
-		"bottle": stock.booze += 1
-	tell("Purchase added to shared stock.","coin")
 
 func _prop(id,p,what):
 	var prop = world.props[what]
@@ -384,7 +325,8 @@ func _prop(id,p,what):
 					friend.state.jail = 0.1
 					return
 			tell("Bail needs $6 and a guilty friend.","error",id)
-		"shop": _buy(id,"use")
+		"shop": economy.trade(id,p)
+		"ammo","scrap","rations": economy.take(id,p,prop.kind)
 		"buyer":
 			var money = 4*stock.goods + 12*stock.toys
 			stock.goods = 0
@@ -417,6 +359,13 @@ func act(id:int,key:String):
 		return
 	var p = players[id]
 	var s = p.state
+	if key=="dig_stop":
+		s.excavation = {}
+		return
+	if not s.excavation.is_empty():
+		if key=="dig":
+			return
+		s.excavation = {}
 	if s.capture>0:
 		return
 	if s.jail>0:
@@ -438,6 +387,9 @@ func act(id:int,key:String):
 		return
 	Casual.stop(p)
 	s.busy = 0.23
+	if key.begins_with("shop_") or key.begins_with("bench_"):
+		economy.order(id,p,key.get_slice("_",0),key.substr(key.find("_")+1))
+		return
 	var here = terrain.cell_at(p.position)
 	match key:
 		"use":
@@ -457,16 +409,16 @@ func act(id:int,key:String):
 				_work(id,p,machines[here])
 			else:
 				_hatch(id,p,shaft(p),"use")
-		"dig": _dig(id,p)
+		"dig": digging.start(id,p)
+		"tool": digging.cycle(id,p)
 		"brace": _brace(id,p)
 		"bulkhead": _bulkhead(id,p)
 		"cover","cycle_cover","climb": _hatch(id,p,shaft(p),key)
-		"press","still","mill": _build(id,p,key)
+		"press","still","mill","bench": economy.assemble(id,p,key)
 		"radio": intel.install_radio(id,p)
 		"antenna": intel.install_mast(id,p)
-		"shovel","bottle":
-			if focus(p)=="shop":
-				_buy(id,key)
+		"shovel","pick","bottle":
+			tell("Visit the general store or a workbench.","ping",id)
 		"drink":
 			if stock.booze<1:
 				tell("Out of spirits. Build a still.","error",id)

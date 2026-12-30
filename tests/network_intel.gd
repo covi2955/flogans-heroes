@@ -150,4 +150,4 @@ func prepare():
 
 func credited_once() -> bool:
 	var data = game.intel.data
-	return data.score == game.intel.VALUES.dossier and data.handed == 1 and data.sent == 0
+	return data.score == game.intel.VALUES.dossier and data.handed == 1 and data.sent == 0 and game.stock.cash == game.intel.SPY_PAY.dossier
