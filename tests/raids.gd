@@ -54,6 +54,17 @@ func run():
 	print("%d raid checks, %d failures" % [checks,failures])
 	quit(1 if failures else 0)
 
+func deploy_dog(point:Vector3):
+	# Fritz is responding elsewhere. Only his escort can witness this action.
+	fritz.pos = Vector3(-18,0,-1)
+	fritz.bribe = 0
+	game.patrol.investigate(fritz,point,true)
+	dog.bribe = 0
+	dog.duty = "escort"
+	dog.handler = 1
+	dog.pos = point
+	dog.sniff = 0
+
 func test_theft():
 	pawn.warp(Vector3(8.32,0.03,-0.94))
 	pawn.yaw = 0.0
@@ -93,8 +104,7 @@ func test_theft():
 	otto.bribe = 120.0
 	# Start a fresh suspicion reading after the two confirmed alarms above.
 	game.clock.alarm = 0.0
-	dog.pos = Vector3(8,0,1)
-	dog.bribe = 0.0
+	deploy_dog(Vector3(8,0,1))
 	var suspicion = game.clock.alarm
 	act("use")
 	check(game.stock.wood==2 and game.clock.alarm>suspicion and game.stock.caught==2,"dog barks but cannot arrest")
@@ -176,10 +186,7 @@ func test_discovery():
 	act("use")
 	check(not game.terrain.cells[SHAFT].hidden,"peek then open from below")
 	otto.bribe = 60.0
-	dog.bribe = 0.0
-	dog.pos = game.center(SHAFT)
-	dog.sniff = 0.0
-	dog.pause = 5.0
+	deploy_dog(game.center(SHAFT))
 	inspect()
 	check(otto.phase=="" and dog.phase=="" and dog.sniff>0,"bribed guard ignores shaft and dog only barks")
 	dog.bribe = 60

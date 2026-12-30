@@ -34,6 +34,8 @@ func inspecting(g) -> bool:
 # Combine the sun's actual direction and time curve with local, unobstructed
 # building lights. Shadowed corners and moonlight still leave a silhouette.
 func illumination(point:Vector3) -> float:
+	if game.night() and game.world.in_spotlight(point):
+		return 1.0
 	var light:float = game.daylight()
 	if light>0 and not game.clear_line(point,point+game.sun.global_basis.z*32.0):
 		light *= 0.48

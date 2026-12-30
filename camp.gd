@@ -62,18 +62,7 @@ func _ready():
 	lantern.light_energy = 0
 	hands = character(cam,"hands",0,Vector3.ZERO)
 	hands.hide()
-	for g in patrol.guards:
-		var a = character(self,"dog" if g.dog else "guard",guard_models.size(),g.pos)
-		guard_models.append(a)
-		var badge := Label3D.new()
-		a.add_child(badge)
-		badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		badge.font_size = 42
-		badge.outline_size = 13
-		badge.pixel_size = 0.0035
-		badge.position.y = 1.15 if g.dog else 2.34
-		badge.hide()
-		guard_labels.append(badge)
+	_sync_guard_models()
 	airman = character(self,"pow",4,Vector3(-3.37,0,8))
 	airman.rotation.y = PI*0.48
 	for side in [-1,1]:
@@ -87,6 +76,24 @@ func _ready():
 	if get_tree().has_meta("reason"):
 		ui.status.text = get_tree().get_meta("reason")
 		get_tree().remove_meta("reason")
+
+func _sync_guard_models():
+	while guard_models.size()>patrol.guards.size():
+		guard_models.pop_back().queue_free()
+		guard_labels.pop_back()
+	while guard_models.size()<patrol.guards.size():
+		var g = patrol.guards[guard_models.size()]
+		var a = character(self,"dog" if g.dog else "guard",guard_models.size(),g.pos)
+		guard_models.append(a)
+		var badge := Label3D.new()
+		a.add_child(badge)
+		badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		badge.font_size = 42
+		badge.outline_size = 13
+		badge.pixel_size = 0.0035
+		badge.position.y = 1.15 if g.dog else 2.34
+		badge.hide()
+		guard_labels.append(badge)
 
 func character(parent,kind,index,pos):
 	var actor = Actor.new()
@@ -335,6 +342,9 @@ func _process(dt):
 	if ui.mode=="pause" and not link.online:
 		return
 	_light_time(daylight())
+	if not link.host:
+		world.update_lights(clock.elapsed,night())
+	_sync_guard_models()
 	for p in players.values():
 		p.render(dt,not link.host)
 	for i in guard_models.size():
@@ -349,7 +359,12 @@ func _process(dt):
 		var distance:float = feet.distance_to(me.position)
 		badge.visible = distance<(7 if level==0 else 16) and g.pos.y>=-0.1 and me.state.jail<=0
 		if badge.visible:
-			badge.text = g.label+"  /  "+("BRIBED" if g.bribe>0 else patrol.TITLES[level])
+			var status:String = patrol.TITLES[level]
+			if g.dog:
+				status = {"kennel":"KENNEL","fetch":"WAITING","escort":"ON DUTY","return":"RETURNING"}.get(g.get("duty",""),status)
+			elif g.get("fetching",false):
+				status = "FETCHING DOG"
+			badge.text = g.label+"  /  "+("BRIBED" if g.bribe>0 else status)
 			badge.modulate = patrol.COLORS[level]
 			badge.pixel_size = clampf(distance*0.00072,0.00195,0.011)
 		actor.rotation.y = lerp_angle(actor.rotation.y,g.yaw,minf(dt*8,1))

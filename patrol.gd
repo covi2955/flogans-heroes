@@ -16,14 +16,21 @@ const CLIMB_TIME := 1.3
 const WHISTLE_TIME := 3.5
 const LADDER_OFFSET := Vector3(0.35,0,0)
 var game
+const Kennel = preload("res://kennel.gd")
+const ROSTER := ["Otto","Fritz","Pickles","Bruno","Ernst","Biscuit","Klaus","Pretzel"]
+var security_tier := 0
 var guards := []
 var paths := []
 var grid := AStarGrid2D.new()
 var routes := [
 	[Vector2(4,0),Vector2(19,0),Vector2(19,-14),Vector2(0,-14),Vector2(0,0),Vector2(12,0),Vector2(12,-6),Vector2(14,-8),Vector2(12,0)],
 	[Vector2(-18,-1),Vector2(-19,14),Vector2(0,14),Vector2(0,0),Vector2(-19,0),Vector2(-12,0),Vector2(-12,-6),Vector2(-10,-8),Vector2(-12,0)],
-	[Vector2(0,-12),Vector2(-18,-14),Vector2(-19,0),Vector2(0,0),Vector2(0,13),Vector2(18,14),Vector2(19,0)],
-	[Vector2(-12,-28),Vector2(12,-28),Vector2(0,-29),Vector2(0,-44),Vector2(0,-29)]
+	[],  # Dogs follow their handlers instead of having a patrol route.
+	[Vector2(-12,-28),Vector2(12,-28),Vector2(0,-29),Vector2(0,-44),Vector2(0,-29)],
+	[Vector2(-3,12),Vector2(0,12),Vector2(0,3),Vector2(18,2),Vector2(19,14),Vector2(7,14),Vector2(4,2),Vector2(-3,2)],
+	[],
+	[Vector2(0,-14),Vector2(0,-2),Vector2(-19,-2),Vector2(-19,-14),Vector2(19,-14),Vector2(19,-2),Vector2(0,-2)],
+	[]
 ]
 var initialized := false
 var sight_clock := 0.0
@@ -47,29 +54,46 @@ static func level(g) -> int:
 func setup(owner):
 	game = owner
 	perception.setup(owner)
-	for i in routes.size():
-		var p = routes[i][0]
-		guards.append({"pos":Vector3(p.x,0,p.y),"yaw":0.0,"shock":0.0,"bribe":0.0,
-			"speed":0.0,"goal":1,"alert":0.0,"interest":Vector3.ZERO,"dog":i==2,
-			"village":i==3,"survey":false,"checking":false,"label":["Otto","Fritz","Pickles","Bruno"][i],"pause":0.0,"target":Vector3.ZERO,
-			"repath":0.0,"sniff":0.0,"bounce":0.0,
-			"phase":"","progress":0.0,"shaft":Vector3i.ZERO,
-			"inspection":"","chase":"","chase_time":0.0,"suspect":""})
+	set_security(0)
+
+func _new_guard(i:int) -> Dictionary:
+	var slot := Kennel.DOG_SLOTS.find(i)
+	var g := {"pos":Vector3.ZERO,"yaw":0.0,"shock":0.0,"bribe":0.0,
+		"speed":0.0,"goal":1,"alert":0.0,"interest":Vector3.ZERO,"dog":slot>=0,
+		"village":i==3,"survey":false,"checking":false,"label":ROSTER[i],"pause":0.0,"target":Vector3.ZERO,
+		"repath":0.0,"sniff":0.0,"bounce":0.0,
+		"phase":"","progress":0.0,"shaft":Vector3i.ZERO,
+		"inspection":"","chase":"","chase_time":0.0,"suspect":""}
+	if slot>=0:
+		Kennel.settle(g,slot)
+	else:
+		var start:Vector2 = routes[i][0]
+		g.pos = Vector3(start.x,0,start.y)
+		g.called = false
+		g.fetching = false
+	return g
+
+func set_security(tier:int):
+	security_tier = clampi(tier,0,2)
+	var size := 4+security_tier*2
+	while guards.size()>size:
+		guards.pop_back()
+		paths.pop_back()
+	while guards.size()<size:
+		guards.append(_new_guard(guards.size()))
 		paths.append([])
 
 func restore(saved:Array):
-	# Saves from 0.1.0 have no raid fields. Preserve the defaults for them.
 	for i in guards.size():
-		_end_chase(guards[i])
-		guards[i].phase = ""
-		guards[i].erase("dizzy")
-		guards[i].progress = 0.0
-		guards[i].shaft = Vector3i.ZERO
-		guards[i].survey = false
-		guards[i].checking = false
+		var entry := _new_guard(i)
 		if i<saved.size():
-			guards[i].merge(saved[i],true)
-		guards[i].inspection = ""
+			entry.merge(saved[i],true)
+			if entry.dog and not saved[i].has("duty"):
+				# Older saves had one free-roaming dog. Keep any bone timer.
+				Kennel.settle(entry,Kennel.DOG_SLOTS.find(i))
+		entry.inspection = ""
+		guards[i].clear()
+		guards[i].merge(entry)
 	perception.reset()
 	inspections.clear()
 	wear_seen.clear()
@@ -246,6 +270,8 @@ func render_effects(dt:float):
 	fx.render(game,dt)
 
 func visible(g, pos:Vector3, distance:float, on_ground:=false) -> bool:
+	if g.get("duty","escort")!="escort":
+		return false
 	if unconscious(g) or g.bribe > 0 or pos.y < -0.7 or g.pos.y < -0.1:
 		return false
 	var diff = pos - g.pos
@@ -273,6 +299,8 @@ func dismiss(g):
 func investigate(g,pos:Vector3,serious:=false):
 	if unconscious(g) or g.chase!="" or g.phase!="" or g.bribe>0:
 		return
+	if serious and not g.dog and level(g)<Level.ALERT:
+		game.security.alert()
 	g.inspection = ""
 	g.checking = serious
 	g.alert = 14.0
@@ -284,7 +312,7 @@ func investigate(g,pos:Vector3,serious:=false):
 
 func noise(pos:Vector3, radius:float):
 	for g in guards:
-		if on_beat(g,pos) and g.pos.distance_to(pos) < radius and level(g)<=Level.CONCERNED:
+		if not g.dog and on_beat(g,pos) and g.pos.distance_to(pos) < radius and level(g)<=Level.CONCERNED:
 			investigate(g,pos)
 
 func _end_chase(g):
@@ -382,7 +410,7 @@ func stop_theft(p) -> bool:
 				g.sniff = 3.0
 				g.shock = 2.2
 				game.raise_alarm(20)
-				game.tell("Pickles saw the heist!","bark")
+				game.tell(g.label+" saw the heist!","bark")
 				noise(p.position,12)
 		else:
 			_accuse(g,p)
@@ -394,13 +422,15 @@ func crime(p, amount:float):
 		return
 	for g in guards:
 		if g.chase=="" and visible(g,p.position,7 if g.dog else 12):
+			if not g.dog and level(g)<Level.ALERT:
+				game.security.alert()
 			g.shock = 2.2
 			g.checking = true
 			g.interest = p.position
 			g.alert = 9.0
 			if g.dog:
 				game.raise_alarm(amount * 0.6)
-				game.tell("Pickles has a very big mouth.","bark")
+				game.tell(g.label+" has a very big mouth.","bark")
 			else:
 				p.state.heat = minf(100,p.state.heat + amount)
 				game.raise_alarm(amount)
@@ -419,6 +449,36 @@ func _nearest(point:Vector3):
 				distance = center.distance_squared_to(c)
 				best = c
 	return best
+
+func _route_to(i:int,dest:Vector3,period:float):
+	var g:Dictionary = guards[i]
+	if g.repath<=0 or dest.distance_to(g.target)>1.5:
+		g.target = dest
+		g.repath = period
+		paths[i] = grid.get_id_path(_nearest(g.pos),_nearest(dest),true)
+		if paths[i].size()>1:
+			paths[i].pop_front()
+
+func _step(i:int,dt:float,speed:float):
+	var g:Dictionary = guards[i]
+	var path = paths[i]
+	var next := Vector3(path[0].x,0,path[0].y)
+	var dir:Vector3 = next-g.pos
+	g.yaw = atan2(-dir.x,-dir.z)
+	g.speed = speed
+	g.pos = g.pos.move_toward(next,g.speed*dt)
+	if g.pos.distance_to(next)<0.04:
+		path.pop_front()
+
+func follow(i:int,dest:Vector3,dt:float,speed:float,reach:float) -> bool:
+	var g:Dictionary = guards[i]
+	g.speed = 0.0
+	if g.pos.distance_to(dest)<=reach:
+		return true
+	_route_to(i,dest,0.3)
+	if not paths[i].is_empty():
+		_step(i,dt,speed)
+	return false
 
 func _advance(i:int,dt:float):
 	var g = guards[i]
@@ -445,15 +505,10 @@ func _advance(i:int,dt:float):
 	elif g.alert > 0:
 		dest = g.interest
 	dest.y = 0
-	if g.repath <= 0 or dest.distance_to(g.target) > 1.5:
-		g.target = dest
-		g.repath = 0.20 if running else 1.2
-		paths[i] = grid.get_id_path(_nearest(g.pos),_nearest(dest),true)
-		if paths[i].size() > 1:
-			paths[i].pop_front()
+	_route_to(i,dest,0.20 if running else 1.2)
 	var path = paths[i]
 	g.speed = 0.0
-	if g.pause > 0 or (g.dog and g.bribe > 0):
+	if g.pause > 0:
 		return
 	if g.inspection!="" and g.pos.distance_to(dest)<1.3:
 		var look:Vector3 = dest-g.pos
@@ -469,15 +524,8 @@ func _advance(i:int,dt:float):
 			g.goal = (g.goal+1)%route.size()
 			g.pause = 0.55
 		return
-	var next = Vector3(path[0].x,0,path[0].y)
-	var dir = next - g.pos
-	g.yaw = atan2(-dir.x,-dir.z)
-	g.speed = (3.35 if g.dog else 2.65) if search or g.alert>0 else (2.3 if g.dog else 1.6)
-	if running:
-		g.speed = RUN_SPEED
-	g.pos = g.pos.move_toward(next,g.speed*dt)
-	if g.pos.distance_to(next)<0.04:
-		path.pop_front()
+	var speed := 2.65 if search or g.alert>0 else 1.6
+	_step(i,dt,RUN_SPEED if running else speed)
 
 func claimed(cell:Vector3i) -> bool:
 	if game.search.claimed(cell):
@@ -547,7 +595,7 @@ func _inspect_shafts(g):
 		if g.sniff<=0:
 			g.sniff = 6.0
 			game.raise_alarm(18)
-			game.tell("Pickles is barking at an open shaft!","bark")
+			game.tell(g.label+" is barking at an open shaft!","bark")
 			noise(game.center(nearest),16)
 		return
 	if game.terrain.cells[nearest].hidden:
@@ -676,7 +724,7 @@ func _check_hands(g,p):
 	if g.dog:
 		if g.sniff<=0:
 			g.sniff = 4.0
-			game.tell("Pickles smells trouble.","bark")
+			game.tell(g.label+" smells trouble.","bark")
 			game.raise_alarm(4)
 			investigate(g,p.position)
 	elif result==Perception.Result.RECOGNIZED:
@@ -720,7 +768,7 @@ func _observe(g,p):
 	s.heat += 1.3
 	if g.dog and g.sniff<=0:
 		g.sniff = 4.0
-		game.tell("Pickles smells trouble.","bark")
+		game.tell(g.label+" smells trouble.","bark")
 	if not g.dog and distance<2 and s.heat>60:
 		_accuse(g,p)
 
@@ -735,6 +783,7 @@ func tick(dt:float):
 		sight_clock = 0.2
 		for p in game.players.values():
 			p.state.seen = false
+	Kennel.dispatch(self)
 	for i in guards.size():
 		var g = guards[i]
 		for key in ["shock","alert","bribe","pause","repath","sniff","bounce"]:
@@ -759,7 +808,13 @@ func tick(dt:float):
 		if g.phase!="":
 			_raid(i,dt)
 			continue
-		_advance(i,dt)
+		if g.dog:
+			if not Kennel.walk(self,i,dt):
+				continue
+		elif g.fetching:
+			Kennel.fetch(self,i,dt)
+		else:
+			_advance(i,dt)
 		if not inspect or g.bribe > 0:
 			continue
 		for p in game.players.values():

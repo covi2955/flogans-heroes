@@ -20,6 +20,7 @@ const CAPTURE_SECONDS := 2.0 * FADE_SECONDS + BLACK_SECONDS
 var balls = preload("res://klink_ball.gd").new()
 var link = Link.new()
 var patrol = Patrol.new()
+var security = preload("res://security.gd").new(self)
 var inventory = preload("res://inventory.gd").new(self)
 var economy = preload("res://economy.gd").new(self)
 var digging = preload("res://digging.gd").new(self)
@@ -90,11 +91,13 @@ func set_move(id:int,axis:Vector2,yaw:float,tilt:float,run:bool,sneak:bool):
 	p.input_age = 0
 
 func snapshot() -> Dictionary:
+	if link.host:
+		security.apply()
 	var poses = {}
 	for id in players:
 		var p = players[id]
 		poses[id] = [p.position,p.yaw,p.velocity,p.sneak,p.state]
-	return {"players":poses,"stock":stock,"clock":clock,"guards":patrol.guards,"jobs":machines,"links":drive.links,"intel":intel.data,"search":search.data}
+	return {"security":security.snapshot(),"players":poses,"stock":stock,"clock":clock,"guards":patrol.guards,"jobs":machines,"links":drive.links,"intel":intel.data,"search":search.data}
 
 func receive_factory(data:Dictionary):
 	machines = data.jobs
@@ -104,6 +107,7 @@ func receive_state(data:Dictionary):
 	stock = data.stock
 	clock = data.clock
 	patrol.guards = data.guards
+	security.receive(data.security)
 	if data.has("jobs"):
 		receive_factory(data)
 	intel.data = data.intel
@@ -135,13 +139,14 @@ func apply_map(data):
 func save_game():
 	if not link.host or not host_save or not active:
 		return
+	security.apply()
 	var records = resume_state.duplicate()
 	for p in players.values():
 		records[p.state.name] = {"s":p.state,"pos":p.position}
 	var f = FileAccess.open(save_path+".tmp",FileAccess.WRITE)
 	if not f:
 		return
-	f.store_var({"map":map_data(),"stock":stock,"clock":clock,"players":records,"jobs":machines,"links":drive.links,"guards":patrol.guards,"klink_seconds":klink_seconds,"intel":intel.data,"search":search.data})
+	f.store_var({"security":security.record(),"map":map_data(),"stock":stock,"clock":clock,"players":records,"jobs":machines,"links":drive.links,"guards":patrol.guards,"klink_seconds":klink_seconds,"intel":intel.data,"search":search.data})
 	f.close()
 	DirAccess.rename_absolute(ProjectSettings.globalize_path(save_path+".tmp"),ProjectSettings.globalize_path(save_path))
 
@@ -168,6 +173,7 @@ func load_game():
 	drive.links = saved.get("links",[])
 	intel.data = intel.EMPTY.merged(saved.get("intel",{}),true)
 	search.data = saved.get("search",{})
+	security.restore(saved.get("security",{}))
 	patrol.restore(saved.guards)
 	drive.refresh()
 	resume_state = saved.players
@@ -202,11 +208,12 @@ func clear_line(a:Vector3,b:Vector3) -> bool:
 func raise_alarm(amount:float):
 	clock.alarm = clampf(clock.alarm+amount,0,100)
 	if clock.alarm >= 100 and clock.phase=="FREE" and clock.grace <= 0:
-		roll_call()
+		sound_alarm()
 
 # A confirmed incident bypasses suspicion cooldown. Additional witnesses
 # cannot extend the deadline or cancel a search that is already underway.
 func sound_alarm():
+	security.alarm()
 	clock.alarm = 100.0
 	if clock.phase=="FREE":
 		roll_call()
@@ -274,7 +281,9 @@ func _schedule(dt:float):
 		stock.stash = true
 	if clock.phase=="FREE":
 		clock.alarm = maxf(0,clock.alarm-dt*0.38)
-		if (before<540 and clock.time>=540) or (before<1080 and clock.time>=1080) or (clock.alarm>=99 and clock.grace<=0):
+		if clock.alarm>=99 and clock.grace<=0:
+			sound_alarm()
+		elif (before<540 and clock.time>=540) or (before<1080 and clock.time>=1080):
 			roll_call()
 	else:
 		clock.wait -= dt
@@ -285,11 +294,13 @@ func _schedule(dt:float):
 			if not p.state.present:
 				missing += 1
 		if missing == 0:
+			security.stand_down()
 			clock.phase = "FREE"
 			clock.grace = 25.0
 			clock.alarm = 12.0
 			tell("All present. Back to doing absolutely nothing.","whistle")
 		elif clock.wait<=0 and clock.phase=="ROLL CALL":
+			security.missed(missing)
 			clock.phase = "SEARCH"
 			tell("Search parties out! Missing prisoners must check in.","alarm")
 
@@ -310,9 +321,7 @@ func _tick_pow(p,dt:float):
 	if s.duty>0:
 		s.duty = maxf(0,s.duty-dt)
 		if s.duty<=0:
-			raise_alarm(100)
-			if clock.phase=="FREE":
-				roll_call()
+			sound_alarm()
 			s.heat = 80.0
 			tell("Someone skipped extra duty!","alarm")
 	p.walk(dt)
@@ -380,6 +389,8 @@ func cave_in(cell:Vector3i):
 
 func simulate(dt:float):
 	_schedule(dt)
+	security.apply()
+	world.update_lights(clock.elapsed,night())
 	var feet = []
 	for p in players.values():
 		_tick_pow(p,dt)
@@ -388,6 +399,7 @@ func simulate(dt:float):
 	patrol.tick(dt)
 	search.tick(dt)
 	intel.tick(dt)
+	security.apply()
 	for g in patrol.guards:
 		if g.pos.y >= 0 and not patrol.unconscious(g):
 			feet.append(g.pos)

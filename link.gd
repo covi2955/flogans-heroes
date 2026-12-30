@@ -2,7 +2,7 @@ extends Node
 ## ENet transport. Only the host can send simulation state. Never accept a player ID
 ## or a world position as part of a client's control command.
 const PORT = 27145
-const VERSION = 8
+const VERSION = 9
 
 # Leave space for the RPC and ENet headers. Larger camps can exceed one
 # datagram even after separating machinery from players and patrols.

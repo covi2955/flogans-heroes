@@ -90,6 +90,7 @@ func open(mode:String):
 		return
 	kind = mode
 	heading.text = "SOLO   /   ONE PLAYER" if kind=="solo" else "HOST   /   1 – 6 PLAYERS"
+	heading.text += "     /     LOW SECURITY"
 	start_button.text = "START SOLO" if kind=="solo" else "HOST CAMP"
 	var replacing := FileAccess.file_exists(ui.game.save_path)
 	warning.text = "Starting a new camp replaces your last autosave." if replacing else "Your camp saves automatically every 45 seconds."

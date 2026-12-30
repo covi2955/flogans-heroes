@@ -1,6 +1,6 @@
 # Flogan’s Heroes
 
-Fox Hearth Games • Camp 47 • 0.1.8 playtest • 1–6 players
+Fox Hearth Games • Camp 47 • 0.1.9 playtest • 1–6 players
 
 You’re an Allied prisoner in a fictional wartime camp. Keep your cover, run a basement business, rescue airmen and smuggle secrets to the Allies. This is a persistent sandbox. There are no story episodes or final victory screen in this build.
 
@@ -27,7 +27,7 @@ Hold V online to transmit to nearby players within 18 m. Release to stop. Allow 
 - Hold Tab to see the field book and scroll the mouse wheel for recipes, gathering locations and automation. Use WASD and mouse, Shift to run, Ctrl to sneak and Space to jump. F interacts with what you face.
 - Get three planks from the supplies chest by the barracks door. The chest refills at midnight. F on a bunk, watchtower, bench or drying rack removes wood. Leave at least one support. Taking the last one brings it down and lands you in trouble. If an unbribed guard sees you take wood, even from the supply chest, the guard interrupts the theft, reacts, blows a whistle and gives chase. You can still run. An arrest requires the guard to reach you.
 - Start with your spoon in your left hand. Hold the left mouse button on a clear patch of barracks floor until the circle fills. Release early or change the target to cancel. Below ground the direction of your view picks a side, floor or ceiling. Each 3 m voxel is excavated separately. The ground is a sparse grid with finite horizontal map boundaries and no preset depth limit.
-- T shores your current voxel with a plank, then the one you face if yours is already safe. Unsupported earth lasts up to 100 seconds. Footfalls above can bring it down much sooner. This applies to other prisoners, guards and Pickles too.
+- T shores your current voxel with a plank, then the one you face if yours is already safe. Unsupported earth lasts up to 100 seconds. Footfalls above can bring it down much sooner. This applies to other prisoners, guards and dogs too.
 - Push into the ladder or press R to grab it. Hold W to climb up or S to descend. Press F to use the hatch. If trapped, Esc lets you turn yourself in.
 - Soil fills your own pockets. G scatters it on the surface. Full pockets slow you down. Cash, wood, scrap, spare bones, spare drinks, bricks and toys belong to the camp. Tools, components, ingredients and bottled recipes travel in your hands.
 - Check the scrap bin outside the northwest corner of the barracks. F takes three pieces for the camp. The bin refills in 50 seconds. Steal out of sight.
@@ -168,13 +168,29 @@ Press **Z**, then 1–4 to perform an emote. Move, interact or press Z to stop. 
 
 It’s safe to sign in at the front desk. The back office and the ammunition bunker by the south fence are off limits. The village sentry can recognize a prisoner up close even during an emote.
 
+## Camp security
+
+New camps and saves from earlier versions start at **Low**. The five marks below suspicion track security for the entire team. Suspicion cools off, but security carries over across days and saves.
+
+| Security | Marks | Camp guards | Watchtowers | Kennel dogs |
+| --- | ---: | ---: | ---: | ---: |
+| Low | 0–1 | 2 | 2 | 1 |
+| Medium | 2–4 | 3 | 3 | 2 |
+| High | 5 | 4 | 4 | 3 |
+
+- A guard becoming **Concerned** costs nothing. An **Alert** costs one mark and an **Alarm** costs two in total. For 12 seconds, only the most serious sighting counts. Additional sightings during an emergency roll call or search add nothing.
+- A routine roll call is free if everyone checks in. When the deadline expires, the first missing prisoner adds two marks and each additional absence adds one. That penalty applies once per search.
+- Pickles, Biscuit and Pretzel wait in their bays by the south fence. Alert guards can call a dog to join them. An emergency mobilizes all available teams. At High security a concerned guard within six metres can walk over, fetch a dog and resume investigating. Dogs return to their own bays when stood down. A bone buys you 70 seconds and the handler won't immediately take a replacement.
+- Watchtowers sweep the yard from 21:00 to 06:00. **IN SPOTLIGHT** means a guard with a clear view can more easily identify what you’re carrying. Wait for the beam to move or take cover behind a wall or under a roof. Bringing down a tower puts its light out. A new tower waits if its site is occupied or has a tunnel entrance.
+- Bruno still patrols the village. The outside search party joins in only when somebody misses roll call.
+
 ## Keeping out of the Klink
 
 Each real second advances one game minute. Roll call is at 09:00 and 18:00, when camp suspicion peaks or immediately on a confirmed alarm. Get to the circle in the yard within 40 seconds. Any absences prompt a search until everyone checks in or is accounted for in custody. Lights out runs from 21:00 to 06:00. Later alarms never reset the 40-second deadline.
 
 During a search, camp patrols look farther and are more likely to notice disguised entrances. The outside handler sends Pepper and Mustard into the woods. Sneak to shorten your scent trail. Going underground leaves them at your last known surface position. A bark gives you a brief chance to click the hand holding a bone. The dogs can sniff out hidden exits and summon the handler to raid them. Checking everyone in recalls the dogs. An entrance they already found is still in danger.
 
-- F offers a bribe to Otto, Fritz or Bruno. Use F at the mess counter to take a bone, or press 9 outside the station panel to draw one from camp stock. Face Pickles and click the hand holding the bone. X whistles to distract patrols. Press 0 to draw a bottle from stock, then click that hand to drink. Good luck walking straight.
+- F offers a bribe to a guard. Use F at the mess counter to take a bone, or press 9 outside the station panel to draw one from camp stock. Face a dog and click the hand holding the bone. X whistles to distract patrols. Press 0 to draw a bottle from stock, then click that hand to drink. Good luck walking straight.
 - Unbribed guards stop to stare, blow their whistle and sprint after you. Once wanted, you stay wanted until caught. Guards can raid a shaft you duck into. Taking the last support unseen still earns a timed report at the northeast office. Miss it and expect roll call.
 - On arrest your view fades to black and friends see you disappear. You wake in the Klink with a rubber ball for three minutes by default. Left click to throw, aim at a wall, then left click again to catch the rebound. Consecutive catches build a streak. A missed ball can be retrieved with left click and returns automatically after five seconds. A friend can post $6 bail at the jail door. You leave with a fresh spoon. Shared stock is safe.
 - The host controls the sentence. Set **Klink (seconds)** on the New Camp screen. Developers can change the default on the Camp node in the Godot Inspector. The exported variable `klink_seconds` defaults to 180. The camp save retains its own setting and each remaining sentence.
@@ -198,11 +214,11 @@ During a search, camp patrols look farther and are more likely to notice disguis
 ### Detection and raids
 
 - Higher Hidden scores reduce the chance a passing guard notices a seam or spots your peek. Looking straight at you makes a guard much more likely to notice. Concealment checks happen when a guard gets a better look, so one glance does not trigger a new roll every frame.
-- Patrols can spot an uncovered shaft inside camp on an ordinary round. Search parties look farther. Pickles barks and draws guards to the opening. Cover your entrance before a guard sees it.
+- Patrols can spot an uncovered shaft inside camp on an ordinary round. Search parties look farther. A dog on duty barks and draws guards to the opening. Cover your entrance before a guard sees it.
 - Once spotted, the guard heads down the ladder and blows a whistle twice. Watch the countdown. You have until the guard climbs out to get clear or close off the rest of your base. Covering that entrance or bribing the guard is too late.
 - Face an adjacent tunnel and press B to fit a closed camouflaged bulkhead for two planks. Press B from either side to open or close it for free. Keep the doorway clear. A closed hatch protects a vertical connection.
 - Demolition follows every connected passage and open ladder. A closed bulkhead or covered hatch blocks that route, but a loop around it can still expose your workshop. Braces protect against foot traffic only. Every reachable cell, loose item, machine, unfinished batch and adjoining door is lost. Anyone caught inside faces punishment. Shared inventory and rooms isolated from the raid survive.
-- Earlier camp saves still load. Old plank covers become the first disguise tier. Everyone in a co-op session needs 0.1.8.
+- Earlier camp saves still load. Old plank covers become the first disguise tier. Everyone in a co-op session needs 0.1.9.
 
 ## Music
 
@@ -217,7 +233,7 @@ Use an isolated data directory to keep playtest saves separate from personal cam
 ```bash
 export XDG_DATA_HOME="$(mktemp -d)"
 godot --headless --editor --import
-for test in terrain_test tests/{new_camp,digging,economy,hands,perception,harvest_map,workshops,dizzy,drive,automation,factory_view,factory_ui,camp,escape,bulkhead,raids,ladder,disguises,concealment,ball,intelligence,stealth,search_party,opportunities}
+for test in terrain_test tests/{new_camp,digging,economy,hands,perception,harvest_map,workshops,dizzy,drive,automation,factory_view,factory_ui,security,kennel,watchlight,camp,escape,bulkhead,raids,ladder,disguises,concealment,ball,intelligence,stealth,search_party,opportunities}
 do
     godot --headless -s "$test.gd" || exit 1
 done
@@ -227,6 +243,7 @@ bash tests/network_chase.sh
 bash tests/network_intel.sh
 bash tests/network_intel.sh economy
 bash tests/network_intel.sh workshops
+bash tests/network_security.sh
 ```
 
 Use the Windows and Linux export presets with matching templates for release builds.

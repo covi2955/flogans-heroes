@@ -17,6 +17,10 @@ var book
 var controls_page:Control
 var recipes_page:Control
 var factory_page:Control
+var security_page:Control
+var security_title: Label
+var security_marks := []
+var spotlight: Label
 var factory_ui = preload("res://factory_ui.gd").new()
 var opportunities = preload("res://opportunities.gd").new()
 var economy_ui = preload("res://economy_ui.gd").new()
@@ -267,6 +271,14 @@ void fragment() {
 	var top = panel(hud,21,20,322,77)
 	header = label(top,"",16,7,296,28,18,PAPER,true)
 	alert = label(top,"",16,39,294,28,16,GOLD,true)
+	var watch = panel(hud,21,101,322,28)
+	security_title = label(watch,"",16,0,182,28,15,MINT,true)
+	for i in game.security.HIGH_AT:
+		security_marks.append(panel(watch,200+i*22,8,17,12,PAPER))
+	spotlight = label(hud,"IN SPOTLIGHT",-170,49,340,24,16,HOT,true,1,0.5)
+	spotlight.add_theme_color_override("font_outline_color",INK)
+	spotlight.add_theme_constant_override("outline_size",5)
+	spotlight.hide()
 	inventory = panel(hud,-368,20,347,77,SLATE,1)
 	items = label(inventory,"",14,6,320,62,16,PAPER,true,2)
 	compass = label(hud,"",-170,19,340,32,18,PAPER,true,1,0.5)
@@ -298,7 +310,9 @@ void fragment() {
 		["06   /   PLAY INNOCENT","9 draws a bone. 0 draws a drink. Click to use.\nZ acts casual. X whistles. F bribes guards.\nG scatters soil. Hold V for voice. Esc if trapped."]]
 	controls_page = _book_page("THE FIELD BOOK","Mouse wheel    /    Recipes & supplies    ›",entries)
 	recipes_page = _book_page("RECIPES & SUPPLIES","Mouse wheel    /    Automation    ›",_recipes())
-	factory_page = _book_page("AUTOMATION","Mouse wheel    /    Controls    ›",_factory_guide())
+	factory_page = _book_page("AUTOMATION","Mouse wheel    /    Camp security    ›",_factory_guide())
+	security_page = _book_page("CAMP SECURITY","Mouse wheel    /    Controls    ›",_security_guide())
+	security_page.hide()
 	factory_page.hide()
 	recipes_page.hide()
 	book.hide()
@@ -340,8 +354,26 @@ func _factory_guide() -> Array:
 		["05   /   STORAGE","J builds a %d-item bin for %d wood. Bins have gears.\nConnect each source to power with drive belts.\nClosed bulkheads stop lines that run through them." % [game.workshops.BIN_SIZE,game.economy.BIN_WOOD]],
 		["06   /   MOVE THE GOODS","Y switches the wrench to conveyors. Click the source\nthen the target. Each conveyor draws %d at the source.\nMachines accept only the selected recipe by belt." % game.drive.CONVEYOR_LOAD]]
 
+func _security_guide() -> Array:
+	return [
+		["01   /   LOW PROFILE","Each camp starts with two guards, two towers and\none dog in the kennel. Bruno patrols the village.\nSuspicion fades. Security stays up across days."],
+		["02   /   RAISING SECURITY","An Alert adds one mark. A full alarm counts as two.\nSeveral witnesses to one incident count only once.\nRoutine roll calls are safe if everyone checks in."],
+		["03   /   REINFORCEMENTS","Medium at two marks. High at five. Each increase\nadds a guard, a watchtower and a kennel dog.\nTheir patrols cover more of the camp."],
+		["04   /   NIGHT WATCH","Look for the sweeping light on the ground.\nA guard can recognize what you carry more easily\nin the beam. Use solid cover or wait for it to pass."],
+		["05   /   KENNEL","Alert guards call dogs out. At High security even a\nconcerned guard nearby can fetch one. Click a bone\nnear a dog to distract it and stop it sniffing."],
+		["06   /   MISSING AT ROLL CALL","If time runs out, add two marks for the first missing\nprisoner and one for each other no-show. The outside\nsearch party tracks escapees until all check in."]]
+
+func _watch_status(p):
+	var level:int = game.security.tier
+	var color:Color = [MINT,GOLD,HOT][level]
+	security_title.text = "SECURITY    "+game.security.NAMES[level]
+	security_title.add_theme_color_override("font_color",color)
+	for i in security_marks.size():
+		security_marks[i].modulate = color if i<game.security.points else Color("455e67")
+	spotlight.visible = mode=="game" and p.state.jail<=0 and p.state.capture<=0 and game.night() and game.world.in_spotlight(p.position+Vector3.UP*(0.74 if p.sneak else 0.96))
+
 func turn_page(direction:=1):
-	var pages := [controls_page,recipes_page,factory_page]
+	var pages := [controls_page,recipes_page,factory_page,security_page]
 	var current := pages.find_custom(func(page): return page.visible)
 	pages[current].hide()
 	pages[posmod(current+direction,pages.size())].show()
@@ -395,6 +427,8 @@ func update(dt,p):
 		controls_page.show()
 		recipes_page.hide()
 		factory_page.hide()
+		security_page.hide()
+	_watch_status(p)
 	feed_timer -= dt
 	feed.visible = feed_timer>0
 	header.text = "DAY %02d    %02d:%02d    /    %s"%[c.day,int(c.time/60),int(c.time)%60,"LIGHTS OUT" if game.night() else "CAMP  47"]

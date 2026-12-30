@@ -3,6 +3,9 @@ extends Node3D
 ## Camp buildings use local +Z for the front.
 
 const Gear = preload("res://gear.gd")
+const Watchlight = preload("res://watchlight.gd")
+const TOWER_ORDER := ["tower_1_-1","tower_-1_1","tower_-1_-1","tower_1_1"]
+const INITIAL_TOWERS := 2
 const BEAM := Color("714332")
 const PLANK := Color("b8713c")
 const LIGHT := Color("dc9952")
@@ -25,6 +28,7 @@ var props: Dictionary = {}
 var jail := Vector3(12, 0.1, 9)
 var release_pos := Vector3(12, 0.1, 3)
 var _structures: Dictionary = {}
+var _towers: Dictionary = {}
 var _batches: Dictionary = {}
 var _meshes: Dictionary = {}
 var _random := RandomNumberGenerator.new()
@@ -60,6 +64,8 @@ func build() -> void:
 	for sx in [-1, 1]:
 		for sz in [-1, 1]:
 			_tower(sx, sz)
+	set_security(0)
+	_kennel()
 	_ammunition_bunker()
 	# Keep harvest locations independent of the original landscape's RNG stream.
 	preload("res://harvest_map.gd").new().build(self)
@@ -264,6 +270,12 @@ func _roof(n: Node3D, y: float, tint: Color) -> void:
 	for side in [-1, 1]:
 		var angle: float = 0.37 * side
 		var rot := Basis(RIGHT, angle)
+		# The roofs are otherwise decorative. Only the searchlight rays
+		# use this mask so a roof shields the room without changing movement.
+		var cover := _solid(n,Vector3(0,y+0.97,side*2.47),Vector3(13.1,0.18,5.35))
+		cover.rotation.x = angle
+		cover.collision_layer = Watchlight.ROOF_MASK
+		cover.collision_mask = 0
 		for i in 14:
 			var p := Vector3((i - 6.5) * 0.93, y + 0.97, side * 2.47)
 			_box(n, p, Vector3(0.92, 0.18, 5.35), _shade(tint, 0.075), rot)
@@ -664,7 +676,12 @@ func set_damage(id: String, count: int) -> void:
 	item.count = count
 	for i in total:
 		item.slats[i].visible = i >= count
-	item.hit.set_deferred("collision_layer", 0 if ruined else 1)
+	if id in _towers:
+		if ruined:
+			_towers[id].lamp.update(0.0,false)
+		item.hit.collision_layer = 0 if ruined or not node.visible else 1
+	else:
+		item.hit.set_deferred("collision_layer", 0 if ruined else 1)
 	if is_instance_valid(item.tween):
 		item.tween.kill()
 	var turn := 1.0 if node.position.x < 0 else -1.0
@@ -756,11 +773,100 @@ func _tower(sx: int, sz: int) -> void:
 	_box(n, UP * 5.04, Vector3(2.68, 0.25, 2.68), BEAM)
 	_box(n, UP * 7.49, Vector3(3.04, 0.21, 3.04), BEAM)
 	_shape(n, "roof", UP * 8.12, Vector3(4.35, 1.17, 4.35), Color("bb5835"))
-	var inward := -p.normalized()
-	var light_pos := UP * 6.61 + inward * 0.83
-	_shape(n, "pole", light_pos, Vector3(0.64, 0.7, 0.64), IRON, Basis(Quaternion(UP, inward)))
-	_shape(n, "pole", light_pos + inward * 0.35, Vector3(0.53, 0.02, 0.53), Color("ffe795"), Basis(Quaternion(UP, inward)))
-	_line(n, UP * 5.1 + inward * 0.83, light_pos, 0.16, IRON)
+	_line(n, UP * 8.45, UP * 9.58, 0.21, IRON)
+	_shape(n, "pole", UP * 8.91, Vector3(0.48,0.13,0.48), GOLD)
+	var lamp := Watchlight.new()
+	n.add_child(lamp)
+	lamp.position = UP*9.56
+	lamp.build(self,p,TOWER_ORDER.find(id))
+	_towers[id] = {"lamp":lamp,"prop":props[id]}
+
+
+func tower_site(id:String) -> Vector3:
+	return _towers[id].prop.pos
+
+
+func set_security(tier:int,blocked:Dictionary={}) -> bool:
+	# A new tower waits until its footprint is clear. Keep each physical
+	# structure intact across snapshots so a looted tower stays looted.
+	var changed := false
+	for i in TOWER_ORDER.size():
+		var id:String = TOWER_ORDER[i]
+		var structure:Dictionary = _structures[id]
+		var present:bool = props.has(id)
+		var needed:bool = i<INITIAL_TOWERS+tier and (present or not blocked.has(id))
+		if present==needed:
+			continue
+		changed = true
+		if needed:
+			props[id] = _towers[id].prop
+		else:
+			props.erase(id)
+			_towers[id].lamp.update(0.0,false)
+		structure.root.visible = needed
+		structure.hit.collision_layer = 1 if needed and structure.count<structure.slats.size() else 0
+	return changed
+
+
+func update_lights(elapsed:float,night:bool) -> void:
+	for id in _towers:
+		if props.has(id):
+			_towers[id].lamp.update(elapsed,night and _structures[id].count<props[id].max)
+
+
+func in_spotlight(point:Vector3) -> bool:
+	for tower in _towers.values():
+		if tower.lamp.reaches(point):
+			return true
+	return false
+
+
+func _kennel() -> void:
+	# Three open stalls face the parade ground. Keep the approach along
+	# z=14 and all three dog home cells clear on the one-metre patrol grid.
+	var house := _group(self,Vector3(-3,0,15.85),PI)
+	house.name = "Kennel"
+	_solid(house,Vector3(0,0.89,-1.34),Vector3(6.12,1.78,0.14))
+	for i in 8:
+		_box(house,Vector3(0,i*0.221+0.11,-1.34),Vector3(6.1,0.213,0.14),PLANK)
+	for j in [-3,-1,1,3]:
+		_solid(house,Vector3(j,0.91,0),Vector3(0.13,1.82,2.69))
+		for side in [-1,1]:
+			_box(house,Vector3(j,0.91,side*1.32),Vector3(0.17,1.82,0.17),BEAM)
+			_box(house,Vector3(j,0.13,side*1.32),Vector3(0.21,0.26,0.21),IRON)
+		for i in 8:
+			_box(house,Vector3(j,i*0.221+0.11,0),Vector3(0.104,0.213,2.57),LIGHT)
+	for side in [-1,1]:
+		var angle:float = side*0.34
+		var slope := Basis(RIGHT,angle)
+		var roof := Vector3(0,2.02,side*0.80)
+		var size := Vector3(6.56,0.16,1.72)
+		var cover := _solid(house,roof,size)
+		cover.rotation.x = angle
+		_box(house,roof,size,RED,slope)
+		for i in 9:
+			_box(house,roof+Vector3((i-4)*0.8,0.10,0),Vector3(0.048,0.065,1.72),RED.lightened(0.22),slope)
+		for end in [-1,1]:
+			_box(house,roof+RIGHT*3.26*end,Vector3(0.14,0.21,1.74),CANVAS,slope)
+	_box(house,UP*2.31,Vector3(6.71,0.12,0.15),BEAM)
+	_box(house,Vector3(0,1.68,1.49),Vector3(6.45,0.24,0.17),BEAM)
+	_plaque(house,Vector3(0,1.71,1.66),"KENNEL",0.234,GREEN)
+	for i in [-2,0,2]:
+		var bed := _group(house,Vector3(i,0,-0.46))
+		_box(bed,UP*0.074,Vector3(1.53,0.148,1.18),GOLD)
+		for side in [-1,1]:
+			_box(bed,Vector3(side*0.77,0.119,0),Vector3(0.083,0.238,1.34),BEAM)
+			_box(bed,Vector3(0,0.09,side*0.62),Vector3(1.56,0.18,0.085),BEAM)
+		var bowl := Vector3(i+0.65,0.075,1.05)
+		_shape(house,"pole",bowl,Vector3(0.42,0.15,0.42),BLUE)
+		_shape(house,"pole",bowl+UP*0.08,Vector3(0.37,0.026,0.37),CANVAS)
+		_shape(house,"pole",bowl+UP*0.094,Vector3(0.297,0.018,0.297),Color("65c3db"))
+	for x in [-2,2]:
+		var badge := _group(house,Vector3(x,1.68,1.59))
+		_box(badge,Vector3.ZERO,Vector3(0.48,0.089,0.046),CANVAS)
+		for side in [-1,1]:
+			for half in [-1,1]:
+				_shape(badge,"pole",Vector3(0.23*side,half*0.049,0),Vector3(0.121,0.05,0.121),CANVAS,Basis(RIGHT,PI/2))
 
 
 func _yard() -> void:

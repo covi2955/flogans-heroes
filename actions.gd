@@ -298,7 +298,7 @@ func _prop(id,p,what):
 				tell(inventory.FULL,"error",id)
 			else:
 				stock.bones_at = clock.elapsed+30
-				tell("Bone secured. Find Pickles.","bark",id)
+				tell("Bone secured. Offer it to a dog to distract it.","bark",id)
 		"duty":
 			if p.state.duty>0:
 				p.state.duty = 0
