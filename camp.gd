@@ -78,6 +78,8 @@ func _ready():
 		merchant.rotation.y = PI*0.83
 		merchant.animate(0.02,0,false,0,false,"")
 	_menu_cast()
+	ui.opportunities.register("general","The general has arrived!","Steal the large packet","Northeast office",
+		intel.VALUES.dossier,intel.Visit.DURATION,intel.general_offer)
 	add_child(ui)
 	if get_tree().has_meta("reason"):
 		ui.status.text = get_tree().get_meta("reason")

@@ -3,7 +3,8 @@ extends SceneTree
 ## changes the clock. All actions come from the client through the normal RPCs.
 const DESK := Vector3(12, 0.05, -9)
 const CONTACT := Vector3(-20, 0.05, -52)
-enum Stage { SETUP, COPYING, ESCAPE, HANDOFF, SCORE, EMOTE, STOP, ROLL, SEARCH, BRIBE, RECALL }
+const NOTICE := "Another player collected a plank."
+enum Stage { SETUP, ARRIVAL, FEED, COPYING, ESCAPE, HANDOFF, SCORE, EMOTE, STOP, ROLL, SEARCH, BRIBE, RECALL }
 var stage := Stage.SETUP
 var game
 var courier
@@ -46,16 +47,36 @@ func run():
 			break
 		var s = courier.state
 		var data = game.intel.data
+		var popup = game.ui.opportunities
 		match stage:
+			Stage.ARRIVAL:
+				if popup.current=="general" and popup.card.is_visible_in_tree():
+					game.ui.notice(NOTICE)
+					stage = Stage.FEED
+			Stage.FEED:
+				# Let the HUD process a regular notice on both peers. It must
+				# not replace the event or steal the courier's controls.
+				if game.ui.feed.text==NOTICE and popup.current=="general" and popup.card.is_visible_in_tree():
+					if not host:
+						game.link.act("use")
+					stage = Stage.COPYING
 			Stage.COPYING:
 				if s.task == "dossier" and s.packet == "" and game.intel.available() == "dossier":
 					stage = Stage.ESCAPE
 			Stage.ESCAPE:
-				if s.packet == "dossier" and s.task == "" and data.claimed >= 0 and data.score == 0:
+				if s.packet == "dossier" and s.task == "" and data.claimed == game.intel.visit_id() and data.score == 0:
+					if popup.current!="" or popup.card.visible:
+						continue
 					if host:
+						# Wait for the guest to confirm dismissal while the
+						# general is still here, before advancing the clock.
+						if s.emote!="salute":
+							continue
 						# Departure should only remove unclaimed dossiers.
 						game.clock.time = 511.0
 						courier.warp(CONTACT)
+					else:
+						game.link.act("emote_salute")
 					stage = Stage.HANDOFF
 			Stage.HANDOFF:
 				if courier.position.distance_to(CONTACT) < 0.5 and game.intel.age() < 0 and s.packet == "dossier":
@@ -102,7 +123,7 @@ func run():
 					stage = Stage.RECALL
 			Stage.RECALL:
 				if game.clock.phase=="FREE" and game.search.data.is_empty() and credited_once():
-					print("PASS ", role, " saw timed theft, delivery, one team award, emotes, search, bone and recall")
+					print("PASS ", role, " saw event popup, dismissal on claim, delivery, one team award, emotes, search, bone and recall")
 					if host:
 						await create_timer(1.0).timeout
 					game.multiplayer.multiplayer_peer.close()
@@ -120,13 +141,12 @@ func prepare():
 				courier = p
 				game.clock.time = 456.0
 				courier.warp(DESK)
-				stage = Stage.COPYING
+				stage = Stage.ARRIVAL
 	elif game.me.position.distance_to(DESK) < 0.5 and game.intel.available() == "dossier":
 		courier = game.me
 		game.yaw = 0.0
 		game.tilt = -0.27
-		game.link.act("use")
-		stage = Stage.COPYING
+		stage = Stage.ARRIVAL
 
 func credited_once() -> bool:
 	var data = game.intel.data

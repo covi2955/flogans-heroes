@@ -13,6 +13,7 @@ var inventory
 var blackout
 var glimpse
 var book
+var opportunities = preload("res://opportunities.gd").new()
 var intel_ui = preload("res://intel_ui.gd").new()
 var emote_menu
 var emote_title
@@ -53,6 +54,7 @@ func _ready():
 	_menu()
 	_hud()
 	_pause()
+	opportunities.setup(self)
 
 func rect(parent,control,x,y,w,h,ax=0.0,ay=0.0):
 	parent.add_child(control)
@@ -211,6 +213,7 @@ func toggle_pause():
 		return
 	mode = "game" if mode=="pause" else "pause"
 	pause.visible = mode=="pause"
+	opportunities.set_paused(pause.visible)
 	hud.visible = not pause.visible
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if pause.visible else Input.MOUSE_MODE_CAPTURED
 	session_info()
@@ -360,6 +363,7 @@ func update(dt,p):
 	event.add_theme_color_override("font_color",HOT if warning!="" else GOLD)
 	if warning!="" and s.jail<=0:
 		event.text = warning + ("\n"+event.text.replace("\n","  •  ") if event.text!="" else "")
+	opportunities.update(dt)
 	var here = game.terrain.cell_at(p.position)
 	var below = p.position.y < -1
 	var cell = game.terrain.cells.get(here,{})

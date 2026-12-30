@@ -93,7 +93,7 @@ func _track(p):
 	var carried:String = p.state.packet
 	var visiting:bool = intel.age()>=0
 	var soon:bool = intel.next_visit()-game.clock.time<=25
-	visit_line.visible = visiting or soon
+	visit_line.visible = (visiting or soon) and ui.opportunities.current!="general"
 	if visiting:
 		var taken:bool = intel.data.claimed==intel.visit_id()
 		visit_line.text = "General   %ds   /   Large packet %s" % [ceili(Visit.DURATION-intel.age()),"taken" if taken else "ready"]

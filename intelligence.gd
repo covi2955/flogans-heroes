@@ -55,9 +55,12 @@ func next_visit() -> int:
 			return minute
 	return VISITS[0]+1440
 
-func available() -> String:
+func general_offer() -> int:
 	var number := visit_id()
-	if number>=0 and data.claimed!=number:
+	return -1 if number==data.claimed else number
+
+func available() -> String:
+	if general_offer()>=0:
 		return "dossier"
 	return "file" if game.clock.elapsed>=data.next_file else ""
 
@@ -256,9 +259,7 @@ func _progress(id:int,p):
 func tick(dt:float):
 	var number := visit_id()
 	if number!=last_visit:
-		if number>=0:
-			game.tell("The general is here! Large packet in the northeast office for 60s.","ping")
-		elif last_visit!=data.claimed:
+		if number<0 and last_visit!=data.claimed:
 			game.tell("The general left with the large packet.","error")
 		last_visit = number
 	var upcoming := next_visit()
