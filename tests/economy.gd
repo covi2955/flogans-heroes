@@ -81,12 +81,32 @@ func sources():
 	g._tick_pow(p,g.CAPTURE_SECONDS)
 	g._tick_pow(p,1.1)
 
+func stage(item:String):
+	var cost = g.economy.GOODS[item]
+	var job:Dictionary = g.machines[BENCH]
+	act("recipe_"+item)
+	for i in cost.wood:
+		act("load_wood")
+	for i in cost.scrap:
+		act("load_scrap")
+	check(job.input.get("wood",0)==cost.wood and job.input.get("scrap",0)==cost.scrap,"staged materials for "+item)
+
+func produce(item:String):
+	stage(item)
+	var job:Dictionary = g.machines[BENCH]
+	act("work_start")
+	g.workshops.tick(5.0)
+	act("work_stop")
+	check(job.input.is_empty() and job.output.get(item,0)==1,"produced "+item)
+
 func progression():
 	g.stock.cash = 100
 	g.stock.wood = 20
 	g.stock.scrap = 20
 	act("shop_press")
-	act("bench_press")
+	act("recipe_press")
+	act("load_wood")
+	act("work_start")
 	check(p.state.hands[1]=="" and g.stock.cash==100 and g.stock.wood==20,"cannot order remotely")
 	face("shop")
 	act("shop_pick")
@@ -98,14 +118,25 @@ func progression():
 	g.terrain.brace(BENCH)
 	act("bench")
 	check(g.economy.at_bench(p) and g.stock.wood==17,"build workbench from three planks")
-	act("bench_pick")
-	check(g.stock.start_tool=="spoon" and g.stock.scrap==20,"crafting requires shovel before pick")
+	stage("pick")
+	act("work_start")
+	g.workshops.tick(5)
+	var bench:Dictionary = g.machines[BENCH]
+	check(bench.remaining==0 and bench.output.is_empty() and not g.stock.pick_ready,"crafting requires shovel before pick")
+	for i in g.economy.GOODS.pick.wood:
+		act("in_wood")
+	for i in g.economy.GOODS.pick.scrap:
+		act("in_scrap")
 	act("bench_shovel")
+	check(p.state.hands==["spoon",""] and g.stock.scrap==20,"obsolete shortcut cannot bypass the bench")
+	produce("shovel")
+	act("out_shovel")
 	check(p.state.hands==["spoon","shovel"] and g.stock.pick_ready,"shovel is a separate physical tool")
-	act("bench_pick")
-	check(p.state.hands==["spoon","shovel"] and g.stock.scrap==18,"full hands reject crafting before payment")
+	produce("pick")
+	act("out_pick")
+	check(p.state.hands==["spoon","shovel"] and g.machines[BENCH].output.get("pick",0)==1,"full hands leave pick in box")
 	act("drop_left")
-	act("bench_pick")
+	act("out_pick")
 	check(p.state.hands==["pick","shovel"] and g.stock.scrap==14 and g.stock.wood==14,"both tools stay equipped")
 	act("drop_right")
 	check(p.state.hands==["pick",""] and g.inventory.drops.size()==2,"two physical tools on floor")
@@ -117,8 +148,13 @@ func progression():
 				p.warp(Vector3(BENCH)*3)
 			var cost = g.economy.GOODS[item]
 			var before = g.stock.duplicate()
-			act(station+"_"+item)
-			act(station+"_"+item)
+			if station=="bench":
+				produce(item)
+				act("out_"+item)
+				act("out_"+item)
+			else:
+				act("shop_"+item)
+				act("shop_"+item)
 			check(p.state.hands[1]==item,"receive kit "+item)
 			check(before.cash-g.stock.cash==(cost.cash if station=="shop" else 0),"charge cash once at store")
 			check(before.wood-g.stock.wood==(cost.wood if station=="bench" else 0),"charge wood once at bench")
@@ -137,6 +173,22 @@ func progression():
 			check(p.state.hands[1]==item and not g.machines.has(room),"wrong kit rejected")
 			act("right")
 			check(p.state.hands[1]=="" and g.machines.get(room,{}).get("kind")==item,"assemble "+item)
+			if station=="bench" and item=="mill":
+				toys()
+
+func toys():
+	var mill:Dictionary = g.workshops.current(p)
+	act("recipe_toys")
+	act("load_wood")
+	act("load_wood")
+	act("work_start")
+	g.workshops.tick(20)
+	act("work_stop")
+	g.workshops.tick(20)
+	check(mill.input=={"wood":1} and mill.output=={"toys":1} and g.stock.toys==0,"one manual batch leaves the next plank untouched")
+	act("out_toys")
+	act("out_toys")
+	check(mill.output.is_empty() and g.stock.toys==1,"collect the toy for export only once")
 
 func migrate():
 	g.save_game()

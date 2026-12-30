@@ -1,5 +1,5 @@
 extends SceneTree
-## Exercise station shortcuts, physical ingredients and the lifetime of each tray.
+## Manual recipes, station input and output, compatibility and persistence.
 const BENCH := Vector3i(0,-1,-3)
 const STORE := Vector3(-9,0.02,-32)
 var g
@@ -68,24 +68,44 @@ func construct():
 	visit("bench")
 	press(KEY_H)
 	check(g.economy.at_bench(p),"starter workbench")
-	var available:int = g.stock.scrap
-	use("bench_component")
-	press(KEY_9)
-	check(p.state.hands==["",""] and g.stock.scrap==available,"no components or chemist without a town trip")
+	var bench:Dictionary = g.workshops.current(p)
+	use("recipe_component")
+	check(bench.recipe!="component","components cannot be crafted")
+	use("recipe_chemist")
+	for i in 2:
+		use("load_wood")
+		use("load_scrap")
+	work(5)
+	check(bench.input=={"wood":2,"scrap":2} and bench.output.is_empty() and bench.remaining==0,"no chemist without a town trip")
+	for i in 2:
+		use("in_wood")
+		use("in_scrap")
+	check(bench.input.is_empty() and g.stock.wood==47 and g.stock.scrap==50,"return unused materials to camp")
 	store()
 	use("shop_gunpress")
 	check(g.stock.cash==80 and p.state.hands==["",""],"no direct purchase of bench-only recipes")
 	press(KEY_6)
 	press(KEY_6)
 	check(g.stock.cash==0 and p.state.hands==["component","component"],"components cost $40 and occupy hands")
-	for row in [["chemist",KEY_9,2,2],["gunpress",KEY_5,0,8],["spa",KEY_6,4,1],["bonepress",KEY_7,2,2],["still",KEY_2,3,3]]:
+	for row in [["chemist",2,2],["gunpress",0,8],["spa",4,1],["bonepress",2,2],["still",3,3]]:
 		var kit:String = row[0]
 		visit("bench")
 		var resources := Vector2i(g.stock.wood,g.stock.scrap)
-		press(row[1])
+		use("recipe_"+kit)
+		for i in row[1]:
+			use("load_wood")
+		for i in row[2]:
+			use("load_scrap")
+		if kit=="chemist":
+			use("put_left")
+		g.workshops.tick(5)
+		check(bench.output.is_empty() and bench.remaining==0,"unattended bench does not make "+kit)
+		work(5)
+		check(bench.input.is_empty() and bench.output.get(kit,0)==1,"bench box contains "+kit)
+		use("out_"+kit)
 		var slot:int = p.state.hands.find(kit)
 		check(slot>=0,"received "+kit)
-		check(resources-Vector2i(g.stock.wood,g.stock.scrap)==Vector2i(row[2],row[3]),"materials for "+kit)
+		check(resources-Vector2i(g.stock.wood,g.stock.scrap)==Vector2i(row[1],row[2]),"materials for "+kit)
 		check(p.state.hands.count("component")==1,"spare component protected")
 		use("left" if slot==0 else "right")
 		check(kit in p.state.hands,"occupied room preserves "+kit)
@@ -98,14 +118,22 @@ func construct():
 	g._process(0.1)
 	check(g.machine_views.size()==cells.size(),"all installed stations render")
 
+func work(seconds:float):
+	use("work_start")
+	g.workshops.tick(seconds)
+	use("work_stop")
+
 func finish(kind:String,product:String):
 	var job:Dictionary = g.machines[cells[kind]]
+	use("work_start")
+	g.workshops.tick(1)
 	check(job.remaining>0 and job.get("product","")==product,"started "+product)
 	g.workshops.tick(job.remaining)
-	check(job.get("ready","")==product,"output waits in "+kind)
+	use("work_stop")
+	check(job.output.get(product,0)==1,"output waits in "+kind)
 	g.ui.update(0,p)
-	press(KEY_F)
-	check(product in p.state.hands and not job.has("ready"),"collect "+product)
+	use("out_"+product)
+	check(product in p.state.hands and job.output.is_empty(),"collect "+product)
 
 func drinks():
 	var table := {"nuts":"nutjuice","potatoes":"moonshine","wheat":"beer","fruit":"wine","sugar":"rum"}
@@ -114,20 +142,24 @@ func drinks():
 		visit("still")
 		p.state.hands = ["fruit",ingredient]
 		var job:Dictionary = g.workshops.current(p)
-		press(KEY_F)
-		check(job.remaining==0 and p.state.hands==["fruit",ingredient],"two inputs need explicit choice")
-		use("right")
-		use("left")
-		check(p.state.hands==["fruit",""],"only selected ingredient spent while busy")
-		g.workshops.tick(24)
-		check(job.remaining==1 and not job.has("ready"),"no early collection")
+		use("put_right")
+		check(p.state.hands==["fruit",""] and job.input.get(ingredient,0)==1,"load the intended hand")
+		use("recipe_"+ingredient)
+		g.workshops.tick(30)
+		check(job.remaining==0 and job.output.is_empty(),"choosing "+product+" does not run the still")
+		work(11)
+		check(job.remaining==14 and job.input.is_empty(),"only working time counts")
+		g.workshops.tick(30)
+		check(job.remaining==14 and job.output.is_empty(),"releasing the control pauses "+product)
+		work(13)
+		check(job.remaining==1 and job.output.is_empty(),"no early collection")
 		p.state.hands[1] = "wheat"
-		g.workshops.tick(1)
-		press(KEY_F)
-		check(job.ready==product and p.state.hands==["fruit","wheat"],"cannot lose full tray")
+		work(1)
+		use("out_"+product)
+		check(job.output.get(product,0)==1 and p.state.hands==["fruit","wheat"],"full hands leave output intact")
 		p.state.hands[1] = ""
-		press(KEY_F)
-		check(p.state.hands==["fruit",product] and not job.has("ready"),"collected "+product)
+		use("out_"+product)
+		check(p.state.hands==["fruit",product] and job.output.is_empty(),"collected "+product)
 		p.state.drunk = 0.0
 		use("right")
 		check(p.state.hands[1]=="" and p.state.drunk==maxi(0,g.workshops.DRINKS[product]),"drank "+product)
@@ -144,27 +176,34 @@ func drinks():
 func production():
 	visit("bonepress")
 	p.state.hands = ["ammo","rations"]
-	use("left")
-	check(g.workshops.current(p).remaining==0 and p.state.hands[0]=="ammo","ammo is not food")
+	use("put_left")
+	check(g.workshops.current(p).input.is_empty() and p.state.hands[0]=="ammo","ammo is not food")
 	use("right")
+	check(g.workshops.current(p).input=={"rations":1} and p.state.hands[1]=="","hand click deposits the food")
+	use("recipe_rations")
 	finish("bonepress","bone")
 	visit("chemist")
 	p.state.hands[0] = "nutjuice"
-	press(KEY_F)
-	check(p.state.hands==["nutjuice","bone"] and g.workshops.current(p).remaining==0,"soft drinks cannot make charges")
+	use("put_left")
+	check(p.state.hands==["nutjuice","bone"] and g.workshops.current(p).input.is_empty(),"soft drinks cannot make charges")
 	p.state.hands[0] = "wine"
 	use("left")
-	check(p.state.hands==["",""] and p.state.drunk==0,"chemist uses both items without drinking")
+	use("put_right")
+	use("recipe_wine")
+	check(p.state.hands==["",""] and p.state.drunk==0,"chemist loads both items without drinking")
 	finish("chemist","charge")
 	visit("gunpress")
 	g.stock.scrap = 3
-	press(KEY_F)
-	check(g.stock.scrap==3 and g.workshops.current(p).remaining==0,"insufficient scrap")
-	g.stock.scrap = 8
-	press(KEY_F)
-	press(KEY_F)
-	check(g.stock.scrap==4,"four scrap once per gun")
+	use("recipe_gun")
+	for i in 4:
+		use("load_scrap")
+	work(1)
+	var job:Dictionary = g.workshops.current(p)
+	check(g.stock.scrap==0 and job.input.get("scrap",0)==3 and job.remaining==0,"partial batch stays in the box")
+	g.stock.scrap = 5
+	use("load_scrap")
 	finish("gunpress","gun")
+	check(g.stock.scrap==4 and job.input.is_empty(),"four scrap once per gun")
 	check(p.state.hands==["charge","gun"],"collect both manufactured items")
 	visit("spa")
 	p.state.heat = 70.0
@@ -175,7 +214,7 @@ func production():
 	friend.state.drunk = 35.0
 	friend.state.heat = 50.0
 	friend.state.wanted = true
-	press(KEY_F)
+	use("use")
 	g.workshops.tick(3)
 	check(p.state.drunk==30 and p.state.heat==58 and friend.state.drunk==20,"hot soak benefits room occupants")
 	check(friend.state.heat==50 and friend.state.wanted,"spa does not pardon")
@@ -183,26 +222,79 @@ func production():
 	g.workshops.tick(30)
 	check(p.state.drunk==0 and p.state.heat==30 and friend.state.drunk==20,"effect ends on exit or timer")
 
+func capacity_and_handoff():
+	# A brick press needs two free spaces. Never debit for a partial batch.
+	var cell := BENCH+Vector3i.DOWN
+	g.terrain.dig(cell,false)
+	g.terrain.brace(cell)
+	g.machines[cell] = {"kind":"press","remaining":0.0}
+	p.warp(Vector3(cell)*3)
+	var press_job:Dictionary = g.workshops.current(p)
+	var cap:int = g.workshops.OUTPUT_SIZE
+	press_job.output.goods = cap-1
+	p.state.dirt = 2
+	use("load_dirt")
+	use("load_dirt")
+	use("work_start")
+	check(press_job.remaining==0 and press_job.input.dirt==2,"wait until whole brick batch will fit")
+	use("out_goods")
+	g.add_pow(3,"Digger")
+	g.players[3].warp(p.position)
+	use("work_start",3)
+	g.workshops.tick(2)
+	g.remove_pow(3)
+	g.workshops.tick(15)
+	check(press_job.remaining==10 and press_job.worker=="" and press_job.input.dirt==1,"disconnect releases the batch")
+	use("work_start")
+	g.workshops.tick(10)
+	check(press_job.output.goods==cap and press_job.input.dirt==1,"new worker finishes without a second charge")
+	use("work_start")
+	check(press_job.remaining==0 and press_job.input.dirt==1,"full box stops a second job")
+	use("in_dirt")
+	check(p.state.dirt==1 and press_job.input.is_empty(),"return unused soil to the operator")
+
 func persist():
 	visit("still")
-	p.state.hands = ["sugar",""]
-	use("left")
+	p.state.hands = ["sugar","fruit"]
+	use("put_left")
+	use("put_right")
+	use("recipe_sugar")
+	use("work_start")
+	g.players[2].warp(p.position)
+	use("recipe_fruit",2)
+	use("work_start",2)
+	use("work_stop",2)
+	check(g.workshops.current(p).worker==p.state.name,"a teammate cannot take over or cancel an active batch")
 	g.workshops.tick(10)
+	visit("bench")
+	g.workshops.tick(30)
+	check(g.machines[cells.still].remaining==15,"walking away pauses manual work")
+	visit("still")
+	use("work_start")
 	g.save_game()
 	g.machines.clear()
 	check(g.load_game(),"resume batch from disk")
-	check(g.workshops.current(p).remaining==15 and g.workshops.current(p).product=="rum","timed recipe survived")
-	g.workshops.tick(15)
+	var still:Dictionary = g.workshops.current(p)
+	g.workshops.tick(1)
+	check(still.remaining==15 and still.product=="rum" and still.recipe=="sugar","timed recipe survived")
+	check(not still.running and still.worker=="","loading a save does not restore a worker")
+	check(still.input=={"fruit":1},"only the selected input was consumed")
+	work(15)
 	g.save_game()
 	g.machines.clear()
-	check(g.load_game() and g.workshops.current(p).ready=="rum","finished tray survived")
+	check(g.load_game() and g.workshops.current(p).output=={"rum":1},"finished box survived")
 	g.players[2].warp(p.position)
-	use("use",2)
-	use("use",1)
+	use("out_rum",2)
+	use("out_rum",1)
 	check("rum" in g.players[2].state.hands and "rum" not in p.state.hands,"only one teammate can collect")
+	g.machines[cells.still] = {"kind":"still","remaining":0.0,"ready":"beer"}
+	g.workshops.normalize(g.machines[cells.still])
+	g.workshops.normalize(g.machines[cells.still])
+	check(g.workshops.current(p).output=={"beer":1},"older tray migrates once")
 	g.machines[cells.still] = {"kind":"still","remaining":2.0}
-	g.workshops.tick(2)
-	check(g.workshops.current(p).ready=="bottle","old running still pays out one final bottle")
+	g.workshops.normalize(g.machines[cells.still])
+	work(2)
+	check(g.workshops.current(p).output=={"bottle":1},"old running still pays out one final bottle")
 	g._destroy({cells.still:true},true)
 	check(not g.machines.has(cells.still),"raid removes waiting product with station")
 
@@ -225,6 +317,7 @@ func run():
 	construct()
 	drinks()
 	production()
+	capacity_and_handoff()
 	persist()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(g.save_path))
 	print("%d workshop checks, %d failures" % [checks,failures])

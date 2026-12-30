@@ -11,6 +11,7 @@ var save_path = "user://camp_v1.save"
 const Workshops = preload("res://workshops.gd")
 const RECIPES = Workshops.STATIONS
 var workshops = Workshops.new(self)
+var drive = preload("res://drive.gd").new(self)
 # Only the host applies this duration. Existing sentences retain their time.
 @export_range(1,3600,1,"or_greater","suffix:s") var klink_seconds: int = 180
 const FADE_SECONDS := 0.65
@@ -59,6 +60,7 @@ func add_pow(id:int,label:String):
 		var record = resume_state[label]
 		p.warp(record.pos)
 		inventory.restore(p,record)
+		p.state.erase("wiring")
 		intel.cancel(p)
 		Casual.stop(p)
 		resume_state.erase(label)
@@ -69,6 +71,7 @@ func remove_pow(id:int):
 	if players.has(id):
 		var p = players[id]
 		if link.host:
+			workshops.stop(id)
 			# Even empty hands must remain empty on reconnect.
 			resume_state[p.state.name] = {"s":p.state,"pos":p.position}
 			tell.call_deferred(p.state.name + " clocked out.","ping")
@@ -91,13 +94,18 @@ func snapshot() -> Dictionary:
 	for id in players:
 		var p = players[id]
 		poses[id] = [p.position,p.yaw,p.velocity,p.sneak,p.state]
-	return {"players":poses,"stock":stock,"clock":clock,"guards":patrol.guards,"jobs":machines,"intel":intel.data,"search":search.data}
+	return {"players":poses,"stock":stock,"clock":clock,"guards":patrol.guards,"jobs":machines,"links":drive.links,"intel":intel.data,"search":search.data}
+
+func receive_factory(data:Dictionary):
+	machines = data.jobs
+	drive.links = data.links
 
 func receive_state(data:Dictionary):
 	stock = data.stock
 	clock = data.clock
 	patrol.guards = data.guards
-	machines = data.jobs
+	if data.has("jobs"):
+		receive_factory(data)
 	intel.data = data.intel
 	search.data = data.search
 	for id in players.keys():
@@ -133,7 +141,7 @@ func save_game():
 	var f = FileAccess.open(save_path+".tmp",FileAccess.WRITE)
 	if not f:
 		return
-	f.store_var({"map":map_data(),"stock":stock,"clock":clock,"players":records,"jobs":machines,"guards":patrol.guards,"klink_seconds":klink_seconds,"intel":intel.data,"search":search.data})
+	f.store_var({"map":map_data(),"stock":stock,"clock":clock,"players":records,"jobs":machines,"links":drive.links,"guards":patrol.guards,"klink_seconds":klink_seconds,"intel":intel.data,"search":search.data})
 	f.close()
 	DirAccess.rename_absolute(ProjectSettings.globalize_path(save_path+".tmp"),ProjectSettings.globalize_path(save_path))
 
@@ -156,9 +164,12 @@ func load_game():
 		stock.erase("shovel")
 	clock = saved.clock
 	machines = saved.jobs
+	workshops.restore()
+	drive.links = saved.get("links",[])
 	intel.data = intel.EMPTY.merged(saved.get("intel",{}),true)
 	search.data = saved.get("search",{})
 	patrol.restore(saved.guards)
+	drive.refresh()
 	resume_state = saved.players
 	return true
 
@@ -212,6 +223,8 @@ func punish(p,reason:String):
 	if s.jail>0 or s.capture>0:
 		return
 	stock.caught += 1
+	workshops.stop(players.find_key(p))
+	s.erase("wiring")
 	intel.cancel(p)
 	Casual.stop(p)
 	if inventory.packet(p)!="":
@@ -310,12 +323,18 @@ func _destroy(removed:Dictionary, raid:bool):
 	intel.discard(removed)
 	tunnels.discard(removed)
 	terrain.collapse_many(removed.keys())
+	for id in workshops.workers.keys():
+		if removed.has(workshops.workers[id]):
+			workshops.stop(id)
 	for cell in removed:
 		machines.erase(cell)
+	drive.discard(removed)
 	dirty = true
 	# A pawn's feet can be partway down a shaft or mid-jump. Use the floor
 	# beneath them, not the nearest floor, and leave surface bystanders alone.
 	for p in players.values():
+		if removed.has(p.state.get("wiring")):
+			p.state.erase("wiring")
 		var cell = _floor_cell(p.position)
 		if removed.has(cell):
 			if raid:
@@ -378,6 +397,7 @@ func simulate(dt:float):
 				feet.append(member.pos)
 	for cell in terrain.tick(dt,feet):
 		cave_in(cell)
+	drive.tick(dt)
 	workshops.tick(dt)
 	save_timer += dt
 	if save_timer>45:

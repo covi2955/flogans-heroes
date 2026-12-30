@@ -59,7 +59,11 @@ func _slot(slot:int,p,focus:String,kind:String):
 		view.detail.add_theme_color_override("font_color",ui.MINT)
 		return
 	var action:String
-	if item in ui.game.digging.TOOLS:
+	if item=="wrench":
+		action = "Connect" if p.state.has("wiring") else "Fit / link"
+	elif ui.game.workshops.accepts(kind,item):
+		action = "Store" if kind=="bin" else "Load"
+	elif item in ui.game.digging.TOOLS:
 		action = "Hold %ss" % str(ui.game.digging.STATS[item].seconds)
 	elif item in inv.PACKETS:
 		action = "Send intel"
@@ -67,8 +71,6 @@ func _slot(slot:int,p,focus:String,kind:String):
 		action = "Assemble"
 	elif item in economy.PRICES and focus=="shop":
 		action = "Sell $%d" % economy.PRICES[item]
-	elif ui.game.workshops.accepts(kind,item):
-		action = "Load"
 	elif item=="bone":
 		action = "Offer to dog"
 	elif item in ui.game.workshops.DRINKS:
@@ -91,7 +93,7 @@ func update(p,focus:String,show_hatch:bool):
 	var s = p.state
 	var job:Dictionary = ui.game.workshops.current(p)
 	var kind:String = job.get("kind","")
-	var active:bool = s.capture<=0 and s.jail<=0 and not ui.book.visible and not ui.intel_ui.brief.visible and not ui.emote_menu.visible
+	var active:bool = ui.mode!="station" and s.capture<=0 and s.jail<=0 and not ui.book.visible and not ui.intel_ui.brief.visible and not ui.emote_menu.visible
 	for slot in 2:
 		slots[slot].panel.visible = active
 		if active:
@@ -112,16 +114,12 @@ func update(p,focus:String,show_hatch:bool):
 		var action := "F   Pick up" if inv.free_slot(p)>=0 else "Hands full"
 		ui.prompt.text = "%s   /   %s   •   %d%% base risk" % [action,inv.NAMES[item],inv.risk(item)]
 	var shop := focus=="shop"
-	var station := shop or kind in ["bench","still","gunpress","bonepress","spa","chemist"]
-	card.visible = active and not digging and not pickup and not show_hatch and station and s.task=="" and s.emote==""
+	card.visible = active and not digging and not pickup and not show_hatch and shop and s.task=="" and s.emote==""
 	if card.visible:
 		for row in rows:
 			for node in row.values():
 				node.hide()
-		if shop or kind=="bench":
-			_catalogue(p,shop)
-		else:
-			_recipes(p,job)
+		_catalogue(p)
 
 func _row(i:int,key:String,title:String,cost:String,tint:Color):
 	var row = rows[i]
@@ -137,57 +135,25 @@ func _finish(count:int,line:String):
 	footer.text = line
 	card.size.y = footer.position.y+38
 
-func _catalogue(p,shop:bool):
+func _catalogue(p):
 	var b = ui.game.stock
-	heading.text = "GENERAL STORE" if shop else "WORKBENCH"
-	balance.text = ("Buy   /   $%d available" % b.cash) if shop else ("Craft   /   %d wood   •   %d scrap   •   %s" % [b.wood,b.scrap,ui._count(p.state.hands.count("component"),"component")])
+	heading.text = "GENERAL STORE"
+	balance.text = ("Buy   /   $%d available" % b.cash)
 	var count := 0
 	for item in economy.GOODS:
-		if not economy.offered(item,shop):
+		if not economy.GOODS[item].has("cash"):
 			continue
 		var spec = economy.GOODS[item]
-		var cost:String = "$%d" % spec.cash if shop else economy.material_cost(spec)
+		var cost:String = "$%d" % spec.cash
 		var blocked:String = economy.blocked(p,item)
-		var tint:Color = ui.MINT if economy.affordable(item,shop) else ui.HOT
+		var tint:Color = ui.MINT if b.cash>=spec.cash else ui.HOT
 		if blocked!="":
 			if blocked=="Shovel first":
 				cost = blocked
 			tint = ui.GOLD
 		_row(count,str(spec.key),spec.title,cost,tint)
 		count += 1
-	var message := "Click a held item to sell it here." if shop else "Click a kit in an empty braced room to install it."
+	var message := "Click a held item to sell it here."
 	if ui.game.inventory.free_slot(p)<0:
-		message = "Hands full   /   Click to sell or Q and E to drop." if shop else "Hands full   /   Free a hand or use a component."
+		message = "Hands full   /   Click to sell or Q and E to drop."
 	_finish(count,message)
-
-func _recipes(p,job:Dictionary):
-	var game = ui.game
-	var names = game.inventory.NAMES
-	var spec = game.RECIPES[job.kind]
-	heading.text = spec.title.to_upper()
-	balance.text = "Batch time   /   %ds     •     F to collect" % spec.time
-	var count := 1
-	var note := ""
-	match job.kind:
-		"still":
-			count = 0
-			for source in game.workshops.BREWS:
-				var drink:String = game.workshops.BREWS[source]
-				var active:bool = source in p.state.hands
-				_row(count,"›" if active else "",names[source],"%s    $%d" % [names[drink],economy.PRICES[drink]],ui.MINT if active else ui.PAPER)
-				count += 1
-			note = "Gather in the woods, on farms or in the back office."
-		"gunpress":
-			_row(0,"","%d scrap"%spec.scrap,"Pop gun    $%d"%economy.PRICES.gun,ui.MINT if game.stock.scrap>=spec.scrap else ui.HOT)
-			note = "Aim at a guard to stun, or sell at the west store."
-		"bonepress":
-			_row(0,"",spec.cost,"1 bone",ui.MINT)
-			note = "Use rations or any ingredient from the still."
-		"chemist":
-			_row(0,"",spec.cost,"1 distraction charge",ui.MINT)
-			note = "Hold both ingredients. Nut juice has no alcohol."
-		"spa":
-			balance.text = "Hot soak   /   %ds     •     Bring your friends" % spec.time
-			_row(0,"","Hiccups   %ds" % ceili(p.state.drunk),"Personal heat   %d%%" % p.state.heat,ui.MINT)
-			note = "Stay near the pool. Wanted notices still stand."
-	_finish(count,note)

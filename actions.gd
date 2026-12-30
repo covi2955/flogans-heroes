@@ -227,12 +227,13 @@ func _bulkhead(id,p):
 	if build:
 		stock.wood -= tunnels.COST
 	tunnels.set_door(edge,close)
+	drive.refresh()
 	dirty = true
 	p.state.busy = 0.5
 	tell("Bulkhead disguised. Check for other routes!" if close else "Bulkhead open. Raids can pass through.","hammer" if build else "wood",id)
 
 func room_free(p,cell:Vector3i) -> bool:
-	if not terrain.cells.has(cell) or machines.has(cell) or cell==intel.data.radio:
+	if not terrain.cells.has(cell) or machines.has(cell) or drive.crossing(cell) or cell==intel.data.radio:
 		return false
 	var room = terrain.cells[cell]
 	return absf(p.position.y-cell.y*3)<0.45 and room.braced and not room.open
@@ -357,6 +358,8 @@ func _hand(id:int,p,slot:int):
 	var job:Dictionary = workshops.current(p)
 	if item in economy.PRICES and focus(p)=="shop":
 		economy.sell(id,p,slot)
+	elif item=="wrench":
+		workshops.wrench(id,p)
 	elif workshops.accepts(job.get("kind",""),item):
 		workshops.use(id,p,job,slot)
 	elif item in digging.TOOLS:
@@ -380,7 +383,7 @@ func _hand(id:int,p,slot:int):
 		p.state.busy = 1.0
 		tell("A little clearer." if item=="nutjuice" else "Perfectly shober.","drink",id)
 	elif item=="component":
-		tell("Hold two components for a radio or one for a chemist kit.","ping",id)
+		tell("Two components for a radio or boiler, one for a chemist kit.","ping",id)
 	elif item in workshops.BREWS:
 		tell("Bring this to a still or bone press." + (" The store pays $%d." % economy.PRICES[item] if item in economy.PRICES else ""),"ping",id)
 	elif item in economy.PRICES:
@@ -401,6 +404,9 @@ func act(id:int,key:String):
 		return
 	var p = players[id]
 	var s = p.state
+	if key=="work_stop":
+		workshops.stop(id)
+		return
 	if key in ["left_stop","right_stop","dig_stop"]:
 		if key=="dig_stop" or s.excavation.get("slot",-1)==(0 if key=="left_stop" else 1):
 			s.excavation = {}
@@ -411,6 +417,12 @@ func act(id:int,key:String):
 		if key in ["left","ball"]:
 			balls.act(p)
 		return
+	if workshops.handles(key):
+		if not p.ladder.active() and s.task=="" and s.excavation.is_empty():
+			Casual.stop(p)
+			workshops.command(id,p,key)
+		return
+	workshops.stop(id)
 	if key in ["drop_left","drop_right"]:
 		Casual.stop(p)
 		inventory.drop(id,p,0 if key=="drop_left" else 1)
@@ -471,7 +483,7 @@ func act(id:int,key:String):
 		"brace": _brace(id,p)
 		"bulkhead": _bulkhead(id,p)
 		"cover","cycle_cover","climb": _hatch(id,p,shaft(p),key)
-		"bench": economy.assemble(id,p,key)
+		"bench","bin": economy.assemble(id,p,key)
 		"radio": intel.install_radio(id,p)
 		"antenna": intel.install_mast(id,p)
 		"press","still","mill","shovel","pick","bottle":

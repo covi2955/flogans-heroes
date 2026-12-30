@@ -2,7 +2,50 @@ extends Node
 ## ENet transport. Only the host can send simulation state. Never accept a player ID
 ## or a world position as part of a client's control command.
 const PORT = 27145
-const VERSION = 7
+const VERSION = 8
+
+# Leave space for the RPC and ENet headers. Larger camps can exceed one
+# datagram even after separating machinery from players and patrols.
+class SnapshotStream:
+	const CHUNK_BYTES := 1152
+	const MAX_UNPACKED := 1048576
+	var sequence := -1
+	var parts := []
+	var missing := 0
+
+	static func encode(state:Dictionary) -> Array[PackedByteArray]:
+		var packet := var_to_bytes(state).compress(FileAccess.COMPRESSION_DEFLATE)
+		var chunks:Array[PackedByteArray] = []
+		for start in range(0,packet.size(),CHUNK_BYTES):
+			chunks.append(packet.slice(start,start+CHUNK_BYTES))
+		return chunks
+
+	# Parts of one update may arrive in any order. Retain only the newest
+	# update in flight, so a lost part never holds up later snapshots.
+	func accept(number:int,index:int,count:int,part:PackedByteArray) -> Dictionary:
+		if number<sequence or index<0 or index>=count or count>1024 or part.size()>CHUNK_BYTES:
+			return {}
+		if number>sequence:
+			sequence = number
+			parts.clear()
+			parts.resize(count)
+			missing = count
+		if count!=parts.size() or parts[index]!=null:
+			return {}
+		parts[index] = part
+		missing -= 1
+		if missing>0:
+			return {}
+		var packet:PackedByteArray = parts[0]
+		for i in range(1,count):
+			packet.append_array(parts[i])
+		parts.clear()
+		var decoded := packet.decompress_dynamic(MAX_UNPACKED,FileAccess.COMPRESSION_DEFLATE)
+		if decoded.is_empty():
+			return {}
+		var state = bytes_to_var(decoded)
+		return state if state is Dictionary else {}
+
 var host := false
 var online := false
 var ready_ids := {}
@@ -14,6 +57,9 @@ var last_input := {}
 var deadline := 0
 var last_voice := {}
 var game
+var _sequence := 0
+var _world := SnapshotStream.new()
+var _factory := SnapshotStream.new()
 
 func _ready():
 	game = get_parent()
@@ -117,25 +163,39 @@ func publish(map_changed:bool):
 	if not host or ready_ids.size() == 1:
 		return
 	var data = game.map_data() if map_changed else {}
-	var packet = var_to_bytes(game.snapshot()).compress(FileAccess.COMPRESSION_DEFLATE)
+	var state:Dictionary = game.snapshot()
+	var factory := SnapshotStream.encode({"jobs":state.jobs,"links":state.links})
+	state.erase("jobs")
+	state.erase("links")
+	var world := SnapshotStream.encode(state)
+	_sequence += 1
 	for id in ready_ids:
 		if id != 1:
 			if map_changed:
 				map_update.rpc_id(id,data)
-			frame.rpc_id(id,packet)
+			for i in world.size():
+				frame.rpc_id(id,_sequence,i,world.size(),world[i])
+			for i in factory.size():
+				factory_frame.rpc_id(id,_sequence,i,factory.size(),factory[i])
 
 @rpc("authority","reliable")
 func map_update(data:Dictionary):
 	if online:
 		game.apply_map(data)
 
-@rpc("authority","call_remote","unreliable_ordered",1)
-func frame(packet:PackedByteArray):
+@rpc("authority","call_remote","unreliable",1)
+func frame(number:int,index:int,count:int,part:PackedByteArray):
 	if online:
-		var decoded = packet.decompress_dynamic(1048576,FileAccess.COMPRESSION_DEFLATE)
-		var state = bytes_to_var(decoded)
-		if state is Dictionary:
+		var state := _world.accept(number,index,count,part)
+		if not state.is_empty():
 			game.receive_state(state)
+
+@rpc("authority","call_remote","unreliable",5)
+func factory_frame(number:int,index:int,count:int,part:PackedByteArray):
+	if online:
+		var state := _factory.accept(number,index,count,part)
+		if not state.is_empty():
+			game.receive_factory(state)
 
 func input_state(axis:Vector2,yaw:float,tilt:float,run:bool,sneak:bool):
 	if host:

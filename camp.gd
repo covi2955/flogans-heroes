@@ -6,8 +6,10 @@ const KEYS = {
 	KEY_Q:"drop_left",KEY_E:"drop_right",KEY_F:"use",KEY_X:"whistle",KEY_G:"scatter",
 	KEY_U:"cover",KEY_C:"cycle_cover",KEY_9:"draw_bone",KEY_0:"draw_bottle",
 	KEY_R:"climb",KEY_SPACE:"jump",KEY_1:"press",KEY_2:"still",KEY_3:"mill",
+	KEY_J:"bin",KEY_Y:"wire_kind",KEY_K:"wire_cancel",
 	KEY_H:"bench",KEY_T:"brace",KEY_8:"pick",KEY_B:"bulkhead",KEY_4:"shovel",KEY_5:"bottle",KEY_6:"radio",KEY_7:"antenna"
 }
+var factory_view = preload("res://factory_view.gd").new(self)
 var ui = preload("res://ui.gd").new()
 var music = preload("res://score.gd").new()
 var sounds = preload("res://sounds.gd").new()
@@ -227,8 +229,10 @@ func _reload():
 func _notification(what):
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		save_game()
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and active and ui.mode=="game":
-		ui.toggle_pause()
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and active:
+		ui.factory_ui.close()
+		if ui.mode=="game":
+			ui.toggle_pause()
 
 func heard(id:int,data:PackedByteArray):
 	if players.has(id):
@@ -239,6 +243,9 @@ func notice(line:String,sound:String):
 	sounds.play(sound)
 
 func _input(event):
+	if active and ui.mode=="station":
+		ui.factory_ui.handle(event)
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
 		if ui.new_camp.visible():
 			ui.new_camp.cancel()
@@ -252,7 +259,7 @@ func _input(event):
 	if not active or ui.mode!="game":
 		return
 	if event is InputEventMouseButton and ui.book.visible and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-		ui.turn_page()
+		ui.turn_page(1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1)
 		return
 	if event is InputEventMouseMotion:
 		yaw = wrapf(yaw-event.relative.x*0.0026,-PI,PI)
@@ -285,11 +292,13 @@ func _input(event):
 			me.tilt = tilt
 			var key:String = KEYS[event.physical_keycode]
 			var number:int = event.physical_keycode-KEY_0
-			if (number in range(1,10) or key in ["use","bench"]) and (ui.book.visible or ui.intel_ui.brief.visible):
+			if (number in range(1,10) or key in ["use","bench","bin","wire_kind","wire_cancel"]) and (ui.book.visible or ui.intel_ui.brief.visible):
+				return
+			if key=="use" and ui.factory_ui.open(me):
 				return
 			if number in range(1,10):
 				var what := focus(me)
-				var order:String = economy.shortcut(economy.station(me,what),number)
+				var order:String = economy.shortcut(what,number)
 				if order!="":
 					key = order
 				elif key=="bottle" and what=="mess":
@@ -353,6 +362,7 @@ func _process(dt):
 	patrol.render_effects(dt)
 	tunnels.animate(dt)
 	_show_machines(dt)
+	factory_view.render(dt)
 	inventory.update_view()
 	world.update_harvest(stock.loot_at,clock.elapsed)
 	intel.update_view(dt)
@@ -375,7 +385,7 @@ func _show_rescue(dt):
 
 func _show_machines(dt):
 	for cell in machine_views.keys():
-		if not machines.has(cell):
+		if not machines.has(cell) or machine_views[cell].kind!=machines[cell].kind:
 			machine_views[cell].queue_free()
 			machine_views.erase(cell)
 	for cell in machines:
@@ -385,7 +395,8 @@ func _show_machines(dt):
 			model.position = Vector3(cell)*3+Vector3(0,0,-1.01)
 			model.build(machines[cell].kind)
 			machine_views[cell] = model
-		machine_views[cell].animate(dt,machines[cell].remaining>0)
+		machine_views[cell].configure(machines[cell])
+		machine_views[cell].animate(dt,machines[cell].get("running",false))
 
 func _view(dt):
 	var s = me.state

@@ -16,6 +16,8 @@ var glimpse
 var book
 var controls_page:Control
 var recipes_page:Control
+var factory_page:Control
+var factory_ui = preload("res://factory_ui.gd").new()
 var opportunities = preload("res://opportunities.gd").new()
 var economy_ui = preload("res://economy_ui.gd").new()
 var intel_ui = preload("res://intel_ui.gd").new()
@@ -58,6 +60,7 @@ func _ready():
 	_menu()
 	new_camp.setup(self)
 	_hud()
+	factory_ui.setup(self)
 	_pause()
 	opportunities.setup(self)
 
@@ -289,12 +292,14 @@ void fragment() {
 	var entries = [
 		["01   /   TWO HANDS","LMB uses the left item. RMB uses the right.\nQ drops left. E drops right. F picks up or interacts.\nWASD moves. Shift runs. Ctrl sneaks. Space jumps."],
 		["02   /   DIG & HIDE","Hold the tool button to dig. T braces. B fits a door.\nR grabs a ladder. W / S climbs. F peeks or opens.\nC picks a disguise. U fits it. F closes the hatch."],
-		["03   /   WORK UNDERGROUND","F for planks at bunks and scrap outside barracks.\nH builds a bench for 3 wood in a braced room.\nClick kits in braced rooms. F runs or collects."],
+		["03   /   WORK UNDERGROUND","F for planks at bunks and scrap outside barracks.\nH builds a bench for 3 wood in a braced room.\nClick kits to install. F opens the station."],
 		["04   /   GO NORTH","F takes rations in the mess or ammo in the bunker.\nClick loot at the west store. 6 buys a component.\nCarry the airman past town. The spy buys intel."],
 		["05   /   STAY IN LINE","Roll call at 09:00 and 18:00 or on high suspicion.\nReach the yard circle or patrols hunt for tunnels.\nKeep out of sight. Drop suspect items if challenged."],
 		["06   /   PLAY INNOCENT","9 draws a bone. 0 draws a drink. Click to use.\nZ acts casual. X whistles. F bribes guards.\nG scatters soil. Hold V for voice. Esc if trapped."]]
 	controls_page = _book_page("THE FIELD BOOK","Mouse wheel    /    Recipes & supplies    ›",entries)
-	recipes_page = _book_page("RECIPES & SUPPLIES","‹    Mouse wheel    /    Controls",_recipes())
+	recipes_page = _book_page("RECIPES & SUPPLIES","Mouse wheel    /    Automation    ›",_recipes())
+	factory_page = _book_page("AUTOMATION","Mouse wheel    /    Controls    ›",_factory_guide())
+	factory_page.hide()
 	recipes_page.hide()
 	book.hide()
 	blackout = ColorRect.new()
@@ -319,15 +324,27 @@ func _recipes() -> Array:
 	var prices = game.economy.PRICES
 	return [
 		["01   /   IN THE WOODS","Search east and west of camp. F picks nuts and fruit.\nNuts make nut juice ($%d). Fruit makes prison wine ($%d).\nCheck hollow stumps for bones." % [prices.nutjuice,prices.wine]],
-		["02   /   BEHIND THE SHOPS","Both farms have wheat, potatoes and fruit trees.\nWheat → prison beer ($%d). Potatoes → moonshine ($%d).\nAt the still, click an ingredient. F collects the bottle." % [prices.beer,prices.moonshine]],
+		["02   /   BEHIND THE SHOPS","Both farms have wheat, potatoes and fruit trees.\nWheat → prison beer ($%d). Potatoes → moonshine ($%d).\nUse F at a still. Load, select a drink and hold Space." % [prices.beer,prices.moonshine]],
 		["03   /   THE GOOD STUFF","Steal raw sugar at the back right of the office.\nSell it for $%d or make rum worth $%d at the still.\nA hot soak or nut juice helps you sober up." % [prices.sugar,prices.rum]],
 		["04   /   TOWN TRADES","Click a bottle or gun at the west counter to sell it.\n6 buys a $%d component there. Carry two for a radio\nor one for a chemist kit. Hold I for radio details." % game.economy.GOODS.component.cash],
 		["05   /   DOG TREATS","Search the bins behind the mess hall or use the\nbone press with food. Click the bone near a dog.\nIt stops following trails and checking entrances."],
-		["06   /   MAKE SOME NOISE","Gun press   /   %d scrap to stun a guard or earn $%d.\nAt the chemist, hold a bone and an alcoholic drink.\nF makes a charge. Click to throw it as a distraction." % [game.RECIPES.gunpress.scrap,prices.gun]]]
+		["06   /   MAKE SOME NOISE","Gun press   /   %d scrap to stun a guard or earn $%d.\nLoad a bone and an alcoholic drink at the chemist.\nMake a charge and throw it as a distraction." % [game.RECIPES.gunpress.scrap,prices.gun]]]
 
-func turn_page():
-	recipes_page.visible = not recipes_page.visible
-	controls_page.visible = not recipes_page.visible
+func _factory_guide() -> Array:
+	var boiler = game.economy.GOODS.boiler
+	return [
+		["01   /   MANUAL WORK","F opens a station. Choose a recipe and load items.\nHold Space or the work button for one batch. Release\nto pause. Click an item in either box to take one."],
+		["02   /   ADD A GEAR","Make a wrench from %d scrap at a workbench.\nClick the wrench at a station to fit a gear for %d scrap.\nF lets you switch between automatic and manual." % [game.economy.GOODS.wrench.scrap,game.workshops.GEAR_COST]],
+		["03   /   STEAM POWER","Craft a boiler with %d scrap and %d town components.\nEach boiler adds %d power. Each automatic station\nuses %d. Overloaded lines stop until demand fits." % [boiler.scrap,boiler.components,game.drive.BOILER_POWER,game.drive.MACHINE_LOAD]],
+		["04   /   LINK THE GEARS","Click the wrench at two gears to fit a drive belt.\nRun straight through up to %d rooms on one floor.\nRepeat to disconnect. K cancels your first pick." % game.drive.MAX_SPAN],
+		["05   /   STORAGE","J builds a %d-item bin for %d wood. Bins have gears.\nConnect each source to power with drive belts.\nClosed bulkheads stop lines that run through them." % [game.workshops.BIN_SIZE,game.economy.BIN_WOOD]],
+		["06   /   MOVE THE GOODS","Y switches the wrench to conveyors. Click the source\nthen the target. Each conveyor draws %d at the source.\nMachines accept only the selected recipe by belt." % game.drive.CONVEYOR_LOAD]]
+
+func turn_page(direction:=1):
+	var pages := [controls_page,recipes_page,factory_page]
+	var current := pages.find_custom(func(page): return page.visible)
+	pages[current].hide()
+	pages[posmod(current+direction,pages.size())].show()
 
 func notice(line:String):
 	feed.text = line
@@ -372,9 +389,12 @@ func update(dt,p):
 	blackout.modulate.a = s.fade
 	glimpse.modulate.a = move_toward(glimpse.modulate.a,1.0 if s.peeking else 0.0,dt*6.0)
 	inventory.visible = s.jail<=0
-	book.visible = Input.is_key_pressed(KEY_TAB) and s.jail<=0
-	if not book.visible and recipes_page.visible:
-		turn_page()
+	dot.visible = mode!="station"
+	book.visible = mode=="game" and Input.is_key_pressed(KEY_TAB) and s.jail<=0
+	if not book.visible and not controls_page.visible:
+		controls_page.show()
+		recipes_page.hide()
+		factory_page.hide()
 	feed_timer -= dt
 	feed.visible = feed_timer>0
 	header.text = "DAY %02d    %02d:%02d    /    %s"%[c.day,int(c.time/60),int(c.time)%60,"LIGHTS OUT" if game.night() else "CAMP  47"]
@@ -435,7 +455,7 @@ func update(dt,p):
 				bulkhead = "B   Open disguised bulkhead" if game.tunnels.doors[edge] else "B   Shut bulkhead"
 			else:
 				bulkhead = "B   Fit bulkhead (%d wood)" % game.tunnels.COST
-		hint.text = ("BRACED" if cell.braced else "UNSUPPORTED  %d%%   /   T   Brace"%cell.life)+"     •     Dig "+text+"     •     TAB   Field book\nH   Bench (3 wood)     R   Ladder     U   Disguise     "+bulkhead
+		hint.text = ("BRACED" if cell.braced else "UNSUPPORTED  %d%%   /   T   Brace"%cell.life)+"     •     Dig "+text+"     •     TAB   Field book\nH   Bench    J   Bin    /    3 wood each      R   Ladder      "+bulkhead
 	else:
 		hint.text = "F   Interact     T   Brace     G   Scatter soil     TAB   Field book\n9   Take bone     0   Take drink     X   Whistle     ESC   Session"
 	if show_hatch:
@@ -469,3 +489,6 @@ func update(dt,p):
 		prompt.text = ""
 		hint.text = "Release Tab to close   •   The camp clock keeps running"
 	economy_ui.update(p,focus,show_hatch)
+	factory_ui.update(p)
+	feed.offset_top = 665 if mode=="station" else 125
+	feed.offset_bottom = feed.offset_top+34

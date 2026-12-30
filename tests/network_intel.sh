@@ -16,6 +16,7 @@ cleanup() {
 trap cleanup EXIT
 
 start_instance() {
+  : >"$tmp/$1.log"
   XDG_DATA_HOME="$tmp/$1" godot --headless --script "tests/network_${suite}.gd" -- "$1" "$port" >"$tmp/$1.log" 2>&1 &
   pids+=("$!")
 }

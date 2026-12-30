@@ -1,5 +1,6 @@
 extends RefCounted
 ## A recipe's available stations, prices and keys drive both UI and host checks.
+const BIN_WOOD := 3
 const BENCH_WOOD := 3
 const SCRAP_PER_BIN := 3
 const BONE_CHANCE := 0.5
@@ -13,17 +14,19 @@ const PRICES := {
 	"nutjuice":8,"beer":14,"wine":20,"moonshine":26,"rum":80
 }
 const GOODS := {
+	"wrench":{"title":"Wrench","wood":0,"scrap":2},
 	"press":{"key":1,"title":"Brick press kit","cash":20,"wood":2,"scrap":2},
 	"still":{"key":2,"title":"Still kit","cash":26,"wood":3,"scrap":3},
 	"mill":{"key":3,"title":"Toy workshop kit","cash":32,"wood":4,"scrap":4},
 	"shovel":{"key":4,"title":"Shovel","cash":18,"wood":1,"scrap":2},
 	"bottle":{"key":5,"title":"Bottle","cash":3},
 	"component":{"key":6,"title":"Component","cash":40},
-	"gunpress":{"key":5,"title":"Gun press kit","wood":0,"scrap":8},
-	"spa":{"key":6,"title":"Spa kit","wood":4,"scrap":1},
-	"bonepress":{"key":7,"title":"Bone press kit","wood":2,"scrap":2},
+	"gunpress":{"title":"Gun press kit","wood":0,"scrap":8},
+	"spa":{"title":"Spa kit","wood":4,"scrap":1},
+	"bonepress":{"title":"Bone press kit","wood":2,"scrap":2},
 	"pick":{"key":8,"title":"Pick","cash":40,"wood":2,"scrap":4},
-	"chemist":{"key":9,"title":"Chemist kit","wood":2,"scrap":2,"components":1},
+	"chemist":{"title":"Chemist kit","wood":2,"scrap":2,"components":1},
+	"boiler":{"title":"Boiler kit","wood":0,"scrap":6,"components":2},
 	"wood":{"key":"F","title":"5 planks","cash":6}
 }
 
@@ -109,71 +112,36 @@ func sell(id:int,p,slot:int):
 func at_bench(p) -> bool:
 	return game.workshops.current(p).get("kind","")=="bench"
 
-func station(p,focus:String) -> String:
+static func shortcut(focus:String,number:int) -> String:
 	if focus=="shop":
-		return "shop"
-	return "bench" if at_bench(p) else ""
-
-static func offered(item:String,shop:bool) -> bool:
-	return GOODS.has(item) and GOODS[item].has("cash" if shop else "scrap")
-
-static func shortcut(source:String,number:int) -> String:
-	if source!="":
 		for item in GOODS:
-			if offered(item,source=="shop") and str(GOODS[item].key)==str(number):
-				return source+"_"+item
+			if GOODS[item].has("cash") and str(GOODS[item].key)==str(number):
+				return "shop_"+item
 	return ""
 
-static func material_cost(spec:Dictionary) -> String:
-	var parts := PackedStringArray()
-	if spec.wood:
-		parts.append("%d wood"%spec.wood)
-	parts.append("%d scrap"%spec.scrap)
-	if spec.has("components"):
-		parts.append("%d component"%spec.components)
-	return " + ".join(parts)
-
 func blocked(p,item:String) -> String:
-	var parts:int = GOODS[item].get("components",0)
-	if p.state.hands.count("component")<parts:
-		return "Need a component"
-	if item!="wood" and parts==0 and game.inventory.free_slot(p)<0:
+	if item!="wood" and game.inventory.free_slot(p)<0:
 		return "Hands full"
 	if item=="pick" and not game.stock.pick_ready:
 		return "Shovel first"
 	return ""
 
-func affordable(item:String,shop:bool) -> bool:
-	var cost = GOODS[item]
-	return game.stock.cash>=cost.cash if shop else game.stock.wood>=cost.wood and game.stock.scrap>=cost.scrap
-
 func order(id:int,p,source:String,item:String):
-	# A queued order cannot change from crafting to a purchase en route.
-	if source=="" or source!=station(p,game.focus(p)):
-		return
-	var shop := source=="shop"
-	if not offered(item,shop):
+	if source!="shop" or game.focus(p)!="shop" or not GOODS.get(item,{}).has("cash"):
 		return
 	var cost = GOODS[item]
 	var problem := blocked(p,item)
 	if problem!="":
 		game.tell("%s   /   %s" % [cost.title,problem],"error",id)
 		return
-	if not affordable(item,shop):
-		game.tell("Need $%d." % cost.cash if shop else "Need "+material_cost(cost)+".","error",id)
-		return
 	var stock = game.stock
-	if shop:
-		stock.cash -= cost.cash
-	else:
-		stock.wood -= cost.wood
-		stock.scrap -= cost.scrap
-		for i in cost.get("components",0):
-			game.inventory.take(p,p.state.hands.find("component"))
-	var sound := "coin" if shop else "hammer"
+	if stock.cash<cost.cash:
+		game.tell("Need $%d." % cost.cash,"error",id)
+		return
+	stock.cash -= cost.cash
 	if item=="wood":
 		stock.wood += 5
-		game.tell(cost.title+" added to shared stock.",sound)
+		game.tell(cost.title+" added to shared stock.","coin")
 		return
 	var slot:int = game.inventory.free_slot(p)
 	game.inventory.give(p,item,slot)
@@ -183,24 +151,29 @@ func order(id:int,p,source:String,item:String):
 	if item in game.RECIPES:
 		hint += " in a braced room under camp"
 	if item=="component":
-		hint = "Bring 2 for a radio or 1 for a chemist kit"
-	game.tell(cost.title+" ready. "+hint+".",sound,id)
+		hint = "Bring 2 for a boiler or radio, 1 for a chemist kit"
+	game.tell(cost.title+" ready. "+hint+".","coin",id)
 
 func assemble(id:int,p,kind:String,slot:int=-1):
 	var cell:Vector3i = game.terrain.cell_at(p.position)
+	if game.drive.crossing(cell):
+		game.tell("Disconnect the line crossing this room first.","error",id)
+		return
 	if not game.inside(game.center(cell)) or not game.room_free(p,cell):
 		game.tell("Use an empty, braced room under camp without a ladder.","error",id)
 		return
-	if kind=="bench":
-		if game.stock.wood<BENCH_WOOD:
-			game.tell("Workbenches need %d wood." % BENCH_WOOD,"error",id)
+	if kind in ["bench","bin"]:
+		var wood := BENCH_WOOD if kind=="bench" else BIN_WOOD
+		if game.stock.wood<wood:
+			game.tell("Need %d wood." % wood,"error",id)
 			return
-		game.stock.wood -= BENCH_WOOD
-		game.tell("Workbench ready. Use the number keys to craft.","hammer")
+		game.stock.wood -= wood
 	else:
 		if slot not in [0,1] or p.state.hands[slot]!=kind:
 			game.tell("Make a %s at a workbench or buy one in town." % cargo_title(kind).to_lower(),"error",id)
 			return
 		game.inventory.take(p,slot)
-		game.tell("Spa ready. F starts a hot soak." if kind=="spa" else game.RECIPES[kind].title+" assembled. F starts a batch.","hammer")
 	game.machines[cell] = {"kind":kind,"remaining":0.0}
+	game.workshops.normalize(game.machines[cell])
+	game.drive.refresh()
+	game.tell("Spa ready. F starts a hot soak." if kind=="spa" else game.RECIPES[kind].title+" ready. Press F to open.","hammer")

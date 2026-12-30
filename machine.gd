@@ -1,8 +1,7 @@
 extends Node3D
 ## Underground stations. All geometry is cosmetic. The host runs the recipe
-## clock, while local motion only needs to know whether there is an active job.
-## Local +Z is the operator side. Standard tables sit inside a 1.2 x 0.65 m
-## box. The freestanding spa uses more of its room for a full-sized tub.
+## clock, drive network and storage. Local +Z is the operator side.
+## The trays extend beyond the 1.2 x 0.65 m footprint of a standard table.
 
 const Gear = preload("res://gear.gd")
 const STEEL := Color("404856")
@@ -18,20 +17,38 @@ const PLANK := Color("bd713b")
 const WALNUT := Color("744539")
 const UP := Vector3.UP
 const FRONT := Vector3.BACK
+# Attachment points shared with factory_view.gd. Each power line runs in
+# one of the two grooves on the pulley above the forward-facing cog.
+const PULLEY_HEIGHT := 2.14
+const PULLEY_RADIUS := 0.113
+const TRAY_X := 0.87
+const TRAY_Z := 0.047
 
 var _mesh := Gear.new()
-var _kind := ""
+var kind := ""
 var _phase := 0.0
 var _wheel: Node3D
 var _tool: Node3D
 var _power: Node3D
 var _puffs: Array[Node3D] = []
+var _input: Node3D
+var _output: Node3D
+var _drive: Node3D
+var _cog: Node3D
+var _pulley: Node3D
+var _clutch: Node3D
+var _powered := false
+var _drive_phase := 0.0
+var _pressure := 0.0
 
 
-func build(kind: String) -> void:
-	_kind = kind
-	if kind not in ["bench","spa"]:
-		_stand()
+func build(station: String) -> void:
+	kind = station
+	if kind not in ["spa","bin","boiler"]:
+		if kind!="bench":
+			_stand()
+		_input = _tray(-1)
+		_output = _tray(1)
 	match kind:
 		"bench": _bench()
 		"press": _press()
@@ -41,21 +58,61 @@ func build(kind: String) -> void:
 		"spa": _spa()
 		"bonepress": _bonepress()
 		"chemist": _chemist()
+		"bin": _bin()
+		"boiler": _boiler()
 		_: push_error("Unknown station: %s" % kind)
+	if kind in ["bin","boiler"]:
+		_transmission()
 	_mesh.finish()
+	configure({})
 	animate(0.0, false)
 
 
+func configure(job: Dictionary) -> void:
+	if _input:
+		_input.visible = not job.get("input",{}).is_empty()
+	if _output:
+		_output.visible = not job.get("output",{}).is_empty()
+	var geared: bool = kind in ["bin","boiler"] or (kind!="spa" and job.get("geared",false))
+	if geared and not _drive:
+		_transmission()
+		_mesh.finish()
+	if _drive:
+		_drive.visible = geared
+		_powered = job.get("powered",false)
+		if _clutch:
+			_clutch.rotation.z = 0.56 if job.get("auto",false) else -0.56
+	if kind=="boiler":
+		_pressure = clampf(float(job.get("load",0))/maxf(1,job.get("supply",0)),0,1.23)
+
+
 func animate(dt: float, working: bool) -> void:
-	# Manual crafting has no powered parts.
-	if _kind == "bench":
+	if _drive and _powered:
+		_drive_phase = fposmod(_drive_phase+dt*2.4,TAU)
+		_cog.rotation.z = -_drive_phase
+		_pulley.rotation.y = _drive_phase*2.0
+	if kind=="bin":
 		return
-	_power.visible = working
+	if kind=="boiler":
+		working = _powered
+	if _power:
+		_power.visible = working
 	if not working:
 		_phase = 0.0
 	else:
 		_phase = fposmod(_phase + dt * 4.2, TAU)
-	match _kind:
+	match kind:
+		"bench":
+			# The rack hammer taps the vise, then goes back on its pegs.
+			_tool.position = Vector3(-0.047,1.247,0.17) if working else Vector3(-0.35,1.012,-0.091)
+			_tool.rotation.z = 0.51+1.06*pow(sin(_phase),4) if working else 0.0
+		"boiler":
+			_wheel.rotation.z = 1.23-2.24*_pressure + (0.045*sin(3*_phase) if working else 0.0)
+			for i in _puffs.size():
+				var age := fposmod(_phase/TAU+float(i)/_puffs.size(),1.0)
+				_puffs[i].visible = working
+				_puffs[i].position = Vector3(-0.562-0.102*age,1.526+0.57*age,0.095)
+				_puffs[i].scale = Vector3.ONE*maxf(0.001,sin(age*PI))
 		"press":
 			_wheel.rotation.z = _phase
 			_tool.position.y = 0.916 - 0.194 * pow(sin(_phase / 2.0), 4)
@@ -108,14 +165,14 @@ func _pipe(start: Vector3, end: Vector3, width: float, color: Color) -> void:
 
 func _stand() -> void:
 	var color := {"press": GREEN, "mill": WALNUT, "chemist": Color("765394"),
-		"gunpress": RED, "bonepress": COPPER}.get(_kind, STEEL) as Color
+		"gunpress": RED, "bonepress": COPPER}.get(kind, STEEL) as Color
 	for x in [-0.49, 0.49]:
 		for z in [-0.223, 0.223]:
 			_mesh.block(self, Vector3(x, 0.19, z), Vector3(0.109, 0.38, 0.108), color)
 			_mesh.block(self, Vector3(x, 0.034, z), Vector3(0.152, 0.068, 0.143), INK)
 	_mesh.block(self, Vector3(0, 0.28, 0), Vector3(1.06, 0.25, 0.499), color)
-	_mesh.block(self, UP * 0.418, Vector3(1.2, 0.087, 0.65), PLANK if _kind=="mill" else STEEL)
-	_mesh.block(self, UP * 0.458, Vector3(1.17, 0.023, 0.63), BRASS if _kind=="still" else CREAM)
+	_mesh.block(self, UP * 0.418, Vector3(1.2, 0.087, 0.65), PLANK if kind=="mill" else STEEL)
+	_mesh.block(self, UP * 0.458, Vector3(1.17, 0.023, 0.63), BRASS if kind=="still" else CREAM)
 	for i in 7:
 		_mesh.block(self, Vector3(-0.16 + 0.054 * i, 0.27, 0.25), Vector3(0.026, 0.134, 0.024), INK, Vector3(0, 0, -0.26))
 	_drum(self, Vector3(0.353, 0.274, 0.26), 0.131, 0.082, INK, FRONT)
@@ -144,10 +201,11 @@ func _bench() -> void:
 	# A hanging hammer, with pegs either side of its handle.
 	for x in [-0.407, -0.294]:
 		_drum(self, Vector3(x,1.268,-0.09), 0.031, 0.12, BRASS, FRONT)
-	_mesh.block(self, Vector3(-0.35,1.172,-0.091), Vector3(0.047,0.335,0.046), PINE)
-	_mesh.block(self, Vector3(-0.35,1.322,-0.091), Vector3(0.22,0.078,0.082), STEEL)
-	_mesh.block(self, Vector3(-0.458,1.322,-0.091), Vector3(0.041,0.085,0.089), SILVER)
-	_mesh.block(self, Vector3(-0.35,1.044,-0.091), Vector3(0.054,0.108,0.053), RED)
+	_tool = _joint("Hammer",Vector3.ZERO)
+	_mesh.block(_tool, UP*0.16, Vector3(0.047,0.335,0.046), PINE)
+	_mesh.block(_tool, UP*0.31, Vector3(0.22,0.078,0.082), STEEL)
+	_mesh.block(_tool, Vector3(-0.108,0.31,0), Vector3(0.041,0.085,0.089), SILVER)
+	_mesh.block(_tool, UP*0.032, Vector3(0.054,0.108,0.053), RED)
 	# Pinned shovel plan with a D-grip, spade and ruler marks.
 	var plan := Vector3(0.221,1.215,-0.13)
 	_mesh.block(self, plan, Vector3(0.558,0.341,0.011), BLUE)
@@ -411,3 +469,152 @@ func _spa() -> void:
 		_mesh.bulb(puff,Vector3.ZERO,Vector3(0.139,0.109,0.139),FOAM)
 		_mesh.bulb(puff,Vector3(0.059,0.042,0),Vector3.ONE*0.091,FOAM)
 		_puffs.append(puff)
+
+
+# Blue down-arrow for ingredients, green up-arrow for finished goods.
+func _tray(side: int) -> Node3D:
+	var at := Vector3(side*TRAY_X,0,TRAY_Z)
+	var tint := BLUE if side<0 else GREEN
+	_mesh.block(self,at+UP*0.105,Vector3(0.405,0.21,0.418),STEEL)
+	_mesh.block(self,at+UP*0.209,Vector3(0.509,0.098,0.502),INK)
+	for signum in [-1,1]:
+		var end: Vector3 = at+FRONT*signum*0.218
+		_mesh.block(self,end+UP*0.37,Vector3(0.488,0.302,0.047),PLANK)
+		_mesh.block(self,end+UP*0.497,Vector3(0.526,0.078,0.085),tint)
+		end = at+Vector3.RIGHT*signum*0.22
+		_mesh.block(self,end+UP*0.37,Vector3(0.047,0.302,0.411),PLANK)
+		_mesh.block(self,end+UP*0.497,Vector3(0.084,0.078,0.354),tint)
+	var badge := at+Vector3(0,0.37,0.249)
+	_mesh.block(self,badge,Vector3(0.224,0.214,0.026),tint)
+	_mesh.block(self,badge+FRONT*0.019,Vector3(0.035,0.141,0.014),CREAM)
+	for dx in [-1,1]:
+		_mesh.block(self,badge+Vector3(0.029*dx,side*0.032,0.019),
+			Vector3(0.033,0.094,0.015),CREAM,Vector3(0,0,side*dx*0.82))
+	var contents := _joint("Ingredients" if side<0 else "Output",at+UP*0.5)
+	_mesh.parcel(contents,Vector3.ZERO)
+	return contents
+
+
+func _bin() -> void:
+	# Open slatted crate with steel corner straps and crossed timber bracing.
+	const PINE := Color("e7a45b")
+	_mesh.block(self,UP*0.155,Vector3(1.59,0.175,0.681),WALNUT)
+	for i in 4:
+		var y := 0.297+0.154*i
+		var stain := PLANK if i%2 else PLANK.lightened(0.11)
+		for side in [-1,1]:
+			_mesh.block(self,Vector3(0,y,side*0.32),Vector3(1.604,0.147,0.058),stain)
+			_mesh.block(self,Vector3(side*0.765,y,0),Vector3(0.066,0.147,0.62),stain)
+	for side in [-1,1]:
+		for z in [-0.31,0.313]:
+			_mesh.block(self,Vector3(0.731*side,0.442,z),Vector3(0.115,0.882,0.116),STEEL)
+			for y in [0.153,0.84]:
+				_mesh.block(self,Vector3(0.731*side,y,z),Vector3(0.198,0.139,0.144),INK)
+		for y in [0.149,0.84]:
+			_mesh.block(self,Vector3(0,y,side*0.324),Vector3(1.578,0.108,0.11),PINE)
+			_mesh.block(self,Vector3(side*0.772,y,0),Vector3(0.093,0.108,0.608),PINE)
+			_drum(self,Vector3(0.733*side,y,0.392),0.056,0.026,BRASS,FRONT)
+		_mesh.block(self,Vector3(0,0.499,0.366),Vector3(1.373,0.082,0.032),PINE,FRONT*side*0.425)
+	_mesh.block(self,Vector3(0,0.497,0.395),Vector3(0.364,0.212,0.03),WALNUT)
+	_mesh.block(self,Vector3(0,0.497,0.413),Vector3(0.301,0.146,0.014),CREAM)
+	for i in 2:
+		_mesh.block(self,Vector3(0,0.526-0.052*i,0.422),Vector3(0.207-0.072*i,0.019,0.006),INK)
+	_input = _joint("Stored packages",UP*0.829)
+	for i in 4:
+		_mesh.parcel(_input,Vector3(0.328*(i-1.5),0.037*(i%3),0.081 if i%2==0 else -0.062))
+
+
+func _boiler() -> void:
+	# Riveted upright copper boiler with a flared chimney, firebox and steam line.
+	const BASE := Vector3(0,0,0.119)
+	_mesh.loft(self,BASE,[Vector4(0,1.015,0.907,0), Vector4(0.085,1.015,0.907,0),
+		Vector4(0.16,0.883,0.774,0),Vector4(0.446,0.883,0.774,0)],STEEL,12)
+	_mesh.loft(self,BASE,[Vector4(0.46,0.817,0.806,0),Vector4(1.242,0.817,0.806,0),
+		Vector4(1.364,0.699,0.678,0),Vector4(1.439,0.354,0.354,0)],COPPER,12)
+	for y in [0.457,0.632,1.216]:
+		_drum(self,BASE+UP*y,0.873,0.083,INK if y<0.5 else STEEL)
+		for i in range(-2,3):
+			var stud := Vector3(0,y,0.435).rotated(UP,i*TAU/12)
+			_mesh.bulb(self,BASE+stud,Vector3.ONE*0.049,BRASS)
+	_drum(self,BASE+UP*1.444,0.368,0.095,BRASS)
+	var firebox := BASE+Vector3(0,0.252,0.379)
+	_mesh.block(self,firebox,Vector3(0.538,0.317,0.121),INK)
+	_power = _joint("Embers",firebox+FRONT*0.064)
+	_mesh.block(_power,Vector3.ZERO,Vector3(0.464,0.248,0.012),Color("ff5022"))
+	_mesh.block(_power,Vector3(0,-0.043,0.008),Vector3(0.452,0.159,0.009),BRASS)
+	for i in range(-2,3):
+		_mesh.block(self,firebox+Vector3(0.087*i,0,0.084),Vector3(0.032,0.298,0.034),STEEL)
+	# Load gauge with a red sector beyond the supply limit.
+	var dial := BASE+Vector3(0,0.926,0.418)
+	_drum(self,dial,0.468,0.142,INK,FRONT)
+	_drum(self,dial+FRONT*0.075,0.433,0.042,BRASS,FRONT)
+	_drum(self,dial+FRONT*0.099,0.369,0.019,CREAM,FRONT)
+	for i in range(-4,5):
+		var angle := i*0.34
+		_mesh.block(self,dial+Vector3(0,0.147,0.111).rotated(FRONT,angle),
+			Vector3(0.019,0.036,0.008),RED if i<=-3 else INK,FRONT*angle)
+	_wheel = _joint("Steam pressure",dial+FRONT*0.122)
+	_mesh.block(_wheel,UP*0.055,Vector3(0.026,0.162,0.017),RED)
+	_drum(_wheel,Vector3.ZERO,0.058,0.043,INK,FRONT)
+	var chimney := Vector3(-0.562,0,0.095)
+	_pipe(BASE+UP*0.312,chimney+UP*0.312,0.188,INK)
+	_mesh.loft(self,chimney,[Vector4(0.31,0.188,0.188,0), Vector4(1.292,0.188,0.188,0),
+		Vector4(1.473,0.284,0.284,0)],STEEL,12)
+	_drum(self,chimney+UP*1.47,0.312,0.086,BRASS)
+	_drum(self,chimney+UP*1.514,0.254,0.017,INK)
+	for i in 3:
+		var puff := _joint("Steam%d"%i,chimney+UP*1.52)
+		_mesh.bulb(puff,Vector3.ZERO,Vector3.ONE*(0.142+i*0.019),Color("d4e8ec"))
+		_puffs.append(puff)
+	var tap := Vector3(0.559,0.715,0.192)
+	_pipe(BASE+UP*0.315,tap-UP*0.4,0.09,BRASS)
+	_pipe(tap-UP*0.4,tap+UP*0.372,0.09,BRASS)
+	_pipe(tap+UP*0.372,BASE+UP*1.087,0.09,BRASS)
+	_drum(self,tap,0.146,0.17,STEEL)
+	_drum(self,tap+FRONT*0.079,0.064,0.151,INK,FRONT)
+	_mesh.block(self,tap+FRONT*0.153,Vector3(0.239,0.061,0.046),RED,FRONT*0.33)
+	_drum(self,tap+FRONT*0.18,0.064,0.034,BRASS,FRONT)
+
+
+func _transmission() -> void:
+	_drive = _joint("Transmission",Vector3.ZERO)
+	# Rigid steel post behind the work surface supports both rotating shafts.
+	const HUB := Vector3(0,1.82,0)
+	_mesh.block(_drive,Vector3(0,0.958,-0.294),Vector3(0.121,1.764,0.105),STEEL)
+	_mesh.block(_drive,HUB+FRONT*-0.105,Vector3(0.189,0.212,0.471),STEEL)
+	_drum(_drive,HUB+UP*0.194,0.102,0.242,SILVER)
+	_pulley = Node3D.new()
+	_pulley.name = "Pulley"
+	_drive.add_child(_pulley)
+	_pulley.position = UP*PULLEY_HEIGHT
+	_drum(_pulley,Vector3.ZERO,PULLEY_RADIUS*2.0,0.191,INK)
+	for y in [-0.039,0.039,0.117]:
+		_drum(_pulley,UP*y,0.268,0.023,COPPER)
+	_drum(_pulley,UP*0.136,0.088,0.023,BRASS)
+	_cog = Node3D.new()
+	_cog.name = "Brass cog"
+	_drive.add_child(_cog)
+	_cog.position = HUB+FRONT*0.175
+	_drum(_cog,Vector3.ZERO,0.443,0.116,BRASS,FRONT)
+	for i in 10:
+		var angle := i*TAU/10
+		_mesh.block(_cog,(UP*0.241).rotated(FRONT,angle),Vector3(0.081,0.086,0.114),BRASS,FRONT*angle)
+	_drum(_cog,FRONT*0.059,0.344,0.015,COPPER,FRONT)
+	_drum(_cog,FRONT*0.069,0.293,0.013,INK,FRONT)
+	for i in 3:
+		_mesh.block(_cog,FRONT*0.076,Vector3(0.309,0.036,0.021),BRASS,FRONT*i*PI/3)
+	_drum(_cog,FRONT*0.095,0.129,0.047,COPPER,FRONT)
+	_drum(_cog,FRONT*0.126,0.081,0.031,SILVER,FRONT)
+	_drum(_cog,Vector3(0,0.194,0.063),0.035,0.021,RED,FRONT)
+	if kind not in ["bin","boiler"]:
+		# The mode lever tips toward the running gear on automatic benches.
+		var panel := HUB+Vector3(0.386,-0.117,-0.083)
+		_mesh.block(_drive,panel+Vector3.LEFT*0.188,Vector3(0.478,0.118,0.136),STEEL)
+		_mesh.block(_drive,panel,Vector3(0.231,0.184,0.15),INK)
+		_clutch = Node3D.new()
+		_clutch.name = "Clutch"
+		_drive.add_child(_clutch)
+		_clutch.position = panel+FRONT*0.092
+		_drum(_clutch,Vector3.ZERO,0.099,0.041,BRASS,FRONT)
+		_drum(_clutch,UP*0.102,0.033,0.192,SILVER)
+		_mesh.bulb(_clutch,UP*0.203,Vector3.ONE*0.111,RED)

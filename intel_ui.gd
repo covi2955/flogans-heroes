@@ -247,7 +247,7 @@ func _briefing(p):
 
 
 func update(_dt:float,p,focus:String,show_hatch:bool):
-	brief.visible = Input.is_physical_key_pressed(KEY_I) and not ui.book.visible and not ui.emote_menu.visible
+	brief.visible = ui.mode!="station" and Input.is_physical_key_pressed(KEY_I) and not ui.book.visible and not ui.emote_menu.visible
 	strip.visible = not brief.visible and not ui.book.visible
 	progress.hide()
 	if brief.visible:

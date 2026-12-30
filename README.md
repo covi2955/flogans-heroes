@@ -1,6 +1,6 @@
 # Flogan’s Heroes
 
-Fox Hearth Games • Camp 47 • 0.1.7 playtest • 1–6 players
+Fox Hearth Games • Camp 47 • 0.1.8 playtest • 1–6 players
 
 You’re an Allied prisoner in a fictional wartime camp. Keep your cover, run a basement business, rescue airmen and smuggle secrets to the Allies. This is a persistent sandbox. There are no story episodes or final victory screen in this build.
 
@@ -24,14 +24,14 @@ Hold V online to transmit to nearby players within 18 m. Release to stop. Allow 
 
 ## First five minutes
 
-- Hold Tab to see the field book and scroll the mouse wheel for recipes and gathering locations. Use WASD and mouse, Shift to run, Ctrl to sneak and Space to jump. F interacts with what you face.
+- Hold Tab to see the field book and scroll the mouse wheel for recipes, gathering locations and automation. Use WASD and mouse, Shift to run, Ctrl to sneak and Space to jump. F interacts with what you face.
 - Get three planks from the supplies chest by the barracks door. The chest refills at midnight. F on a bunk, watchtower, bench or drying rack removes wood. Leave at least one support. Taking the last one brings it down and lands you in trouble. If an unbribed guard sees you take wood, even from the supply chest, the guard interrupts the theft, reacts, blows a whistle and gives chase. You can still run. An arrest requires the guard to reach you.
 - Start with your spoon in your left hand. Hold the left mouse button on a clear patch of barracks floor until the circle fills. Release early or change the target to cancel. Below ground the direction of your view picks a side, floor or ceiling. Each 3 m voxel is excavated separately. The ground is a sparse grid with finite horizontal map boundaries and no preset depth limit.
 - T shores your current voxel with a plank, then the one you face if yours is already safe. Unsupported earth lasts up to 100 seconds. Footfalls above can bring it down much sooner. This applies to other prisoners, guards and Pickles too.
 - Push into the ladder or press R to grab it. Hold W to climb up or S to descend. Press F to use the hatch. If trapped, Esc lets you turn yourself in.
 - Soil fills your own pockets. G scatters it on the surface. Full pockets slow you down. Cash, wood, scrap, spare bones, spare drinks, bricks and toys belong to the camp. Tools, components, ingredients and bottled recipes travel in your hands.
 - Check the scrap bin outside the northwest corner of the barracks. F takes three pieces for the camp. The bin refills in 50 seconds. Steal out of sight.
-- For a starter workshop, dig a shaft and a side room. Brace both. In the side room, press H to build a workbench for three more planks. With one extra plank and two scrap, press 4 to make the first shovel.
+- For a starter workshop, dig a shaft and a side room. Brace both. In the side room, press H to build a workbench for three more planks. Press F to open the bench, select Shovel and load a plank and two scrap. Hold Space for five seconds, then click the shovel in the output box.
 
 ## Two hands
 
@@ -44,7 +44,7 @@ Hold V online to transmit to nearby players within 18 m. Release to stop. Allow 
 
 Look at a loose item and press F to take it in the first free hand. A teammate can pick up what you drop. Loose items stay in the camp save and disappear if their tunnel is destroyed. At the mess counter, press 5 for a free spare spoon if you lose yours. Spares restock every 30 seconds.
 
-Buying or crafting a tool puts one copy in a free hand. Once someone obtains a shovel, the camp can buy or craft picks. Starting with a shovel or pick also opens that recipe.
+Buying a tool or collecting one from the output box puts it in a free hand. Once someone buys or finishes crafting a shovel, the camp can buy or craft picks. Starting with a shovel or pick also opens that recipe.
 
 | Tool | Seconds per voxel | Base risk | Craft at bench | General store |
 | --- | ---: | ---: | --- | ---: |
@@ -72,22 +72,37 @@ Tunnel north. The fence is at z = -18. Go at least one full voxel beyond it, aim
 
 ## Underground industry
 
-Dig a side room under camp with a solid ceiling, brace it and press H to build a workbench. Stand at the bench to use the recipe keys below. You can buy the first three kits at the general store using the same keys. Carry a kit to its own empty, braced room without a ladder. Click its hand to assemble it.
+Each production station starts manual. Press **H** for a workbench or **J** for a storage bin in an empty, braced room under camp without a ladder. Both cost three wood. Make tools and machine kits at the workbench. You can also buy some kits in town. Carry each kit into its own braced room, then click its hand to assemble it.
 
-| Key at bench | Workshop | Materials | Kit in town | Batch |
-| --- | --- | --- | ---: | --- |
-| H in an empty room | Workbench | 3 wood | — | Craft tools and kits |
-| 1 | Brick press | 2 wood + 2 scrap | $20 | 1 soil → 2 bricks in 12 seconds |
-| 2 | Still | 3 wood + 3 scrap | $26 | 1 ingredient → 1 bottle in 25 seconds |
-| 3 | Toy workshop | 4 wood + 4 scrap | $32 | 1 wood → 1 toy in 20 seconds |
-| 5 | Gun press | 8 scrap | — | 4 scrap → 1 pop gun in 18 seconds |
-| 6 | Spa | 4 wood + 1 scrap | — | A 10-second hot soak |
-| 7 | Bone press | 2 wood + 2 scrap | — | 1 food → 1 bone in 6 seconds |
-| 9 | Chemist station | 2 wood + 2 scrap + 1 component | — | 1 alcoholic drink + 1 bone → 1 distraction charge in 12 seconds |
+| Station or item | Materials | Town key and price | Use |
+| --- | --- | --- | --- |
+| Workbench | 3 wood | — | One tool or kit in 5 seconds |
+| Storage bin | 3 wood | — | 48 items of mixed types, gear included |
+| Wrench | 2 scrap | — | Reusable for upgrades and connections |
+| Steam boiler | 6 scrap + 2 components | — | Supplies 6 power, gear included |
+| Brick press | 2 wood + 2 scrap | 1 · $20 | 1 soil → 2 bricks in 12 seconds |
+| Still | 3 wood + 3 scrap | 2 · $26 | 1 ingredient → 1 drink in 25 seconds |
+| Toy workshop | 4 wood + 4 scrap | 3 · $32 | 1 wood → 1 toy in 20 seconds |
+| Gun press | 8 scrap | — | 4 scrap → 1 pop gun in 18 seconds |
+| Spa | 4 wood + 1 scrap | — | F starts a 10-second soak |
+| Bone press | 2 wood + 2 scrap | — | 1 food → 1 bone in 6 seconds |
+| Chemist station | 2 wood + 2 scrap + 1 component | — | 1 alcoholic drink + 1 bone → 1 distraction charge in 12 seconds |
 
-Press F in the machine room to start a batch. At a still or bone press you can click the hand holding the ingredient you want. When both hands hold usable ingredients, choose one by clicking. At the chemist hold an alcoholic drink and a bone. A plain bottle from camp stock also works.
+### Making a batch
 
-Bricks and toys go straight into camp stock. Other products wait in the machine until someone with a free hand presses F. Teammates can collect each other's work. Raid demolition and cave-ins destroy the contents of affected rooms, including completed products. An older save with a running still produces one final plain bottle.
+1. Stand in the station room and press **F**. Choose a recipe if the station has several. Load ingredients from your hands, soil pockets or shared materials. You can also click a matching hand at a station to deposit that item before opening the panel.
+2. Hold **Space** or the work button for one batch. Releasing, closing the panel with F or Esc, or leaving pauses the job. Any teammate can pick up where you left off. The ingredients are charged once, when the batch starts. The clock keeps running while the panel is open.
+3. Click an item in either box to take one. Each machine holds 24 inputs and 12 finished items. Soil goes back in your pockets. Wood, scrap, bricks and toys return to camp stock. Keep a hand free for other items. To store a wrench in a bin, use its hand button inside the panel.
+
+### Power and conveyors
+
+- **Upgrade** — Hold a wrench and click its hand at a production station to fit a gear for **2 scrap** from camp stock. You can also fit the gear in the panel. It starts in automatic mode. Switch back to manual at any time with F to release power or finish a paused batch. The gear stays attached.
+- **Run a drive belt** — Click the wrench at one gear and then another. Each run needs a straight, clear passage on one floor spanning up to six rooms. Use each consecutive pair of gears to extend the line. Repeat a connection to remove it. K cancels your selection.
+- **Move items** — Press **Y** to switch the wrench between drive belts and conveyors. In conveyor mode, click the source first, then the destination. A conveyor moves one item every 1.25 seconds from a bin or workshop output into a bin or workshop input. Connect the source gear to power separately. A receiving machine requests up to two batches of its selected ingredients, even in manual mode. A full destination stops deliveries. Reverse a conveyor by removing the original connection first.
+- **Balance the line** — Each boiler provides 6 power without fuel. Each automatic station reserves 2 and each outgoing conveyor reserves 1, even while idle. If demand exceeds supply, every powered device on that line stops. Add another boiler to the line, switch a station to manual or remove a conveyor to restart. The panel shows total demand and supply.
+- **Protect your factory** — Closed bulkheads interrupt connections until reopened. Cave-ins and raids destroy affected machines, contents and crossing connections. Unaffected rooms keep their stock. The host saves recipes, boxes, upgrades, connections, deliveries in transit and unfinished batches. Older workshops load in manual mode with paid batches or completed items preserved.
+
+**Example** — Build a boiler, bin, still and second bin in a row. Fit a gear to the still. Connect the four gears with three drive belts. Select prison beer at the still. Switch to conveyors and connect the first bin to the still, then the still to the second bin. Load wheat into the first bin. The whole line uses 4 of the boiler’s 6 power. Collect the beer from the last bin and sell it in town.
 
 ### Five drinks
 
@@ -101,7 +116,7 @@ Press F to gather an ingredient. The farms are behind both village shops. Look f
 | Fruit | Woods or farms | Prison wine | $20 | Adds 21 seconds |
 | Raw sugar | Commandant’s office | Rum | $80 | Maximum wobble for a 45-second recovery |
 
-Click the bottle away from the trade counter and chemist to drink. The more time left, the harder it is to walk straight. Nut juice is alcohol-free. If several prisoners overdo it, start the spa with F and stay by the heated tub. The soak speeds up recovery and reduces personal heat. Wanted notices and roll call still stand.
+Click the bottle away from the trade counter, a bin and the chemist to drink. The more time left, the harder it is to walk straight. Nut juice is alcohol-free. If several prisoners overdo it, start the spa with F and stay by the heated tub. The soak speeds up recovery and reduces personal heat. Wanted notices and roll call still stand.
 
 ### Getting out of trouble
 
@@ -159,7 +174,7 @@ Each real second advances one game minute. Roll call is at 09:00 and 18:00, when
 
 During a search, camp patrols look farther and are more likely to notice disguised entrances. The outside handler sends Pepper and Mustard into the woods. Sneak to shorten your scent trail. Going underground leaves them at your last known surface position. A bark gives you a brief chance to click the hand holding a bone. The dogs can sniff out hidden exits and summon the handler to raid them. Checking everyone in recalls the dogs. An entrance they already found is still in danger.
 
-- F offers a bribe to Otto, Fritz or Bruno. Use F at the mess counter to take a bone, or press 9 away from the workbench to draw one from camp stock. Face Pickles and click the hand holding the bone. X whistles to distract patrols. Press 0 to draw a bottle from stock, then click that hand to drink. Good luck walking straight.
+- F offers a bribe to Otto, Fritz or Bruno. Use F at the mess counter to take a bone, or press 9 outside the station panel to draw one from camp stock. Face Pickles and click the hand holding the bone. X whistles to distract patrols. Press 0 to draw a bottle from stock, then click that hand to drink. Good luck walking straight.
 - Unbribed guards stop to stare, blow their whistle and sprint after you. Once wanted, you stay wanted until caught. Guards can raid a shaft you duck into. Taking the last support unseen still earns a timed report at the northeast office. Miss it and expect roll call.
 - On arrest your view fades to black and friends see you disappear. You wake in the Klink with a rubber ball for three minutes by default. Left click to throw, aim at a wall, then left click again to catch the rebound. Consecutive catches build a streak. A missed ball can be retrieved with left click and returns automatically after five seconds. A friend can post $6 bail at the jail door. You leave with a fresh spoon. Shared stock is safe.
 - The host controls the sentence. Set **Klink (seconds)** on the New Camp screen. Developers can change the default on the Camp node in the Godot Inspector. The exported variable `klink_seconds` defaults to 180. The camp save retains its own setting and each remaining sentence.
@@ -187,7 +202,7 @@ During a search, camp patrols look farther and are more likely to notice disguis
 - Once spotted, the guard heads down the ladder and blows a whistle twice. Watch the countdown. You have until the guard climbs out to get clear or close off the rest of your base. Covering that entrance or bribing the guard is too late.
 - Face an adjacent tunnel and press B to fit a closed camouflaged bulkhead for two planks. Press B from either side to open or close it for free. Keep the doorway clear. A closed hatch protects a vertical connection.
 - Demolition follows every connected passage and open ladder. A closed bulkhead or covered hatch blocks that route, but a loop around it can still expose your workshop. Braces protect against foot traffic only. Every reachable cell, loose item, machine, unfinished batch and adjoining door is lost. Anyone caught inside faces punishment. Shared inventory and rooms isolated from the raid survive.
-- Earlier camp saves still load. Old plank covers become the first disguise tier. Everyone in a co-op session needs 0.1.7.
+- Earlier camp saves still load. Old plank covers become the first disguise tier. Everyone in a co-op session needs 0.1.8.
 
 ## Music
 
@@ -195,14 +210,14 @@ Click Load Music at the title screen to choose a local MP3 up to 48 MB. The game
 
 ## Development
 
-Open project.godot in Godot 4.8 with the Compatibility renderer. Simulation, terrain edits, time, patrols, purchases and enforcement run on the host. Clients predict local walking and interpolate remote poses. ENet uses reliable control and terrain data plus compressed snapshots and separate input and proximity voice channels. This is a friends-only playtest.
+Open project.godot in Godot 4.8 with the Compatibility renderer. Simulation, terrain edits, time, patrols, purchases and enforcement run on the host. Clients predict local walking and interpolate remote poses. ENet uses reliable control and terrain data plus separate compressed snapshots for the camp and factory, input and proximity voice channels. This is a friends-only playtest.
 
 Use an isolated data directory to keep playtest saves separate from personal camps. On Linux run the following checks from the project folder.
 
 ```bash
 export XDG_DATA_HOME="$(mktemp -d)"
 godot --headless --editor --import
-for test in terrain_test tests/{new_camp,digging,economy,hands,perception,harvest_map,workshops,dizzy,camp,escape,bulkhead,raids,ladder,disguises,concealment,ball,intelligence,stealth,search_party,opportunities}
+for test in terrain_test tests/{new_camp,digging,economy,hands,perception,harvest_map,workshops,dizzy,drive,automation,factory_view,factory_ui,camp,escape,bulkhead,raids,ladder,disguises,concealment,ball,intelligence,stealth,search_party,opportunities}
 do
     godot --headless -s "$test.gd" || exit 1
 done

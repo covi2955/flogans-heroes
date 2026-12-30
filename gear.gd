@@ -70,6 +70,19 @@ func bulb(joint: Node3D, center: Vector3, size: Vector3, color: Color, tilt := V
 		rings.append(Vector4(height * size.y / 2, r*size.x, r*size.z, 0))
 	loft(joint, center, rings, color, 8, tilt)
 
+
+func parcel(holder: Node3D, center: Vector3) -> void:
+	# The same wrapped bundle shows stock in a tray, bin or in transit.
+	const STRING := Color("ffdc8a")
+	block(holder,center,Vector3(0.268,0.211,0.205),Color("bf7846"))
+	block(holder,center,Vector3(0.021,0.219,0.213),STRING)
+	block(holder,center,Vector3(0.276,0.223,0.02),STRING)
+	for side in [-1,1]:
+		var tag := center+Vector3(0.07,0.034,0.104*side)
+		block(holder,tag,Vector3(0.083,0.071,0.006),Color("ffebca"))
+		block(holder,tag+Vector3(0.014,0.011,0.004*side),Vector3(0.031,0.029,0.005),Color("b9352c"))
+
+
 func equipment(holder: Node3D, what: String) -> void:
 	const WOOD := Color("ad6034")
 	const IRON := Color("8692a4")
@@ -127,6 +140,8 @@ func equipment(holder: Node3D, what: String) -> void:
 			_newspaper(holder)
 		"pick":
 			_pick(holder)
+		"wrench":
+			_wrench(holder)
 		"rations":
 			_rations(holder)
 		"ammo":
@@ -145,6 +160,8 @@ func equipment(holder: Node3D, what: String) -> void:
 			_workshop_kit(holder, Color("de952f"), Vector3(0.31,0.174,0.145))
 		"chemist":
 			_workshop_kit(holder, Color("8e5eb7"), Vector3(0.345,0.184,0.161))
+		"boiler":
+			_workshop_kit(holder, Color("b46535"), Vector3(0.46,0.251,0.216))
 		"gun": _popper(holder)
 		"charge": _noisemaker(holder)
 		"component": _valve(holder)
@@ -337,6 +354,34 @@ func _workshop_kit(holder: Node3D, tint: Color, size: Vector3) -> void:
 		block(holder, face + Vector3.RIGHT * 0.045, Vector3(0.016,0.052,0.005), STENCIL)
 		for y in [-1, 1]:
 			block(holder, face + Vector3(0.064,0.026*y,0), Vector3(0.045,0.015,0.005), STENCIL)
+
+
+func _wrench(holder: Node3D) -> void:
+	const IRON := Color("566177")
+	const CHROME := Color("c2dce3")
+	const GRIP := Color("d8492b")
+	const BRASS := Color("ffc151")
+	loft(holder,Vector3.ZERO,[Vector4(-0.155,0.051,0.04,0),
+		Vector4(0.093,0.047,0.031,0),Vector4(0.244,0.069,0.042,0)],IRON,6)
+	loft(holder,Vector3.ZERO,[Vector4(-0.171,0.078,0.064,0),
+		Vector4(-0.152,0.071,0.057,0),Vector4(0.081,0.058,0.053,0),
+		Vector4(0.094,0.071,0.059,0)],GRIP)
+	for y in [-0.132,-0.108,0.073]:
+		loft(holder,Vector3(0,y,0),[Vector4(-0.005,0.074,0.059,0),
+			Vector4(0.005,0.074,0.059,0)],GRIP.darkened(0.35))
+	# Offset jaws and a striped brass thumb screw, visible in either hand.
+	var head := Vector3(0,0.244,0)
+	var tilt := Vector3(0,0,-0.31)
+	var axis := Basis.from_euler(tilt)
+	loft(holder,head,[Vector4(-0.046,0.07,0.043,0),Vector4(-0.004,0.158,0.059,0),
+		Vector4(0.045,0.165,0.062,0)],CHROME,6,tilt)
+	for side in [-1,1]:
+		var jaw := head+axis*Vector3(side*0.062,0,0)
+		loft(holder,jaw,[Vector4(0.028,0.047,0.058,0),Vector4(0.077,0.047,0.056,0),
+			Vector4(0.117+0.013*side,0.03,0.042,0)],CHROME if side==1 else IRON,4,tilt)
+	block(holder,head,Vector3(0.087,0.039,0.065),IRON.darkened(0.4),tilt)
+	for i in 5:
+		block(holder,head+axis*Vector3(0.015*(i-2),0,0),Vector3(0.011,0.028,0.077),BRASS,tilt)
 
 
 func _pick(holder: Node3D) -> void:

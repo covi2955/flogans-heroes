@@ -3,6 +3,7 @@ extends RefCounted
 ## wire format. Empty strings mean an empty hand, never an implicit tool.
 const Gear = preload("res://gear.gd")
 const NAMES := {
+	"wrench":"Wrench", "boiler":"Boiler kit",
 	"spoon":"Spoon", "shovel":"Shovel", "pick":"Pick", "bone":"Bone", "bottle":"Bottle",
 	"file":"Office packet", "dossier":"Large packet", "rations":"Ration pack", "ammo":"Ammo box",
 	"press":"Brick press kit", "still":"Still kit", "mill":"Toy workshop kit",
@@ -12,6 +13,7 @@ const NAMES := {
 	"nutjuice":"Nut juice", "moonshine":"Moonshine", "beer":"Prison beer", "wine":"Prison wine", "rum":"Rum"
 }
 const RISK := {
+	"wrench":30, "boiler":80,
 	"spoon":0, "shovel":35, "pick":75, "bone":0, "bottle":15,
 	"file":15, "dossier":40, "rations":5, "ammo":50, "press":45, "still":60, "mill":85,
 	"gunpress":90, "bonepress":55, "chemist":70, "spa":80, "gun":95, "charge":85,
@@ -57,6 +59,8 @@ static func give(p,item:String,slot:int=-1) -> bool:
 static func take(p,slot:int) -> String:
 	var item:String = p.state.hands[slot]
 	p.state.hands[slot] = ""
+	if item=="wrench":
+		p.state.erase("wiring")
 	if p.state.excavation.get("slot",-1)==slot:
 		p.state.excavation = {}
 	return item
@@ -183,7 +187,7 @@ func update_view():
 		gear.finish()
 		if entry.item=="gun":
 			holder.rotation.z = PI*0.5
-		elif entry.item in ["pick","shovel","spoon","bone","file","dossier","wheat"]:
+		elif entry.item in ["wrench","pick","shovel","spoon","bone","file","dossier","wheat"]:
 			holder.rotation.x = -PI*0.5
 		# Align even asymmetric held meshes with the floor after laying them down.
 		var bounds := AABB()

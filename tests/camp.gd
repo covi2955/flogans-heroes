@@ -1,5 +1,6 @@
 extends SceneTree
 ## Standalone headless test. Run with a disposable XDG_DATA_HOME.
+const SnapshotStream = preload("res://link.gd").SnapshotStream
 var g
 var p
 var failures = 0
@@ -36,7 +37,28 @@ func climb(direction:Vector2,limit:int=165):
 			break
 	g.set_move(1,Vector2.ZERO,0,p.tilt,false,false)
 
+func snapshot_stream():
+	var stream := SnapshotStream.new()
+	# Many machines with different timers force a multi-packet snapshot.
+	var jobs := {}
+	for i in 300:
+		jobs[Vector3i(i%12,-1,i/12)] = {"kind":"press","remaining":i*0.017}
+	var state := {"jobs":jobs,"links":[]}
+	var parts := SnapshotStream.encode(state)
+	var n := parts.size()
+	check(n>1,"large snapshots span several datagrams")
+	check(stream.accept(1,0,n,parts[0]).is_empty(),"partial frame waits")
+	check(stream.accept(2,n-1,n,parts.back()).is_empty(),"newer frame replaces a lost update")
+	check(stream.accept(1,0,n,parts[0]).is_empty(),"ignore late fragments")
+	check(stream.accept(2,n-1,n,parts.back()).is_empty(),"ignore duplicate fragments")
+	var decoded := {}
+	for i in range(n-2,-1,-1):
+		decoded = stream.accept(2,i,n,parts[i])
+	check(decoded==state,"reassemble a full snapshot in reverse order")
+	check(stream.accept(2,0,n,parts[0]).is_empty(),"do not replay a completed snapshot")
+
 func run():
+	snapshot_stream()
 	g = load("res://camp.tscn").instantiate()
 	g.save_path = "user://test-%d.save"%OS.get_process_id()
 	root.add_child(g)
@@ -105,11 +127,23 @@ func run():
 	g.inventory.give(p,"press")
 	act("right")
 	check(g.machines.has(room) and p.state.hands[1]=="" and g.stock.wood==5,"assemble press from its kit")
-	act("use")
-	check(g.machines[room].remaining>0,"press running")
-	g.machines[room].remaining=0.01
+	var soil:int = p.state.dirt
+	act("load_dirt")
+	act("recipe_goods")
+	var job:Dictionary = g.machines[room]
+	check(job.input.get("dirt",0)==1 and p.state.dirt==soil-1,"soil transferred into the press")
 	g.simulate(0.02)
-	check(g.stock.goods==2,"press output")
+	check(job.remaining==0 and job.output.is_empty(),"press waits for an operator")
+	act("work_start")
+	g.simulate(0.02)
+	check(job.remaining>0,"press running")
+	job.remaining = 0.01
+	g.simulate(0.02)
+	act("work_stop")
+	check(job.output.get("goods",0)==2 and g.stock.goods==0,"bricks wait in output box")
+	act("out_goods")
+	act("out_goods")
+	check(job.output.is_empty() and g.stock.goods==2,"transfer bricks for export")
 	trade_at("buyer")
 	check(g.stock.cash==8 and g.stock.goods==0,"sell two bricks")
 	act("shop_wood")
