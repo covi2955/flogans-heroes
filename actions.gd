@@ -1,0 +1,378 @@
+extends "res://simulation.gd"
+## Resolve all interactions from the current server-side pose and shared stock.
+func focus(p) -> String:
+	var best = 0.0
+	var found = ""
+	var origin = p.position + Vector3.UP*1.48
+	var forward = Vector3.FORWARD.rotated(Vector3.RIGHT,p.tilt).rotated(Vector3.UP,p.yaw)
+	if p.position.y < -0.55:
+		return ""
+	for id in world.props:
+		var prop = world.props[id]
+		var d = prop.pos-origin
+		if d.length() > (3.9 if prop.kind=="tower" else 3.05):
+			continue
+		var score = d.normalized().dot(forward) - d.length()*0.055
+		if score > maxf(best,0.36) and world.can_reach(id,origin):
+			best = score
+			found = id
+	for i in patrol.guards.size():
+		var g = patrol.guards[i]
+		var d = g.pos+Vector3.UP*(0.6 if g.dog else 1.45)-origin
+		if d.length()<3.4 and d.normalized().dot(forward)>maxf(best,0.45) and clear_line(origin,origin+d):
+			best = d.normalized().dot(forward)
+			found = "@"+str(i)
+	return found
+
+func describe(id:String) -> String:
+	if id.is_empty():
+		return ""
+	if id.begins_with("@"):
+		var g = patrol.guards[int(id.substr(1))]
+		if g.bribe>0:
+			return "%s  •  Distracted for %ds" % [g.label,ceili(g.bribe)]
+		return "E   Give Pickles a bone" if g.dog else "E   Bribe %s   $%d" % [g.label,5 if g.label=="Otto" else 8]
+	var prop = world.props[id]
+	if prop.max>0:
+		var left = prop.max - damage.get(id,0)
+		if left==0:
+			return prop.title+"   •   Wrecked"
+		return "E   Steal plank   /   %s   •   %s" % [prop.title,"LAST SUPPORT!" if left==1 else str(left)+" supports left"]
+	match prop.kind:
+		"stash": return "E   Take daily supplies" if stock.stash else "Supplies return at midnight"
+		"mess": return "E   Take a soup bone"
+		"duty": return "E   Report for extra duty"
+		"klink": return "E   Bail out a friend   $6"
+		"sign": return "TAB   Read the field book"
+		"buyer": return "E   Sell all bricks ($4) and toys ($12)"
+		"shop": return "E   5 planks $6    /    4   Shovel $18    /    5   Bottle $3"
+		"rescue": return "E   Carry the airman to safety"
+		"escape": return "E   Hand over airman   +$25"
+	return ""
+
+func shaft(p) -> Vector3i:
+	var here = terrain.cell_at(p.position)
+	var choices = [here]
+	if p.position.y < -0.65:
+		if p.tilt < -0.55:
+			choices.push_front(here+Vector3i.DOWN)
+		else:
+			choices.append(here+Vector3i.DOWN)
+	for cell in choices:
+		if terrain.cells.has(cell) and terrain.cells[cell].open:
+			return cell
+	# Allow a shaft to be reached from the rim as well.
+	var facing = Vector3.FORWARD.rotated(Vector3.UP,p.yaw)
+	var adjacent = terrain.cell_at(p.position + facing*1.45)
+	if adjacent != here and terrain.cells.has(adjacent) and terrain.cells[adjacent].open:
+		return adjacent
+	return Vector3i.ZERO
+
+func dig_target(p) -> Vector3i:
+	var here = terrain.cell_at(p.position)
+	if p.position.y>-0.65:
+		return here
+	if p.tilt > 0.68:
+		return here+Vector3i.UP
+	if p.tilt < -0.86:
+		return here+Vector3i.DOWN
+	var f = Vector3.FORWARD.rotated(Vector3.UP,p.yaw)
+	if absf(f.x)>absf(f.z):
+		return here+Vector3i(int(sign(f.x)),0,0)
+	return here+Vector3i(0,0,int(sign(f.z)))
+
+func can_open(cell:Vector3i) -> bool:
+	var spot = center(cell)
+	if absf(spot.x-12)<6.5 and absf(spot.z-9)<5:
+		return false
+	if absf(spot.x)==24 and absf(spot.z)<=18 or absf(spot.z)==18 and absf(spot.x)<=24:
+		return false
+	var query = PhysicsShapeQueryParameters3D.new()
+	query.shape = BoxShape3D.new()
+	query.shape.size = Vector3(1.72,1.67,1.72)
+	query.transform = Transform3D(Basis.IDENTITY,spot+Vector3.UP*0.88)
+	query.collision_mask = 1
+	return get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()
+
+func _dig(id,p):
+	var here = terrain.cell_at(p.position)
+	var target = dig_target(p)
+	var above = p.position.y > -0.65
+	var upward = not above and target.y>here.y
+	var open_top = above or target.y==0
+	if open_top and not can_open(here):
+		tell("Obstruction above. Try the middle of a clear floor.","error",id)
+		return
+	if (not open_top and not terrain.can_dig(target)) or (not above and not terrain.cells.has(here)):
+		tell("No firm footing here.","error",id)
+		return
+	if (upward and terrain.cells[here].open) or (not upward and terrain.cells.has(target) and (target.y==here.y and not above or terrain.cells[target].open)):
+		tell("Already dug. Look at a wall, floor or ceiling.","error",id)
+		return
+	if p.state.dirt>=8:
+		tell("Pockets full. G to scatter soil outside or feed a press.","error",id)
+		return
+	patrol.crime(p,48)
+	if p.state.jail>0:
+		return
+	patrol.noise(p.position,6.0 if stock.shovel else 3.2)
+	if upward:
+		if target.y<0:
+			terrain.dig(target,false)
+		terrain.dig(here,true)
+	else:
+		terrain.dig(target,above or target.y<here.y)
+	p.state.dirt += 1
+	p.state.busy = 0.34 if stock.shovel else 0.78
+	stock.dug += 1
+	dirty = true
+	tell("Fresh excavation   /   Right click to shore with one plank","dig",id)
+
+func _brace(id,p):
+	var cell = terrain.cell_at(p.position)
+	var target = dig_target(p)
+	if terrain.cells.has(target) and (not terrain.cells.has(cell) or terrain.cells[cell].braced):
+		cell = target
+	if not terrain.cells.has(cell) or terrain.cells[cell].braced:
+		tell("Stand in an unsupported tunnel first.","error",id)
+	elif stock.wood<1:
+		tell("Need one plank. E at a bunk, bench or tower.","error",id)
+	else:
+		stock.wood -= 1
+		terrain.brace(cell)
+		dirty = true
+		p.state.hand = "plank"
+		p.state.busy = 0.5
+		tell("Braced. Safe from foot traffic.","hammer",id)
+
+func _ladder(id,p,cell,cover):
+	if cell==Vector3i.ZERO:
+		tell("Move closer to an open shaft.","error",id)
+		return
+	var h = terrain.cells[cell]
+	if cover or h.hidden:
+		if not h.hidden and stock.wood<1:
+			tell("Need a plank to cover the opening.","error",id)
+			return
+		stock.wood += 1 if h.hidden else -1
+		terrain.cover(cell,not h.hidden)
+		dirty = true
+		tell("Shaft concealed." if h.hidden else "Cover lifted. Plank recovered.","wood",id)
+		return
+	var up = p.position.y < cell.y*3+1.5
+	var dest = Vector3(cell)*3
+	if up:
+		dest += Vector3.UP*3
+	# Pick a clear ledge around the ladder, including multi-voxel shafts.
+	var query = PhysicsShapeQueryParameters3D.new()
+	query.shape = CapsuleShape3D.new()
+	query.shape.height = 1.75
+	query.shape.radius = 0.32
+	query.collision_mask = 1
+	for direction in [Vector3.LEFT,Vector3.BACK,Vector3.RIGHT,Vector3.FORWARD,Vector3.ZERO]:
+		var spot = dest + direction*1.28
+		query.transform = Transform3D(Basis.IDENTITY,spot+Vector3.UP*0.95)
+		if get_world_3d().direct_space_state.intersect_shape(query,1).is_empty():
+			p.warp(spot+Vector3.UP*0.065)
+			tell("Up you go!" if up else "Going down.","ladder",id)
+			return
+	tell("Blocked landing.","error",id)
+
+func _build(id,p,kind):
+	var cell = terrain.cell_at(p.position)
+	var recipe = RECIPES[kind]
+	if p.position.y> -1 or not terrain.cells.has(cell) or not terrain.cells[cell].braced or terrain.cells[cell].open or machines.has(cell):
+		tell("Build in a braced underground room without a ladder.","error",id)
+	elif stock.wood<recipe.cost:
+		tell("Need %d planks."%recipe.cost,"error",id)
+	else:
+		stock.wood -= recipe.cost
+		machines[cell] = {"kind":kind,"remaining":0.0}
+		tell(recipe.title+" built. E to start a batch.","hammer")
+
+func _work(id,p,job):
+	if job.remaining>0:
+		tell("Already running.","error",id)
+		return
+	if job.kind=="press":
+		if p.state.dirt<1:
+			tell("Dig up some soil for the press.","error",id)
+			return
+		p.state.dirt -= 1
+	elif job.kind=="mill":
+		if stock.wood<1:
+			tell("Need a plank for the toy.","error",id)
+			return
+		stock.wood -= 1
+	job.remaining = float(RECIPES[job.kind].time)
+	patrol.noise(p.position,7.0)
+	tell("Production started.","hammer",id)
+
+func _bribe(id,p,g):
+	var cost = 5 if g.label=="Otto" else 8
+	if g.bribe>0:
+		return
+	if g.dog:
+		if stock.bones<1:
+			tell("Try the mess hall for a bone.","error",id)
+			return
+		stock.bones -= 1
+		p.state.hand = "bone"
+	elif stock.cash<cost:
+		tell("Short on cash. Sell goods north of camp.","error",id)
+		return
+	else:
+		stock.cash -= cost
+	g.bribe = 70.0 if g.dog else 55.0
+	g.alert = 0.0
+	g.shock = 0.0
+	p.state.heat = 0.0
+	raise_alarm(-18)
+	tell(g.label+" has suddenly forgotten everything.","bark" if g.dog else "coin")
+
+func _buy(id,key):
+	var cost = {"use":6,"shovel":18,"bottle":3}[key]
+	if key=="shovel" and stock.shovel:
+		return
+	if stock.cash<cost:
+		tell("Not enough money.","error",id)
+		return
+	stock.cash -= cost
+	match key:
+		"use": stock.wood += 5
+		"shovel": stock.shovel = true
+		"bottle": stock.booze += 1
+	tell("Purchase added to shared stock.","coin")
+
+func _prop(id,p,what):
+	var prop = world.props[what]
+	if prop.max>0:
+		var count = damage.get(what,0)
+		if count>=prop.max:
+			return
+		stock.wood += 1
+		damage[what] = count+1
+		world.set_damage(what,count+1)
+		p.state.hand = "plank"
+		p.state.busy = 0.6
+		dirty = true
+		if count+1==prop.max:
+			tell(prop.title+" collapsed!","collapse")
+			punish(p,"Structural vandalism")
+		else:
+			tell("One plank liberated.","wood",id)
+			patrol.noise(p.position,4.0)
+			patrol.crime(p,34)
+		return
+	match prop.kind:
+		"stash":
+			if stock.stash:
+				stock.wood += 3
+				stock.stash = false
+				tell("Three planks. Nobody saw a thing.","wood")
+		"mess":
+			if stock.bones_at>clock.elapsed:
+				tell("Next soup bone in %ds"%ceili(stock.bones_at-clock.elapsed),"error",id)
+			else:
+				stock.bones += 1
+				stock.bones_at = clock.elapsed+30
+				tell("Bone secured. Find Pickles.","bark",id)
+		"duty":
+			if p.state.duty>0:
+				p.state.duty = 0
+				p.state.heat = 0
+				raise_alarm(-20)
+				tell(p.state.name+" reported for duty.","whistle")
+			else:
+				tell("No extra duty today.","ping",id)
+		"klink":
+			for friend in players.values():
+				if friend.state.jail>0 and stock.cash>=6:
+					stock.cash -= 6
+					friend.state.jail = 0.1
+					return
+			tell("Bail needs $6 and a guilty friend.","error",id)
+		"shop": _buy(id,"use")
+		"buyer":
+			var money = 4*stock.goods + 12*stock.toys
+			stock.goods = 0
+			stock.toys = 0
+			stock.sales += money
+			stock.cash += money
+			tell("Export receipts   +$%d"%money,"coin")
+		"rescue":
+			if can_rescue():
+				p.state.rescued = true
+				tell("Airman aboard! Take him north to the resistance.","ping")
+			else:
+				tell("No one waiting for extraction.","error",id)
+		"escape":
+			if p.state.rescued:
+				stock.cash += 25
+				stock.rescues += 1
+				p.state.rescued = false
+				stock.next_pow = clock.elapsed+60
+				tell("Airman safe! The resistance paid $25.","coin")
+			else:
+				tell("Pick up an airman beside the barracks.","ping",id)
+		"sign": tell("Hold Tab for your field book.","ping",id)
+
+func can_rescue():
+	return clock.elapsed>=stock.next_pow and not players.values().any(func(p): return p.state.rescued)
+
+func act(id:int,key:String):
+	if not players.has(id):
+		return
+	var p = players[id]
+	var s = p.state
+	if s.jail>0 or s.busy>0:
+		return
+	s.busy = 0.23
+	var here = terrain.cell_at(p.position)
+	match key:
+		"use":
+			var what = focus(p)
+			if what.begins_with("@"):
+				_bribe(id,p,patrol.guards[int(what.substr(1))])
+			elif what!="":
+				_prop(id,p,what)
+			elif p.position.y < -1 and machines.has(here):
+				_work(id,p,machines[here])
+			else:
+				_ladder(id,p,shaft(p),false)
+		"dig": _dig(id,p)
+		"brace": _brace(id,p)
+		"cover": _ladder(id,p,shaft(p),true)
+		"climb": _ladder(id,p,shaft(p),false)
+		"press","still","mill": _build(id,p,key)
+		"shovel","bottle":
+			if focus(p)=="shop":
+				_buy(id,key)
+		"drink":
+			if stock.booze<1:
+				tell("Out of spirits. Build a still.","error",id)
+				return
+			stock.booze -= 1
+			s.drunk = minf(45,s.drunk+26)
+			s.hand = "bottle"
+			s.busy = 1.0
+			tell("Perfectly shober.","drink",id)
+		"jump":
+			if p.is_on_floor():
+				p.velocity.y = 5.8
+		"scatter":
+			if p.position.y< -0.5 or s.dirt==0:
+				tell("Take your soil to the surface first.","error",id)
+			else:
+				s.dirt = 0
+				s.hand = "dirt"
+				tell("Trouser load distributed.","dig",id)
+				patrol.crime(p,28)
+		"whistle":
+			patrol.noise(p.position,17)
+			s.busy = 1.0
+			tell(s.name+" whistled. Here they come!","whistle")
+		"surrender":
+			punish(p,"Turned in")
+			if s.jail<=0:
+				p.warp(world.release_pos)

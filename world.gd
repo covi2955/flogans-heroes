@@ -1,0 +1,713 @@
+extends Node3D
+## Deterministic scenery and physical props shared by every peer.
+## Camp buildings use local +Z for the front. Only damaged parts animate.
+
+const BEAM := Color("714332")
+const PLANK := Color("b8713c")
+const LIGHT := Color("dc9952")
+const IRON := Color("3d484c")
+const CANVAS := Color("fff1c6")
+const GREEN := Color("437873")
+const BLUE := Color("377091")
+const RED := Color("c34d39")
+const GOLD := Color("ffbd3b")
+const INK := Color("283540")
+const UP := Vector3.UP
+const RIGHT := Vector3.RIGHT
+const OUT := Vector3.BACK
+
+var props: Dictionary = {}
+var jail := Vector3(12, 0.1, 9)
+var release_pos := Vector3(12, 0.1, 3)
+var _structures: Dictionary = {}
+var _batches: Dictionary = {}
+var _meshes: Dictionary = {}
+var _random := RandomNumberGenerator.new()
+
+
+func build() -> void:
+	_random.seed = 7305
+	_meshes = {
+		"box": BoxMesh.new(), "pole": _frustum(12, 1.0), "pine": _frustum(9, 0.0),
+		"roof": _frustum(4, 0.0), "rock": _frustum(8, 0.45),
+	}
+	for mesh in _meshes.values():
+		var mat := StandardMaterial3D.new()
+		mat.vertex_color_use_as_albedo = true
+		mat.vertex_color_is_srgb = true
+		mat.roughness = 0.93
+		if mesh is ArrayMesh:
+			mesh.surface_set_material(0, mat)
+		else:
+			mesh.material = mat
+	_landscape()
+	_fence()
+	_building("barracks", "BARRACKS   01", -12, 9, BLUE)
+	_building("mess", "MESS HALL", -12, -9, RED)
+	_building("klink", "THE KLINK", 12, 9, IRON)
+	_building("office", "DUTY OFFICE", 12, -9, GREEN)
+	_yard()
+	_village()
+	for sx in [-1, 1]:
+		for sz in [-1, 1]:
+			_tower(sx, sz)
+	_flush()
+
+
+# One instance batch per shape per sector. Uniform vertex colors and flat faces
+# keep the silhouettes distinct even on machines without antialiasing.
+func _frustum(sides: int, top: float) -> ArrayMesh:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	surface.set_smooth_group(-1)
+	for i in sides:
+		var angle := (float(i) + 0.5) * TAU / sides
+		var next := angle + TAU / sides
+		var a := 0.5 * Vector3(cos(angle), 0, sin(angle))
+		var b := 0.5 * Vector3(cos(next), 0, sin(next))
+		var lo := -UP * 0.5
+		var hi := UP * 0.5
+		for v in [lo, b + lo, a + lo, a + lo, b + lo, a * top + hi]:
+			surface.add_vertex(v)
+		if top > 0:
+			for v in [hi, a * top + hi, b * top + hi, a * top + hi, b + lo, b * top + hi]:
+				surface.add_vertex(v)
+	surface.generate_normals()
+	return surface.commit()
+
+
+func _group(parent: Node3D, at: Vector3, yaw := 0.0) -> Node3D:
+	var n := Node3D.new()
+	parent.add_child(n)
+	n.position = at
+	n.rotation.y = yaw
+	return n
+
+
+func _shape(n: Node3D, kind: String, p: Vector3, size: Vector3, col: Color, rot := Basis.IDENTITY) -> void:
+	if not _batches.has(n):
+		_batches[n] = {}
+	if not _batches[n].has(kind):
+		_batches[n][kind] = []
+	_batches[n][kind].append([Transform3D(rot.scaled_local(size), p), col])
+
+
+func _box(n: Node3D, p: Vector3, size: Vector3, col: Color, rot := Basis.IDENTITY) -> void:
+	_shape(n, "box", p, size, col, rot)
+
+
+func _line(n: Node3D, start: Vector3, end: Vector3, width: float, col: Color, depth := 0.0) -> void:
+	var d := end - start
+	_box(n, (start + end) * 0.5, Vector3(width, d.length(), depth if depth else width), col, Basis(Quaternion(UP, d.normalized())))
+
+
+func _flush() -> void:
+	for n in _batches:
+		for kind in _batches[n]:
+			var records: Array = _batches[n][kind]
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = true
+			mm.mesh = _meshes[kind]
+			mm.instance_count = records.size()
+			for i in records.size():
+				mm.set_instance_transform(i, records[i][0])
+				mm.set_instance_color(i, records[i][1])
+			var instance := MultiMeshInstance3D.new()
+			instance.multimesh = mm
+			n.add_child(instance)
+	_batches.clear()
+
+
+func _solid(n: Node3D, p: Vector3, size: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	n.add_child(body)
+	body.position = p
+	var hit := CollisionShape3D.new()
+	hit.shape = BoxShape3D.new()
+	hit.shape.size = size
+	body.add_child(hit)
+	return body
+
+
+func _shade(col: Color, scale := 0.13) -> Color:
+	return col.darkened(_random.randf_range(-scale, scale))
+
+
+func _text(n: Node3D, p: Vector3, words: String, height: float, col := CANVAS, yaw := 0.0) -> void:
+	var label := Label3D.new()
+	n.add_child(label)
+	label.position = p
+	label.rotation.y = yaw
+	label.font_size = 64
+	label.pixel_size = height / 64
+	label.text = words
+	label.modulate = col
+	label.outline_size = 5
+	label.outline_modulate = col.darkened(0.4)
+	label.double_sided = false
+	label.visibility_range_end = 54
+
+
+func _plaque(n: Node3D, p: Vector3, words: String, size: float, col: Color) -> void:
+	var w := size * (0.66 * words.length() + 1.3)
+	_box(n, p, Vector3(w, size * 1.55, 0.14), CANVAS)
+	_box(n, p + OUT * 0.05, Vector3(w - 0.08, size * 1.55 - 0.08, 0.08), col)
+	_text(n, p + OUT * 0.1, words, size)
+	for side in [-1, 1]:
+		_box(n, p + OUT * 0.09 + RIGHT * (w * 0.5 - 0.11) * side, Vector3.ONE * 0.045, IRON)
+
+
+func _register(id: String, kind: String, p: Vector3, title: String, limit := 0) -> void:
+	props[id] = {"kind": kind, "pos": p, "title": title, "max": limit}
+
+
+func can_reach(id: String, eye: Vector3) -> bool:
+	# Destructible targets sit inside their physics bodies. Only ignore the
+	# target's own collider, never a nearby wall or another piece of furniture.
+	var ray := PhysicsRayQueryParameters3D.create(eye, props[id].pos, 1)
+	if _structures.has(id):
+		ray.exclude = [_structures[id].hit.get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+
+func _landscape() -> void:
+	for sector in 12:
+		var sector_root := _group(self, Vector3.ZERO)
+		for i in 5:
+			var a := (sector + _random.randf()) * TAU / 12
+			var p := Vector3(cos(a), 0, sin(a)) * _random.randf_range(94, 121)
+			var h := _random.randf_range(23, 47)
+			var w := h * _random.randf_range(1.3, 2)
+			var rot := Basis(UP, _random.randf())
+			_shape(sector_root, "pine", p + UP * (h * 0.5 - 3), Vector3(w, h, w), _shade(Color("628794")), rot)
+			_shape(sector_root, "pine", p + UP * (h * 0.875 - 2.96), Vector3(w * 0.251, h * 0.25, w * 0.251), CANVAS, rot)
+		for i in 32:
+			var a := (sector + _random.randf()) * TAU / 12
+			var dir := Vector3(cos(a), 0, sin(a))
+			var p := dir * _random.randf_range(36, 78)
+			if p.z < 0 and absf(p.x) < 21 and p.z > -55:
+				continue
+			_fir(sector_root, p, _random.randf_range(4, 12))
+	for i in 95:
+		var p := Vector3(_random.randf_range(-55, 55), 0, _random.randf_range(-55, 55))
+		if (absf(p.x) < 27 and absf(p.z) < 21) or (absf(p.x) < 16 and p.z < 0):
+			continue
+		var size := _random.randf_range(0.4, 2.4)
+		_shape(self, "rock", p, Vector3(size, size * 0.65, size * 0.77), _shade(Color("86918a")), Basis(OUT, _random.randf_range(-0.3, 0.3)))
+		if size > 1.4:
+			_solid(self, p, Vector3(size * 0.57, size * 0.52, size * 0.5))
+
+
+func _fir(n: Node3D, p: Vector3, h: float) -> void:
+	_shape(n, "pole", p + UP * h * 0.26, Vector3(0.07, 0.52, 0.07) * h, BEAM)
+	for i in 3:
+		var w := 0.49 - i * 0.094
+		var tint := [Color("325d51"), Color("487657"), Color("60944f")][i] as Color
+		_shape(n, "pine", p + UP * h * (0.41 + 0.2 * i), Vector3(w, 0.45, w) * h, _shade(tint), Basis(UP, _random.randf()))
+	if absf(p.x) <= 60 and absf(p.z) <= 60:
+		_solid(n, p + UP * h * 0.26, Vector3(0.06, 0.52, 0.06) * h)
+
+
+func _fence() -> void:
+	for face in 4:
+		var yaw := PI * 0.5 * face
+		var length := 48 if face % 2 == 0 else 36
+		var n := _group(self, Basis(UP, yaw) * OUT * (18 if length == 48 else 24), yaw)
+		_solid(n, UP * 1.45, Vector3(length + 0.2, 3.5, 0.3))
+		for x in range(-length / 2, length / 2 + 1, 3):
+			_box(n, Vector3(x, 1.22, 0), Vector3(0.24, 2.52, 0.24), _shade(PLANK))
+			_box(n, Vector3(x, 2.5, 0), Vector3(0.28, 0.12, 0.28), BEAM)
+			if x == length / 2:
+				continue
+			for y in [0.48, 1.16, 1.8]:
+				_box(n, Vector3(x + 1.5, y, 0.08), Vector3(3.01, 0.18, 0.12), _shade(LIGHT))
+			for y in [2.09, 2.3]:
+				_box(n, Vector3(x + 1.5, y, 0), Vector3(3, 0.031, 0.031), IRON)
+				for dx in [0.75, 2.25]:
+					_box(n, Vector3(x + dx, y, 0), Vector3(0.032, 0.18, 0.032), IRON, Basis(OUT, 0.48))
+	var gate := _group(self, Vector3(0, 0, -17.75))
+	for side in [-1, 1]:
+		for i in 8:
+			_box(gate, Vector3((i + 0.5) * 0.37 * side, 1.28, 0), Vector3(0.35, 2.56, 0.15), _shade(BEAM))
+		_line(gate, Vector3(0, 0.2, 0.1), Vector3(2.9 * side, 2.4, 0.1), 0.18, PLANK)
+		_box(gate, Vector3(3.1 * side, 1.95, 0), Vector3(0.36, 3.9, 0.36), PLANK)
+		_lamp(gate, Vector3(3.1 * side, 4.05, 0))
+	_box(gate, UP * 3.46, Vector3(7, 0.23, 0.23), BEAM)
+	_plaque(gate, Vector3(0, 3.46, 0.15), "CAMP   47", 0.55, GREEN)
+	_plaque(gate, Vector3(0, 1.31, 0.24), "NO EXIT", 0.27, RED)
+
+
+func _lamp(n: Node3D, p: Vector3) -> void:
+	_shape(n, "pole", p, Vector3(0.24, 0.36, 0.24), Color("ffe8a2"))
+	_shape(n, "rock", p + UP * 0.215, Vector3(0.41, 0.13, 0.41), IRON)
+	_shape(n, "pole", p - UP * 0.18, Vector3(0.3, 0.075, 0.3), IRON)
+
+
+func _roof(n: Node3D, y: float, tint: Color) -> void:
+	for side in [-1, 1]:
+		var angle: float = 0.37 * side
+		var rot := Basis(RIGHT, angle)
+		for i in 14:
+			var p := Vector3((i - 6.5) * 0.93, y + 0.97, side * 2.47)
+			_box(n, p, Vector3(0.92, 0.18, 5.35), _shade(tint, 0.075), rot)
+			_box(n, p + RIGHT * 0.45 + UP * 0.085, Vector3(0.058, 0.084, 5.35), tint.lightened(0.12), rot)
+		for end in [-1, 1]:
+			_box(n, Vector3(end * 6.5, y + 0.87, side * 2.47), Vector3(0.16, 0.3, 5.4), BEAM, rot)
+		_box(n, Vector3(0, y - 0.1, 4.88 * side), Vector3(13.1, 0.28, 0.2), BEAM)
+		for i in 8:
+			_box(n, Vector3(side * 5.95, y + 0.1 + i * 0.22, 0), Vector3(0.15, 0.225, 9.34 - i * 1.1), _shade(PLANK))
+	_box(n, UP * (y + 1.97), Vector3(13.2, 0.22, 0.38), tint.lightened(0.15))
+	_box(n, Vector3(4, y + 1.72, 1.5), Vector3(0.65, 1.72, 0.65), RED)
+	_box(n, Vector3(4, y + 2.55, 1.5), Vector3(0.85, 0.23, 0.85), BEAM)
+	for x in [-5.8, -3.4, 0, 3.4, 5.8]:
+		_box(n, Vector3(x, y - 0.1, 0), Vector3(0.22, 0.24, 9), BEAM)
+		for end in [-1, 1]:
+			_line(n, Vector3(x, y - 0.1, 4.2 * end), Vector3(x, y + 1.77, 0), 0.16, BEAM)
+		_box(n, Vector3(x, y + 0.7, 0), Vector3(0.16, 1.6, 0.16), BEAM)
+
+
+func _building(id: String, title: String, x: float, z: float, tint: Color, town := false) -> Node3D:
+	var n := _group(self, Vector3(x, 0, z), PI if z > 0 else 0.0)
+	n.name = id
+	var wood := Color("e0b982") if town else PLANK
+	var prison := id == "klink"
+	_roof(n, 3.4, RED if town else Color("46646b"))
+	# Side walls, corner uprights and sill trim
+	for s in [-1, 1]:
+		_solid(n, Vector3(5.95 * s, 1.68, 0), Vector3(0.2, 3.5, 9))
+		for i in 12:
+			_box(n, Vector3(5.95 * s, 0.14 + i * 0.28, 0), Vector3(0.17, 0.282, 9), _shade(wood))
+		for j in [-4.42, -1.5, 1.5, 4.42]:
+			_box(n, Vector3(5.95 * s, 1.68, j), Vector3(0.32, 3.4, 0.29), BEAM)
+		for y in [0.2, 3.12]:
+			_box(n, Vector3(5.95 * s, y, 0), Vector3(0.29, 0.26, 9), BEAM)
+	# Each wall has two open casements
+	for face in [-1, 1]:
+		var wall := _group(n, OUT * 4.43 * face, 0.0 if face > 0 else PI)
+		for side in [-1, 1]:
+			var section := _group(wall, RIGHT * 3.5 * side)
+			for i in 12:
+				var y := 0.14 + i * 0.28
+				if i >= 4 and i < 9:
+					for a in [-1, 1]:
+						_box(section, Vector3(a * 1.735, y, 0), Vector3(1.45, 0.281, 0.17), _shade(wood))
+				else:
+					_box(section, Vector3(0, y, 0), Vector3(4.92, 0.281, 0.17), _shade(wood))
+			_solid(section, UP * 0.54, Vector3(4.96, 1.12, 0.2))
+			_solid(section, UP * 2.95, Vector3(4.96, 0.87, 0.2))
+			for a in [-1, 1]:
+				_solid(section, Vector3(a * 1.735, 1.82, 0), Vector3(1.46, 1.4, 0.2))
+				_box(section, Vector3(a * 1.02, 1.82, 0), Vector3(0.15, 1.57, 0.23), BEAM)
+				_box(section, Vector3(a * 1.59, 1.82, 0.15), Vector3(0.85, 1.46, 0.11), _shade(tint))
+				for k in 5:
+					_box(section, Vector3(a * 1.59, 1.35 + k * 0.23, 0.214), Vector3(0.74, 0.145, 0.075), tint.lightened(0.1), Basis(RIGHT, -0.2))
+			for y in [1.12, 2.52]:
+				_box(section, UP * y, Vector3(2.34, 0.14, 0.33), BEAM)
+			_box(section, Vector3(0, 1.07, -0.18), Vector3(2.26, 0.11, 0.37), LIGHT)
+			for k in range(-3, 4):
+				if prison or k == 0:
+					_box(section, Vector3(k * 0.29, 1.82, 0), Vector3(0.069, 1.43, 0.069), IRON if prison else BEAM)
+			_box(section, UP * 1.84, Vector3(2.02, 0.055, 0.055), BEAM)
+			if prison:
+				_solid(section, UP * 1.82, Vector3(2.02, 1.42, 0.1))
+			_box(wall, Vector3(side * 1.06, 1.68, 0), Vector3(0.22, 3.37, 0.31), BEAM)
+			for y in [0.21, 1.07, 2.53]:
+				_box(wall, Vector3(side * 1.064, y, -0.157), Vector3(0.057, 0.056, 0.015), IRON)
+			_box(section, UP * 0.2, Vector3(5, 0.27, 0.26), BEAM)
+		if face < 0 or prison:
+			_solid(wall, UP * 1.65, Vector3(2.1, 3.4, 0.2))
+			for i in 8:
+				_box(wall, Vector3((i - 3.5) * 0.25, 1.65, 0), Vector3(0.247, 3.36, 0.17), _shade(tint if face > 0 else wood))
+			if face > 0:
+				for y in [0.38, 1.2, 2.16]:
+					_box(wall, UP * y + OUT * 0.08, Vector3(1.94, 0.21, 0.18), IRON.darkened(0.3))
+				_box(wall, Vector3(0.65, 1.02, 0.21), Vector3(0.28, 0.2, 0.15), GOLD)
+		else:
+			_box(wall, UP * 2.96, Vector3(2.1, 0.8, 0.21), BEAM)
+			_solid(wall, UP * 2.96, Vector3(2.1, 0.8, 0.22))
+		if face > 0:
+			if not town:
+				_plaque(wall, Vector3(0, 2.82, 0.28), title, 0.39, tint)
+			_lamp(wall, Vector3(-1.28, 2.05, 0.36))
+	_lamp(n, UP * 2.78)
+	var glow := OmniLight3D.new()
+	n.add_child(glow)
+	glow.position = UP * 2.58
+	glow.omni_range = 7.6
+	glow.light_energy = 1.35
+	glow.light_color = Color("ffe0ad")
+	if not town:
+		_furnish(id, n)
+	return n
+
+
+func _furnish(id: String, n: Node3D) -> void:
+	match id:
+		"barracks":
+			for x in [-15.6, -8.4]:
+				for z in [9.2, 12.1]:
+					_bed(Vector3(x, 0, z), -1 if x < -12 else 1)
+			_barrack_front()
+		"klink":
+			_register("klink", "klink", Vector3(12, 1, 4.28), "The Klink")
+			_table(n, Vector3(4.4, 0, -2.6), 1.7, 0.72)
+			for k in 11:
+				_box(n, Vector3(-2.0 + k * 0.134, 1.67, -4.316), Vector3(0.03, 0.27, 0.024), CANVAS)
+				if k % 4 == 3:
+					_box(n, Vector3(-2.2 + k * 0.134, 1.67, -4.3), Vector3(0.64, 0.028, 0.024), CANVAS, Basis(OUT, 0.36))
+			_plaque(n, Vector3(0, 2.3, -4.25), "ENJOY YOUR STAY", 0.25, RED)
+			_shape(n, "pole", Vector3(3.9, 1.03, -2.56), Vector3(0.17, 0.22, 0.17), IRON)
+		"mess":
+			_register("mess", "mess", Vector3(-12, 1.12, -7), "Mess counter")
+			_table(n, Vector3(0, 0, 2), 3.1, 0.95)
+			_table(n, Vector3(0, 0, -3.3), 5.1, 0.88)
+			_plaque(n, Vector3(0, 0.72, 2.53), "BONES", 0.23, RED)
+			for x in [-1.96, -1.1, 0.0, 1.1, 1.96]:
+				_pot(n, Vector3(x, 0.92, -3.3))
+			_pot(n, Vector3(0.93, 0.92, 2))
+			for x in [-0.83, -0.22]:
+				_box(n, Vector3(x, 1, 2), Vector3(0.46, 0.092, 0.1), CANVAS)
+				for s in [-1, 1]:
+					for k in [-1, 1]:
+						_shape(n, "pole", Vector3(x + s * 0.216, 1, 2 + k * 0.063), Vector3.ONE * 0.15, CANVAS)
+			for side in [-1, 1]:
+				_table(n, Vector3(side * 4.2, 0, 0), 1.25, 4.1)
+				_barrel(n, Vector3(side * 4.71, 0, -3.32))
+		"office":
+			_register("duty", "duty", Vector3(12, 1.14, -7), "Extra duty")
+			_table(n, Vector3(0, 0, 2), 2.66, 1)
+			_plaque(n, Vector3(0, 0.73, 2.52), "SIGN IN", 0.21, GREEN)
+			for dx in [-0.89, -0.66, -0.43]:
+				_box(n, Vector3(dx, 1.18, 2), Vector3(0.2, 0.5, 0.32), _shade(BLUE))
+				_box(n, Vector3(dx, 1.23, 2.17), Vector3(0.16, 0.087, 0.022), CANVAS)
+			_box(n, Vector3(0.15, 0.94, 2.18), Vector3(0.54, 0.057, 0.38), CANVAS, Basis(UP, 0.11))
+			_lamp(n, Vector3(0.97, 1.15, 2))
+			_box(n, Vector3(0, 1.8, -4.28), Vector3(4.26, 2.3, 0.16), BEAM)
+			_box(n, Vector3(0, 1.8, -4.17), Vector3(4, 2.05, 0.08), CANVAS)
+			for side in [-1, 1]:
+				for i in [-1, 1]:
+					_box(n, Vector3(side * 0.99, 1.8 + i * 0.47, -4.11), Vector3(1, 0.67, 0.02), _tint_for_map(side, i))
+				_crate(n, Vector3(side * 4.8, 0, -3.4), PLANK)
+				_crate(n, Vector3(side * 4.8, 0.84, -3.4), GREEN, false)
+
+
+func _barrack_front() -> void:
+	var locker := _group(self, Vector3(-9.72, 0, 5.98), -0.26)
+	_crate(locker, Vector3.ZERO, GREEN)
+	_plaque(locker, Vector3(0, 0.4, 0.54), "SUPPLIES", 0.17, GREEN)
+	_register("stash", "stash", Vector3(-9.72, 0.9, 5.98), "Supply chest")
+	var board := _group(self, Vector3(-13.84, 0, 4.74))
+	_box(board, UP * 1.71, Vector3(1.22, 1.51, 0.12), BEAM)
+	_box(board, UP * 1.71 + OUT * 0.063, Vector3(1.13, 1.42, 0.04), GREEN)
+	_text(board, Vector3(0, 2.19, 0.102), "CAMP RULES", 0.137)
+	_box(board, Vector3(0, 2.058, 0.101), Vector3(0.91, 0.014, 0.014), CANVAS)
+	for i in 2:
+		var page := _group(board, Vector3(0.26 * (2 * i - 1), 1.64, 0.103))
+		page.rotation.z = 0.11 if i else -0.19
+		_box(page, Vector3.ZERO, Vector3(0.41, 0.61, 0.025), CANVAS)
+		_shape(page, "pole", Vector3(0, 0.25, 0.04), Vector3(0.064, 0.069, 0.064), RED, Basis(RIGHT, PI / 2))
+		for j in 5:
+			_box(page, Vector3(0, 0.14 - j * 0.084, 0.017), Vector3(0.25 if j % 2 else 0.31, 0.026, 0.011), BEAM)
+	_register("sign", "sign", Vector3(-13.84, 1.7, 4.87), "Camp rules")
+	var frame := _group(self, Vector3(-12, 0, 4.82))
+	_plaque(frame, UP * 2.85, "MIND THE FLOOR", 0.17, BLUE)
+	_box(frame, Vector3(1.8, 1.83, 0), Vector3(1.16, 0.17, 0.13), BEAM)
+	for i in 3:
+		var x := 1.42 + i * 0.38
+		_shape(frame, "pole", Vector3(x, 1.83, 0.107), Vector3(0.078, 0.22, 0.078), GOLD, Basis(RIGHT, PI / 2))
+		if i != 1:
+			var hat := _group(frame, Vector3(x, 1.847, 0.21))
+			hat.rotation.z = -0.21 if i else 0.3
+			hat.rotation.x = -0.29
+			_shape(hat, "pole", Vector3.ZERO, Vector3(0.335, 0.16, 0.36), BLUE)
+			_shape(hat, "pole", Vector3(0, -0.055, 0.14), Vector3(0.34, 0.031, 0.31), INK)
+			_box(hat, Vector3(0, 0.016, 0.17), Vector3(0.059, 0.068, 0.018), GOLD)
+	for dx in [-1.94, -1.67]:
+		var boot := _group(frame, Vector3(dx, 0, 0.42), 0.34 if dx < -1.9 else 0.15)
+		_box(boot, Vector3(0, 0.1, 0), Vector3(0.209, 0.18, 0.4), INK)
+		_box(boot, Vector3(0, 0.24, -0.1), Vector3(0.209, 0.37, 0.2), IRON)
+		_box(boot, Vector3(0, 0.39, -0.1), Vector3(0.225, 0.075, 0.224), BEAM)
+
+
+func _tint_for_map(x: int, z: int) -> Color:
+	return BLUE if x + z == 0 else RED
+
+
+func _crate(n: Node3D, p: Vector3, tint: Color, solid := true) -> void:
+	_box(n, p + UP * 0.42, Vector3(1.3, 0.81, 0.94), tint)
+	for y in [0.09, 0.75]:
+		_box(n, p + UP * y, Vector3(1.36, 0.14, 0.99), tint.lightened(0.18))
+	for s in [-1, 1]:
+		_box(n, p + Vector3(s * 0.42, 0.42, 0), Vector3(0.094, 0.86, 1), IRON)
+		_box(n, p + Vector3(0, 0.61, s * 0.52), Vector3(0.19, 0.23, 0.069), GOLD)
+	if solid:
+		_solid(n, p + UP * 0.42, Vector3(1.36, 0.84, 1))
+
+
+func _barrel(n: Node3D, p: Vector3) -> void:
+	_shape(n, "pole", p + UP * 0.53, Vector3(0.92, 1.07, 0.92), PLANK)
+	for y in [0.19, 0.86]:
+		_shape(n, "pole", p + UP * y, Vector3(0.96, 0.1, 0.96), IRON)
+	_solid(n, p + UP * 0.53, Vector3(0.86, 1.06, 0.86))
+
+
+func _pot(n: Node3D, p: Vector3) -> void:
+	_shape(n, "pole", p + UP * 0.22, Vector3(0.62, 0.42, 0.62), IRON)
+	_shape(n, "pole", p + UP * 0.42, Vector3(0.7, 0.07, 0.7), IRON.lightened(0.2))
+	_shape(n, "pole", p + UP * 0.46, Vector3(0.58, 0.02, 0.58), GOLD)
+	for s in [-1, 1]:
+		_box(n, p + Vector3(0.34 * s, 0.31, 0), Vector3(0.16, 0.09, 0.13), INK)
+
+
+func _table(n: Node3D, p: Vector3, w: float, d: float) -> void:
+	for x in [-1, 1]:
+		for z in [-1, 1]:
+			_box(n, p + Vector3(x * (w / 2 - 0.13), 0.42, z * (d / 2 - 0.13)), Vector3(0.14, 0.84, 0.14), BEAM)
+	_box(n, p + UP * 0.85, Vector3(w, 0.14, d), LIGHT)
+	_box(n, p + UP * 0.72, Vector3(w - 0.16, 0.15, d - 0.13), PLANK)
+	_solid(n, p + UP * 0.46, Vector3(w, 0.92, d))
+
+
+# Destructibles own an independent render root and an upright collision body.
+# Reapplying a snapshot is idempotent, and repairs restore each stolen brace.
+func _destructible(id: String, kind: String, title: String, p: Vector3, size: Vector3, parts: int) -> Node3D:
+	var node := _group(self, p)
+	var hit := _solid(self, p + UP * size.y * 0.5, size)
+	# The legs spread outward. A round footprint lets the player approach
+	# any face without a box corner obscuring the interaction target.
+	if kind == "tower":
+		var base := CylinderShape3D.new()
+		base.height = size.y
+		base.radius = 1.39
+		hit.get_child(0).shape = base
+	var slats := []
+	for i in parts:
+		slats.append(_group(node, Vector3.ZERO))
+	_structures[id] = {"root": node, "hit": hit, "slats": slats, "tween": null, "count": 0}
+	_register(id, kind, p + UP * minf(1, size.y), title, parts)
+	return node
+
+
+func set_damage(id: String, count: int) -> void:
+	if not _structures.has(id):
+		return
+	var item: Dictionary = _structures[id]
+	var node: Node3D = item.root
+	var total: int = item.slats.size()
+	count = clampi(count, 0, total)
+	if item.count == count:
+		return
+	var ruined := count == total
+	var was_intact: bool = item.count < total
+	var last_board: bool = ruined and item.count == total - 1
+	item.count = count
+	for i in total:
+		item.slats[i].visible = i >= count
+	item.hit.set_deferred("collision_layer", 0 if ruined else 1)
+	if is_instance_valid(item.tween):
+		item.tween.kill()
+	var turn := 1.0 if node.position.x < 0 else -1.0
+	var tilt := 0.078 * turn * count / total
+	var squash := Vector3(1, 0.092, 1) if ruined else Vector3.ONE
+	if not is_inside_tree() or not was_intact:
+		node.scale = squash
+		node.rotation.z = tilt
+		return
+	var tween := node.create_tween()
+	item.tween = tween
+	tween.tween_property(node, "rotation:z", turn * (0.23 if ruined else 0.089), 0.13)
+	tween.tween_property(node, "rotation:z", tilt, 0.43).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(node, "scale", squash, 0.38).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	if last_board and DisplayServer.get_name() != "headless":
+		tween.parallel().tween_callback(_splinters.bind(node.position, total)).set_delay(0.22)
+
+
+func _splinters(at: Vector3, boards: int) -> void:
+	# Local-only burst on a live break. Loading a saved wreck stays quiet.
+	var burst := CPUParticles3D.new()
+	burst.emitting = false
+	burst.one_shot = true
+	burst.explosiveness = 0.96
+	burst.amount = 7 * boards
+	burst.lifetime = 0.79
+	burst.direction = UP
+	burst.spread = 62
+	burst.initial_velocity_min = 2.1
+	burst.initial_velocity_max = 5.6
+	burst.angular_velocity_min = -600
+	burst.angular_velocity_max = 600
+	burst.gravity = Vector3.DOWN * 14
+	burst.scale_amount_min = 0.38
+	burst.scale_amount_max = 1.0
+	var chip := BoxMesh.new()
+	chip.size = Vector3(0.031, 0.076, 0.21)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = LIGHT
+	chip.material = mat
+	burst.mesh = chip
+	burst.position = at + UP * 0.42
+	burst.finished.connect(burst.queue_free)
+	add_child(burst)
+	burst.emitting = true
+
+
+func _bed(p: Vector3, dir: int) -> void:
+	var id := "bed_%s_%s" % [int(p.x), int(p.z)]
+	var n := _destructible(id, "bed", "Bunk bed", p, Vector3(2.38, 1.67, 1.14), 4)
+	for x in [-1, 1]:
+		for z in [-1, 1]:
+			_box(n, Vector3(x * 1.14, 0.97, z * 0.53), Vector3(0.135, 1.97, 0.135), BEAM)
+		for i in 2:
+			var y := 0.33 + i * 1.09
+			var post: Node3D = _structures[id].slats[i * 2 + (1 if x > 0 else 0)]
+			_box(post, Vector3(0, y, x * 0.53), Vector3(2.33, 0.18, 0.122), LIGHT)
+			for side in [-1, 1]:
+				_box(post, Vector3(side * 0.93, y, x * 0.597), Vector3(0.05, 0.05, 0.023), IRON)
+			_box(n, Vector3(x * 1.14, y + 0.19, 0), Vector3(0.1, 0.36, 1.05), PLANK)
+	for y in [0.33, 1.42]:
+		_box(n, UP * (y + 0.13), Vector3(2.2, 0.19, 1), CANVAS)
+		_box(n, Vector3(0.74 * dir, y + 0.29, 0), Vector3(0.43, 0.15, 0.75), Color.WHITE, Basis(OUT, 0.09 * dir))
+		_box(n, Vector3(-0.35 * dir, y + 0.21, 0), Vector3(1.5, 0.115, 1.05), BLUE)
+		for i in [0.11, 0.24]:
+			_box(n, Vector3(i * dir, y + 0.215, 0), Vector3(0.066, 0.119, 1.06), CANVAS)
+
+
+func _tower(sx: int, sz: int) -> void:
+	var id := "tower_%d_%d" % [sx, sz]
+	var p := Vector3(sx * 21, 0, sz * 15)
+	var n := _destructible(id, "tower", "Watchtower", p, Vector3(2.6, 6.9, 2.6), 8)
+	for side in 4:
+		var rot := Basis(UP, PI * 0.5 * side)
+		var base := Vector3(1.22, 0, 1.22)
+		_line(n, rot * base, rot * Vector3(0.95, 5.2, 0.95), 0.26, PLANK)
+		_box(n, rot * Vector3(0.98, 6.31, 0.98), Vector3(0.2, 2.54, 0.2), LIGHT)
+		_box(n, rot * Vector3(0, 1.88, 1.16), Vector3(2.44, 0.17, 0.17), BEAM, rot)
+		for tier in 2:
+			for k in 2:
+				var s := k * 2 - 1
+				var strut: Node3D = _structures[id].slats[tier * 4 + (side + k * 2) % 4]
+				var low := Vector3(s * (1.12 - tier * 0.1), 0.18 + tier * 1.82, 1.19 - tier * 0.1 + k * 0.11)
+				var high := Vector3(-s * (1.07 - tier * 0.12), 1.91 + tier * 3.17, 1.11 - tier * 0.14 + k * 0.11)
+				_line(strut, rot * low, rot * high, 0.16, LIGHT if k else PLANK)
+		for i in 4:
+			_box(n, rot * Vector3(0, 5.23 + i * 0.23, 1.22), Vector3(2.49, 0.222, 0.16), _shade(PLANK), rot)
+		_box(n, rot * Vector3(0, 6.06, 1.22), Vector3(2.65, 0.13, 0.25), LIGHT, rot)
+	_box(n, UP * 5.04, Vector3(2.68, 0.25, 2.68), BEAM)
+	_box(n, UP * 7.49, Vector3(3.04, 0.21, 3.04), BEAM)
+	_shape(n, "roof", UP * 8.12, Vector3(4.35, 1.17, 4.35), Color("bb5835"))
+	var inward := -p.normalized()
+	var light_pos := UP * 6.61 + inward * 0.83
+	_shape(n, "pole", light_pos, Vector3(0.64, 0.7, 0.64), IRON, Basis(Quaternion(UP, inward)))
+	_shape(n, "pole", light_pos + inward * 0.35, Vector3(0.53, 0.02, 0.53), Color("ffe795"), Basis(Quaternion(UP, inward)))
+	_line(n, UP * 5.1 + inward * 0.83, light_pos, 0.16, IRON)
+
+
+func _yard() -> void:
+	# Chalk on the parade ground
+	for i in 56:
+		var rot := Basis(UP, TAU * i / 56)
+		_box(self, rot * Vector3(0, 0.01, 4), Vector3(0.398, 0.012, 0.138), _shade(CANVAS, 0.06), rot)
+	for x in [-2, -1, 0, 1, 2]:
+		for z in [-1, 1]:
+			_box(self, Vector3(x * 1.16, 0.012, z), Vector3(0.57, 0.014, 0.14), CANVAS)
+	var signpost := _group(self, Vector3(4.81, 0, 2.5), -2.02)
+	_box(signpost, UP * 0.77, Vector3(0.16, 1.62, 0.16), BEAM)
+	_plaque(signpost, UP * 1.45 + OUT * 0.1, "ROLL CALL", 0.229, RED)
+	_solid(signpost, UP * 0.77, Vector3(0.19, 1.53, 0.19))
+	var cot := _group(self, Vector3(-4.63, 0, 8), PI * 0.5)
+	_table(cot, Vector3.ZERO, 2.28, 1.16)
+	_box(cot, UP * 1.01, Vector3(2.17, 0.18, 1.1), CANVAS)
+	_box(cot, Vector3(0.38, 1.09, 0), Vector3(1.42, 0.18, 1.13), RED)
+	_box(cot, Vector3(-0.79, 1.16, 0), Vector3(0.47, 0.23, 0.87), Color.WHITE)
+	_box(cot, UP * 2.63, Vector3(2.89, 0.12, 2.05), GREEN)
+	for dx in [-1.25, 1.25]:
+		for dz in [-0.86, 0.86]:
+			_box(cot, Vector3(dx, 1.31, dz), Vector3(0.09, 2.62, 0.09), BEAM)
+	_plaque(cot, Vector3(0, 2.4, 1), "EVACUATION", 0.28, RED)
+	_register("rescue", "rescue", Vector3(-4.5, 1.2, 8), "Stranded airman")
+	for side in [-1, 1]:
+		var bench_id := "bench_%d" % side
+		var bench := _destructible(bench_id, "bench", "Yard bench", Vector3(8.34 * side, 0, -3.48), Vector3(2.46, 1, 0.69), 3)
+		for s in [-1, 1]:
+			_box(bench, Vector3(s * 1.03, 0.23, 0), Vector3(0.18, 0.46, 0.67), BEAM)
+			_box(bench, Vector3(s * 1.03, 0.57, -0.26), Vector3(0.15, 1.14, 0.15), BEAM)
+		for i in 3:
+			var rest := i == 0
+			var pos := Vector3(0, 0.94, -0.25) if rest else Vector3(0, 0.51, -0.39 + i * 0.33)
+			var size := Vector3(2.42, 0.26, 0.14) if rest else Vector3(2.42, 0.13, 0.31)
+			_box(_structures[bench_id].slats[i], pos, size, _shade(LIGHT))
+		var rack_id := "rack_%d" % side
+		var rack := _destructible(rack_id, "wood", "Laundry rack", Vector3(4 * side, 0, -12.35), Vector3(2.03, 2.05, 0.35), 4)
+		for s in [-1, 1]:
+			_box(rack, Vector3(s * 0.98, 1.04, 0), Vector3(0.14, 2.12, 0.14), BEAM)
+			_box(rack, Vector3(s * 0.98, 0.095, 0), Vector3(0.18, 0.19, 1.34), PLANK)
+			for k in 2:
+				_line(_structures[rack_id].slats[k + int(s > 0) * 2], Vector3(s * 0.98, 0.82, 0), Vector3(s * 0.98, 0.13, 0.55 * (k * 2 - 1)), 0.13, LIGHT)
+		_box(rack, UP * 1.9, Vector3(2.32, 0.16, 0.16), PLANK)
+		for i in 3:
+			var p := Vector3((i - 1) * 0.58, 1.89, 0)
+			_box(rack, p - UP * 0.44, Vector3(0.49, 0.87, 0.2), BLUE if i == 1 else CANVAS)
+			_box(rack, p - UP * 0.74, Vector3(0.5, 0.07, 0.21), RED)
+			for s in [-1, 1]:
+				_box(rack, p + RIGHT * 0.16 * s, Vector3(0.047, 0.21, 0.24), LIGHT)
+		# Signal flags across each side of the parade ground.
+		_flags(Vector3(5.96 * side, 3.28, -4.42), Vector3(5.96 * side, 3.28, 4.42))
+
+
+func _flags(a: Vector3, b: Vector3) -> void:
+	var start := a
+	for k in 16:
+		var t := float(k + 1) / 16.0
+		var end := a.lerp(b, t) - UP * (sin(t * PI) * 0.51)
+		_line(self, start, end, 0.024, BEAM)
+		_shape(self, "roof", (start + end) * 0.5 - UP * 0.205, Vector3(0.07, 0.41, 0.53), [RED, CANVAS, BLUE, GOLD][k % 4], Basis(RIGHT, PI))
+		start=end
+
+
+func _village() -> void:
+	for side in [-1, 1]:
+		var shop: bool = side < 0
+		var key := "shop" if shop else "buyer"
+		var tint := GREEN if shop else BLUE
+		var title := "GENERAL STORE" if shop else "EXPORT OFFICE"
+		var house := _building(key, title, side * 9, -36, tint, true)
+		_register(key, key, Vector3(side * 9, 1.21, -34), "General store" if shop else "Village buyer")
+		_table(house, OUT * 2, 3.6, 0.95)
+		_plaque(house, Vector3(0, 0.78, 2.54), "BUY" if shop else "SELL", 0.29, tint)
+		_box(house, Vector3(0.99, 1.13, 2), Vector3(0.61, 0.41, 0.52), INK)
+		_box(house, Vector3(0.99, 1.38, 2.03), Vector3(0.49, 0.18, 0.08), GOLD)
+		_lamp(house, Vector3(-1.22, 1.13, 1.93))
+		for i in 15:
+			var p := Vector3((i - 7) * 0.36, 2.67, 5.3)
+			var color: Color = CANVAS if i % 2 else tint
+			_box(house, p, Vector3(0.36, 0.102, 1.71), color, Basis(RIGHT, 0.21))
+			_box(house, p + Vector3(0, -0.31, 0.805), Vector3(0.36, 0.27, 0.088), color)
+		_plaque(house, Vector3(0, 2.72, 6.22), title, 0.39, tint)
+		for i in [-1, 1]:
+			_barrel(house, Vector3(i * 4.41, 0, 5.34))
+			_crate(house, Vector3(i * 3.8, 0, -2.82), PLANK)
+			_crate(house, Vector3(i * 4.83, 0, -1.52), tint)
+			_crate(house, Vector3(i * 4.83, 0.86, -1.52), PLANK, false)
+		_table(house, Vector3(0, 0, -3.38), 4.32, 0.86)
+		for i in 8:
+			var pos := Vector3(0.45 * (i - 3.5), 1.18, -3.38)
+			_box(house, pos, Vector3(0.41, 0.56, 0.62), _shade(PLANK))
+			_box(house, pos + OUT * 0.31, Vector3(0.24, 0.15, 0.018), CANVAS)
+		_fir(house, Vector3(side * 7.6, 0, 2.14), 9.6)
+		_fir(house, Vector3(side * 8.9, 0, -2.36), 6.6)
+	_flags(Vector3(-3.06, 3.4, -31.5), Vector3(3.06, 3.4, -31.5))
+	_register("escape", "escape", Vector3(0, 1, -48), "Resistance pickup")
+	var gate := _group(self, Vector3(0, 0, -48))
+	_plaque(gate, UP * 3.05, "SAFE PASSAGE", 0.41, GREEN)
+	for side in [-1, 1]:
+		_box(gate, Vector3(1.94 * side, 1.64, 0), Vector3(0.29, 3.28, 0.29), BEAM)
+		_solid(gate, Vector3(1.94 * side, 1.64, 0), Vector3(0.29, 3.28, 0.29))
+		_lamp(gate, Vector3(1.94 * side, 3.41, 0))
+		for i in 4:
+			var x: float = side * (i * 2.17 + 2.02)
+			_box(gate, Vector3(x, 0.58, 0), Vector3(0.2, 1.16, 0.2), PLANK)
+			for y in [0.38, 0.87]:
+				_box(gate, Vector3(x + side * 1.08, y, 0), Vector3(2.18, 0.19, 0.18), LIGHT)
+		_solid(gate, Vector3(side * 6.28, 0.55, 0), Vector3(8.58, 1.1, 0.23))
+		_crate(gate, Vector3(side * 3.1, 0, 0.76), GREEN)

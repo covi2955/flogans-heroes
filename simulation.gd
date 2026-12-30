@@ -1,0 +1,275 @@
+extends Node3D
+## Host-owned camp rules. State is deliberately separate from local camera and UI.
+const Pawn = preload("res://pawn.gd")
+const Link = preload("res://link.gd")
+const Patrol = preload("res://patrol.gd")
+const SPAWN = Vector3(-12,0.12,9)
+const SAVE = "user://camp_v1.save"
+const RECIPES = {
+	"press":{"title":"Brick press","cost":2,"time":12,"output":"goods"},
+	"still":{"title":"Potato still","cost":3,"time":25,"output":"booze"},
+	"mill":{"title":"Toy workshop","cost":4,"time":20,"output":"toys"}
+}
+var link = Link.new()
+var patrol = Patrol.new()
+var world
+var terrain
+var players := {}
+var stock := {"cash":12,"wood":0,"bones":1,"booze":2,"goods":0,"toys":0,"shovel":false,
+	"rescues":0,"sales":0,"caught":0,"dug":0,"stash":true,"bones_at":0.0,"next_pow":0.0}
+var clock := {"day":1,"time":420.0,"phase":"FREE","wait":0.0,"alarm":0.0,"grace":0.0,"elapsed":0.0}
+var damage := {}
+var machines := {}
+var dirty := true
+var active := false
+var save_timer := 0.0
+var net_timer := 0.0
+var wear_timer := 0.0
+var resume_state := {}
+var machine_views := {}
+var host_save := true
+
+func add_pow(id:int,label:String):
+	var p = Pawn.new()
+	add_child(p)
+	p.build(id,label,id == multiplayer.get_unique_id())
+	p.warp(SPAWN + Vector3(0,0,players.size()*0.52))
+	players[id] = p
+	if link.host and resume_state.has(label):
+		var record = resume_state[label]
+		p.state.merge(record.s,true)
+		p.warp(record.pos)
+		resume_state.erase(label)
+	if link.host:
+		tell(label + " signed in.","ping")
+
+func remove_pow(id:int):
+	if players.has(id):
+		var p = players[id]
+		if link.host:
+			tell(p.state.name + " clocked out.","ping")
+		p.queue_free()
+		players.erase(id)
+
+func set_move(id:int,axis:Vector2,yaw:float,tilt:float,run:bool,sneak:bool):
+	if not players.has(id):
+		return
+	var p = players[id]
+	p.axis = axis
+	p.yaw = yaw
+	p.tilt = tilt
+	p.run = run
+	p.sneak = sneak
+	p.input_age = 0
+
+func snapshot() -> Dictionary:
+	var poses = {}
+	for id in players:
+		var p = players[id]
+		poses[id] = [p.position,p.yaw,p.velocity,p.sneak,p.state]
+	return {"players":poses,"stock":stock,"clock":clock,"guards":patrol.guards,"jobs":machines}
+
+func receive_state(data:Dictionary):
+	stock = data.stock
+	clock = data.clock
+	patrol.guards = data.guards
+	machines = data.jobs
+	for id in players.keys():
+		if not data.players.has(id):
+			remove_pow(id)
+	for id in data.players:
+		var a = data.players[id]
+		if not players.has(id):
+			add_pow(id,a[4].name)
+		var p = players[id]
+		p.state = a[4]
+		p.sneak = a[3]
+		p.sync_pose(a[0],a[1],a[2])
+
+func map_data():
+	return {"cells":terrain.cells,"damage":damage}
+
+func apply_map(data):
+	terrain.sync(data.cells)
+	for key in data.damage:
+		if damage.get(key,0) != data.damage[key]:
+			world.set_damage(key,data.damage[key])
+	damage = data.damage
+
+func save_game():
+	if not link.host or not host_save or not active:
+		return
+	var records = {}
+	for p in players.values():
+		records[p.state.name] = {"s":p.state,"pos":p.position}
+	var f = FileAccess.open(SAVE+".tmp",FileAccess.WRITE)
+	if not f:
+		return
+	f.store_var({"map":map_data(),"stock":stock,"clock":clock,"players":records,"jobs":machines,"guards":patrol.guards})
+	f.close()
+	DirAccess.rename_absolute(ProjectSettings.globalize_path(SAVE+".tmp"),ProjectSettings.globalize_path(SAVE))
+
+func load_game():
+	var f = FileAccess.open(SAVE,FileAccess.READ)
+	if not f:
+		return false
+	var saved = f.get_var(false)
+	if not saved is Dictionary or not saved.has("map"):
+		return false
+	apply_map(saved.map)
+	stock = saved.stock
+	clock = saved.clock
+	machines = saved.jobs
+	patrol.guards = saved.guards
+	resume_state = saved.players
+	return true
+
+func tell(line:String,sound:String="ping",id:int=0):
+	link.notice(id,line,sound)
+
+func inside(pos:Vector3):
+	return absf(pos.x)<24 and absf(pos.z)<18
+
+func in_barracks(pos:Vector3):
+	return absf(pos.x+12)<6 and absf(pos.z-9)<4.5
+
+func center(cell:Vector3i) -> Vector3:
+	return Vector3(cell.x*3,0,cell.z*3)
+
+func night():
+	return clock.time >= 1260 or clock.time < 360
+
+func clear_line(a:Vector3,b:Vector3) -> bool:
+	var ray = PhysicsRayQueryParameters3D.create(a,b,1)
+	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+func raise_alarm(amount:float):
+	clock.alarm = clampf(clock.alarm+amount,0,100)
+	if clock.alarm >= 100 and clock.phase=="FREE" and clock.grace <= 0:
+		roll_call()
+
+func roll_call():
+	clock.phase = "ROLL CALL"
+	clock.wait = 40.0
+	for p in players.values():
+		p.state.present = false
+	tell("Roll call! Get to the painted circle in the yard.","alarm")
+
+func punish(p,reason:String):
+	if p.state.jail>0:
+		return
+	stock.caught += 1
+	p.state.rescued = false
+	p.state.heat = 0.0
+	p.state.dirt = 0
+	p.state.present = true
+	if stock.caught%2 == 1 or p.state.duty>0:
+		p.state.jail = 22.0
+		p.state.duty = 0
+		p.warp(world.jail)
+		tell("%s! %s gets 22 seconds in the Klink." % [reason,p.state.name],"jail")
+	else:
+		p.state.duty = 65.0
+		tell("%s! %s must report at the duty office." % [reason,p.state.name],"alarm")
+	raise_alarm(32)
+
+func _schedule(dt:float):
+	var before = clock.time
+	clock.time += dt
+	clock.elapsed += dt
+	clock.grace = maxf(0,clock.grace-dt)
+	if clock.time>=1440:
+		clock.time -= 1440
+		clock.day += 1
+		stock.stash = true
+	if clock.phase=="FREE":
+		clock.alarm = maxf(0,clock.alarm-dt*0.38)
+		if (before<540 and clock.time>=540) or (before<1080 and clock.time>=1080) or (clock.alarm>=99 and clock.grace<=0):
+			roll_call()
+	else:
+		clock.wait -= dt
+		var missing = 0
+		for p in players.values():
+			if p.state.jail>0 or (p.position.y > -0.4 and p.position.length()<4.2):
+				p.state.present = true
+			if not p.state.present:
+				missing += 1
+		if missing == 0:
+			clock.phase = "FREE"
+			clock.grace = 25.0
+			clock.alarm = 12.0
+			tell("All present. Back to doing absolutely nothing.","whistle")
+		elif clock.wait<=0 and clock.phase=="ROLL CALL":
+			clock.phase = "SEARCH"
+			tell("Search parties out! Missing prisoners must check in.","alarm")
+
+func _tick_pow(p,dt:float):
+	var s = p.state
+	for key in ["busy","talk","drunk","heat","alarm","dig","brace"]:
+		s[key] = maxf(0,s[key]-dt*(2.5 if key=="heat" else 1.0))
+	if s.busy<=0:
+		s.hand = "shovel" if stock.shovel else "spoon"
+	if s.jail>0:
+		s.jail = maxf(0,s.jail-dt)
+		if s.jail<=0:
+			p.warp(world.release_pos)
+			tell(s.name+" has been released.","whistle")
+	if s.duty>0:
+		s.duty = maxf(0,s.duty-dt)
+		if s.duty<=0:
+			raise_alarm(100)
+			if clock.phase=="FREE":
+				roll_call()
+			s.heat = 80.0
+			tell("Someone skipped extra duty!","alarm")
+	p.walk(dt)
+
+func cave_in(cell:Vector3i,discovered:bool=false):
+	var where = Vector3(cell)*3
+	terrain.collapse(cell)
+	machines.erase(cell)
+	dirty = true
+	for p in players.values():
+		if terrain.cell_at(p.position) == cell and p.position.y < where.y+2.6:
+			p.warp(SPAWN)
+			if discovered:
+				punish(p,"Tunnel raid")
+		elif terrain.cell_at(p.position-Vector3.UP*3) == cell and absf(p.position.y-where.y-3)<0.3:
+			p.velocity.y = 5.4
+	tell("The patrol found a shaft and filled it in!" if discovered else "Cave-in! Brace fresh tunnels with right click.","collapse")
+	if inside(where):
+		raise_alarm(10 if not discovered else 30)
+
+func simulate(dt:float):
+	_schedule(dt)
+	var feet = []
+	for p in players.values():
+		_tick_pow(p,dt)
+		feet.append(p.position)
+	patrol.tick(dt)
+	for g in patrol.guards:
+		feet.append(g.pos)
+	for cell in terrain.tick(dt,feet):
+		cave_in(cell)
+	for job in machines.values():
+		if job.remaining>0:
+			job.remaining = maxf(0,job.remaining-dt)
+			if job.remaining<=0:
+				stock[RECIPES[job.kind].output] += 2 if job.kind=="press" else 1
+				tell(RECIPES[job.kind].title+" finished. Output in shared stock.","coin")
+	save_timer += dt
+	if save_timer>45:
+		save_timer = 0
+		save_game()
+	net_timer += dt
+	wear_timer += dt
+	if net_timer >= 1.0/15:
+		net_timer = 0
+		if wear_timer >= 1.5:
+			dirty = dirty or terrain.cells.values().any(func(v): return not v.braced)
+			wear_timer = 0
+		link.publish(dirty)
+		dirty = false
+
+func nearby(id:int,other:int):
+	return players.has(id) and players.has(other) and players[id].position.distance_to(players[other].position)<18.0

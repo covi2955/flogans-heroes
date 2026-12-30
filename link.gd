@@ -1,0 +1,200 @@
+extends Node
+## ENet transport. Only the host can send simulation state. Never accept a player ID
+## or a world position as part of a client's control command.
+const PORT = 27145
+const VERSION = 1
+var host := false
+var online := false
+var ready_ids := {}
+var nickname := ""
+var code := ""
+var port := PORT
+var pending := {}
+var last_input := {}
+var deadline := 0
+var last_voice := {}
+var game
+
+func _ready():
+	game = get_parent()
+	multiplayer.peer_connected.connect(_connected)
+	multiplayer.peer_disconnected.connect(_left)
+	multiplayer.connected_to_server.connect(_introduce)
+	multiplayer.connection_failed.connect(_failure)
+	multiplayer.server_disconnected.connect(_failure)
+
+func _process(_dt):
+	var now = Time.get_ticks_msec()
+	if deadline > 0 and now > deadline:
+		_failure()
+	if host:
+		for id in pending.keys():
+			if now > pending[id]:
+				pending.erase(id)
+				multiplayer.multiplayer_peer.disconnect_peer(id)
+
+func start_server(number:int, password:String, solo:bool) -> Error:
+	if not solo:
+		var peer = ENetMultiplayerPeer.new()
+		var err = peer.create_server(number, 5)
+		if err != OK:
+			return err
+		multiplayer.multiplayer_peer = peer
+		online = true
+	host = true
+	port = number
+	code = password
+	ready_ids[1] = true
+	game.add_pow(1,nickname)
+	return OK
+
+func join(address:String, number:int, password:String) -> Error:
+	var peer = ENetMultiplayerPeer.new()
+	var err = peer.create_client(address, number)
+	if err != OK:
+		return err
+	port = number
+	code = password
+	deadline = Time.get_ticks_msec() + 14000
+	multiplayer.multiplayer_peer = peer
+	return OK
+
+func _failure():
+	deadline = 0
+	game.leave("Lost contact. Check IP, code and UDP port %d. Both players need the same build." % port)
+
+func _connected(id):
+	if host:
+		pending[id] = Time.get_ticks_msec() + 10000
+
+func _left(id):
+	if host:
+		pending.erase(id)
+		last_input.erase(id)
+		last_voice.erase(id)
+		if ready_ids.erase(id):
+			game.remove_pow(id)
+
+func _introduce():
+	hello.rpc_id(1,VERSION,nickname,code)
+
+@rpc("any_peer","reliable")
+func hello(version:int, label:String, password:String):
+	var id = multiplayer.get_remote_sender_id()
+	if not host or not pending.has(id):
+		return
+	if version != VERSION or password != code:
+		reject.rpc_id(id,"Wrong room code or game version.")
+		pending[id] = Time.get_ticks_msec() + 1000
+		return
+	pending.erase(id)
+	ready_ids[id] = true
+	game.add_pow(id,clean(label))
+	welcome.rpc_id(id,game.map_data(),game.snapshot())
+
+static func clean(label:String) -> String:
+	var result = ""
+	for c in label.strip_edges().left(16):
+		if c.unicode_at(0) >= 32:
+			result += c
+	return "Spoons" if result.is_empty() else result
+
+@rpc("authority","reliable")
+func reject(reason:String):
+	deadline = 0
+	game.leave(reason)
+
+@rpc("authority","reliable")
+func welcome(data:Dictionary, state:Dictionary):
+	deadline = 0
+	online = true
+	game.apply_map(data)
+	game.receive_state(state)
+	game.enter()
+
+func publish(map_changed:bool):
+	if not host or ready_ids.size() == 1:
+		return
+	var data = game.map_data() if map_changed else {}
+	var state = game.snapshot()
+	for id in ready_ids:
+		if id != 1:
+			if map_changed:
+				map_update.rpc_id(id,data)
+			frame.rpc_id(id,state)
+
+@rpc("authority","reliable")
+func map_update(data:Dictionary):
+	if online:
+		game.apply_map(data)
+
+@rpc("authority","call_remote","unreliable_ordered",1)
+func frame(state:Dictionary):
+	if online:
+		game.receive_state(state)
+
+func input_state(axis:Vector2,yaw:float,tilt:float,run:bool,sneak:bool):
+	if host:
+		game.set_move(1,axis,yaw,tilt,run,sneak)
+	elif online:
+		move.rpc_id(1,axis,yaw,tilt,run,sneak)
+
+@rpc("any_peer","call_remote","unreliable_ordered",2)
+func move(axis:Vector2,yaw:float,tilt:float,run:bool,sneak:bool):
+	var id = multiplayer.get_remote_sender_id()
+	if not host or not ready_ids.has(id) or not axis.is_finite() or not is_finite(yaw) or not is_finite(tilt):
+		return
+	var now = Time.get_ticks_msec()
+	if now - last_input.get(id,-20) < 8:
+		return
+	last_input[id] = now
+	game.set_move(id,axis.limit_length(),wrapf(yaw,-PI,PI),clampf(tilt,-1.5,1.5),run,sneak)
+
+func act(key:String):
+	if host:
+		game.act(1,key)
+	elif online:
+		request.rpc_id(1,key)
+
+@rpc("any_peer","reliable")
+func request(key:String):
+	var id = multiplayer.get_remote_sender_id()
+	if host and ready_ids.has(id) and key.length() <= 32:
+		game.act(id,key)
+
+func notice(id:int, line:String, sound:String):
+	if id == 0 or id == 1:
+		game.notice(line,sound)
+	for other in ready_ids:
+		if other != 1 and (id == 0 or other == id):
+			message.rpc_id(other,line,sound)
+
+@rpc("authority","reliable")
+func message(line:String,sound:String):
+	game.notice(line,sound)
+
+func speak(samples:PackedByteArray):
+	if host:
+		relay(1,samples)
+	elif online:
+		mic.rpc_id(1,samples)
+
+@rpc("any_peer","call_remote","unreliable_ordered",3)
+func mic(samples:PackedByteArray):
+	var id = multiplayer.get_remote_sender_id()
+	if host and ready_ids.has(id):
+		relay(id,samples)
+
+func relay(id:int,samples:PackedByteArray):
+	var now = Time.get_ticks_msec()
+	if samples.size() != 960 or now - last_voice.get(id,-50) < 20:
+		return
+	last_voice[id] = now
+	game.heard(id,samples)
+	for other in ready_ids:
+		if other != 1 and id != other and game.nearby(id,other):
+			voice.rpc_id(other,id,samples)
+
+@rpc("authority","call_remote","unreliable_ordered",4)
+func voice(id:int,samples:PackedByteArray):
+	game.heard(id,samples)

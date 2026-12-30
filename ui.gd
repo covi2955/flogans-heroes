@@ -1,0 +1,271 @@
+extends CanvasLayer
+
+const INK = Color("142b35")
+const PAPER = Color("fff1d2")
+const GOLD = Color("ffc35a")
+const MINT = Color("86ead4")
+const HOT = Color("ff986f")
+const SLATE = Color("142b35eb")
+var game
+var menu
+var hud
+var book
+var pause
+var nickname
+var code
+var port
+var address
+var status
+var resume
+var host_btn
+var join_btn
+var header
+var compass
+var items
+var event
+var alert
+var prompt
+var hint
+var dot
+var feed
+var feed_timer := 0.0
+var sessions
+var invite
+var btn_voice
+var button_font:FontVariation
+var mode := "menu"
+var settings := ConfigFile.new()
+
+func _ready():
+	game = get_parent()
+	settings.load("user://settings.cfg")
+	button_font = FontVariation.new()
+	button_font.base_font = ThemeDB.fallback_font
+	button_font.variation_embolden = 0.75
+	_menu()
+	_hud()
+	_pause()
+
+func rect(parent,control,x,y,w,h,ax=0.0,ay=0.0):
+	parent.add_child(control)
+	control.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	control.anchor_left = ax
+	control.anchor_top = ay
+	control.anchor_right = ax
+	control.anchor_bottom = ay
+	control.offset_left = x
+	control.offset_top = y
+	control.offset_right = x+w
+	control.offset_bottom = y+h
+	return control
+
+func layer():
+	var c = Control.new()
+	add_child(c)
+	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return c
+
+func style(color,r=9):
+	var s = StyleBoxFlat.new()
+	s.bg_color = color
+	s.set_corner_radius_all(r)
+	return s
+
+func panel(parent,x,y,w,h,color=SLATE,ax=0.0,ay=0.0):
+	var a = rect(parent,Panel.new(),x,y,w,h,ax,ay)
+	a.add_theme_stylebox_override("panel",style(color))
+	return a
+
+func label(parent,line,x,y,w,h,size=18,tint=PAPER,bold=false,align=0,ax=0.0,ay=0.0):
+	var l = rect(parent,Label.new(),x,y,w,h,ax,ay)
+	l.add_theme_color_override("font_color",tint)
+	l.add_theme_font_size_override("font_size",size)
+	if bold:
+		l.add_theme_font_override("font",button_font)
+	l.text = line
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.horizontal_alignment = align
+	l.clip_text = true
+	return l
+
+func button(parent,line,x,y,w,h,callback,tint=GOLD):
+	var b = rect(parent,Button.new(),x,y,w,h)
+	b.text = line
+	b.add_theme_font_override("font",button_font)
+	b.add_theme_font_size_override("font_size",17)
+	for state in ["normal","pressed","hover","focus","disabled"]:
+		b.add_theme_stylebox_override(state,style(tint.lightened(0.24) if state in ["hover","focus"] else (tint.darkened(0.25) if state=="pressed" else tint),7))
+	for n in ["font_color","font_focus_color","font_hover_color","font_pressed_color"]:
+		b.add_theme_color_override(n,INK)
+	b.pressed.connect(callback)
+	return b
+
+func field(parent,value,x,y,w,max_len):
+	var f = rect(parent,LineEdit.new(),x,y,w,40)
+	f.max_length = max_len
+	f.text = value
+	f.add_theme_color_override("font_color",PAPER)
+	f.add_theme_font_size_override("font_size",17)
+	var s = style(Color("30515a"),6)
+	s.content_margin_left = 10
+	s.content_margin_right = 8
+	f.add_theme_stylebox_override("normal",s)
+	return f
+
+func _menu():
+	menu = layer()
+	var m = panel(menu,44,-322,451,644,Color("102a35f5"),0,0.5)
+	label(m,"FOX HEARTH GAMES     /     PLAYTEST  0.1",30,19,400,26,14,MINT,true)
+	label(m,"FLOGAN’S",27,42,415,76,62,PAPER,true)
+	label(m,"HEROES",27,101,415,85,74,GOLD,true)
+	label(m,"Keep your head down. Mind the floor.",32,188,390,32,18)
+	label(m,"CALL SIGN",32,235,192,22,14,MINT,true)
+	label(m,"ROOM CODE  ·  OPTIONAL",235,235,200,22,14,MINT,true)
+	nickname = field(m,settings.get_value("net","name","Spoons"),30,263,188,16)
+	code = field(m,"",232,263,188,20)
+	code.placeholder_text = "For friends"
+	code.secret = true
+	resume = rect(m,CheckBox.new(),26,312,400,35)
+	resume.text = "Continue saved camp" if FileAccess.file_exists(game.SAVE) else "New camp  /  autosave enabled"
+	resume.disabled = not FileAccess.file_exists(game.SAVE)
+	resume.button_pressed = not resume.disabled
+	resume.tooltip_text = "Host or solo only. A new game replaces your last autosave."
+	button(m,"SOLO",30,355,122,49,func(): game.start("solo"),PAPER)
+	host_btn = button(m,"HOST   /   1 – 6 PLAYERS",164,355,256,49,func(): game.start("host"))
+	label(m,"DIRECT IP   /   HOST ADDRESS",31,422,279,24,14,MINT,true)
+	label(m,"UDP PORT",316,422,100,24,14,MINT,true)
+	address = field(m,settings.get_value("net","ip",""),30,451,272,64)
+	address.placeholder_text = "IP or IP:port"
+	port = field(m,settings.get_value("net","port","27145"),314,451,106,5)
+	join_btn = button(m,"JOIN A FRIEND",30,506,390,47,func(): game.start("join"),MINT)
+	status = label(m,"Same Wi-Fi? Ask the host to copy their LAN address from Esc. For internet play see the guide.",31,563,390,72,15,PAPER)
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var exit = button(menu,"QUIT",0,0,100,42,func(): get_tree().quit(),PAPER)
+	exit.anchor_left = 1
+	exit.anchor_right = 1
+	exit.position.x = menu.size.x-130
+	exit.position.y = 24
+
+func remember():
+	settings.set_value("net","name",nickname.text)
+	settings.set_value("net","ip",address.text)
+	settings.set_value("net","port",port.text)
+	settings.save("user://settings.cfg")
+
+func _pause():
+	pause = layer()
+	var m = panel(pause,-264,-280,528,560,Color("102a35fa"),0.5,0.5)
+	label(m,"BARRACKS   /   SESSION",26,19,480,43,26,GOLD,true)
+	sessions = label(m,"",26,68,475,58,16,MINT)
+	sessions.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	invite = button(m,"COPY LAN ADDRESS",26,139,476,45,func():
+		DisplayServer.clipboard_set(game.lan_address())
+		invite.text = "COPIED   /   "+game.lan_address())
+	var help = label(m,"Same network: share the LAN address and room code. Online: use a private gaming VPN address or forward only the shown UDP port to this PC and share the router’s public IP. Allow the game in your firewall. Carrier NAT may need a VPN. The host must stay in game.",26,194,476,129,16)
+	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	btn_voice = button(m,"MUTE VOICE",26,331,225,42,func():
+		game.comms.muted = not game.comms.muted
+		btn_voice.text = "UNMUTE VOICE" if game.comms.muted else "MUTE VOICE",PAPER)
+	button(m,"TURN MYSELF IN",266,331,236,42,func():
+		game.link.act("surrender")
+		toggle_pause(),HOT)
+	button(m,"BACK TO CAMP",26,389,476,53,toggle_pause,MINT)
+	button(m,"LEAVE SESSION",26,457,476,44,func(): game.leave("Session ended."),PAPER)
+	label(m,"Solo pauses here. Online play continues.",26,509,476,32,15,PAPER,false,1)
+	pause.hide()
+
+func toggle_pause():
+	if not game.active:
+		return
+	mode = "game" if mode=="pause" else "pause"
+	pause.visible = mode=="pause"
+	hud.visible = not pause.visible
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if pause.visible else Input.MOUSE_MODE_CAPTURED
+	invite.visible = game.link.host and game.link.online
+	sessions.text = ("HOST    "+game.lan_address() if game.link.host else "GUEST") + "     /     UDP "+str(game.link.port)+"     /     "+str(game.players.size())+" here" if game.link.online else "SOLO   /   Saved locally"
+	if pause.visible:
+		game.comms.talk(false)
+
+func _hud():
+	hud = layer()
+	hud.hide()
+	var top = panel(hud,21,20,322,77)
+	header = label(top,"",16,7,296,28,18,PAPER,true)
+	alert = label(top,"",16,39,294,28,16,GOLD,true)
+	var bag = panel(hud,-368,20,347,77,SLATE,1)
+	items = label(bag,"",14,6,320,62,16,PAPER,true,2)
+	compass = label(hud,"",-170,19,340,32,18,PAPER,true,1,0.5)
+	event = label(hud,"",-270,68,540,56,20,GOLD,true,1,0.5)
+	feed = label(hud,"",-435,125,870,34,18,PAPER,true,1,0.5)
+	dot = label(hud,"+",-12,-14,24,28,22,PAPER,true,1,0.5,0.5)
+	prompt = label(hud,"",-450,-134,900,43,21,GOLD,true,1,0.5,1)
+	hint = label(hud,"",-580,-79,1160,59,17,PAPER,true,1,0.5,1)
+	for l in [dot,compass,feed,prompt,hint,event]:
+		l.add_theme_color_override("font_outline_color",Color("14232de8"))
+		l.add_theme_constant_override("outline_size",6)
+	book = panel(hud,-522,-250,1044,502,Color("102a35fa"),0.5,0.5)
+	label(book,"THE FIELD BOOK",28,16,560,54,32,GOLD,true)
+	label(book,"HOLD TAB    /    ESC   SESSION",609,21,400,40,16,MINT,true,2)
+	var entries = [
+		["01   /   GET WOOD","E at the supply box, bunks, benches or towers.\nLeave one support or face the consequences.\nWalk with WASD. Shift runs. Ctrl sneaks. Space jumps."],
+		["02   /   DIG & HIDE","Left click digs underfoot on the surface. Below,\naim ahead, up or down. Right click braces your cell.\nF covers a shaft. R climbs. Look down to descend."],
+		["03   /   WORK UNDERGROUND","Brace an empty tunnel, then build with 1, 2 or 3.\nBrick press (2 wood) uses soil. Still (3) makes booze.\nToy mill (4) uses wood. E runs it. G dumps dirt outside."],
+		["04   /   GO NORTH","Tunnel under the north fence. E sells at the east shop.\nWest store sells wood (E), shovels (4) and booze (5).\nCarry the airman from the cot to the far north by E."],
+		["05   /   STAY IN LINE","Roll call at 09:00 and 18:00 or on high suspicion.\nStand in the yard circle or patrols hunt for tunnels.\nReport extra duty with E inside the northeast office."],
+		["06   /   PLAY INNOCENT","E bribes guards or feeds the dog a mess hall bone.\nQ drinks. X whistles. Hold V for nearby voice online.\nLoud voices attract patrols. ESC if trapped."]]
+	for i in entries.size():
+		var x = 30+int(i/3)*505
+		var y = 83+(i%3)*132
+		label(book,entries[i][0],x,y,484,25,17,MINT,true)
+		label(book,entries[i][1],x,y+28,485,80,16)
+	book.hide()
+
+func notice(line:String):
+	feed.text = line
+	feed_timer = 3.3
+
+func update(dt,p):
+	var c = game.clock
+	var s = p.state
+	var b = game.stock
+	book.visible = Input.is_key_pressed(KEY_TAB)
+	feed_timer -= dt
+	feed.visible = feed_timer>0
+	header.text = "DAY %02d    %02d:%02d    /    %s"%[c.day,int(c.time/60),int(c.time)%60,"LIGHTS OUT" if game.night() else "CAMP  07"]
+	alert.text = "SUSPICION   %02d%%     %s"%[c.alarm,"SEEN" if s.seen else "HIDDEN"]
+	alert.modulate = HOT if s.seen or c.alarm>=70 else Color.WHITE
+	items.text = "$%d    •    %d wood    %d bones    %d drinks\n%d/8 soil    %d bricks    %d toys    %d safe"%[b.cash,b.wood,b.bones,b.booze,s.dirt,b.goods,b.toys,b.rescues]
+	var heading = ["N","NE","E","SE","S","SW","W","NW"][posmod(roundi(-p.yaw/(PI/4)),8)]
+	compass.text = "%s   /   %s   /   %s"%[heading,"%.0f m down"%(-p.position.y) if p.position.y < -1 else ("Camp" if game.inside(p.position) else "Country"),"MIC" if game.comms.speaking else str(game.players.size())+" POW"]
+	event.text = ""
+	if s.jail>0:
+		event.text = "THE KLINK   /   %ds"%ceili(s.jail)
+	elif c.phase!="FREE":
+		event.text = "%s   %s\n%s"%[c.phase,str(ceili(c.wait))+"s" if c.wait>0 else "", "Accounted for" if s.present else "Yard circle   •   %dm"%p.position.length()]
+	elif s.duty>0:
+		event.text = "EXTRA DUTY   /   Office NE   •   %ds"%ceili(s.duty)
+	elif s.rescued:
+		event.text = "AIRMAN ABOARD   /   Head north   •   %dm"%p.position.distance_to(Vector3(0,0,-48))
+	elif s.drunk>0:
+		event.text = "HICCUPS   /   %ds"%ceili(s.drunk)
+	var here = game.terrain.cell_at(p.position)
+	var below = p.position.y < -1
+	var cell = game.terrain.cells.get(here,{})
+	var ladder = game.shaft(p)
+	prompt.text = game.describe(game.focus(p))
+	if below and game.machines.has(here):
+		var job = game.machines[here]
+		prompt.text = game.RECIPES[job.kind].title+"    /    "+("E   Start batch" if job.remaining<=0 else "%ds remaining"%ceili(job.remaining))
+	if prompt.text=="" and ladder!=Vector3i.ZERO:
+		prompt.text = "F   Lift cover" if game.terrain.cells[ladder].hidden else "R   Climb ladder     /     F   Conceal   ·   1 plank"
+	if prompt.text=="" and b.dug==0:
+		prompt.text = "Find planks in the supply chest or take one from a bed."
+	if below and not cell.is_empty():
+		var dest = game.dig_target(p)
+		var text = "UP" if dest.y>here.y else ("DOWN" if dest.y<here.y else "AHEAD")
+		hint.text = ("BRACED" if cell.braced else "UNSUPPORTED   %d%%   /   RMB   Brace"%cell.life)+"     •     LMB   Dig "+text+"     •     TAB   Field book\n1   Brick press      2   Still      3   Toy mill      R   Ladder      F   Cover"
+	else:
+		hint.text = "LMB   Dig shaft      RMB   Brace      G   Scatter soil      Q   Drink      X   Whistle      TAB   Field book      ESC   Session"
+	if s.jail>0:
+		prompt.text = "A friend can bail you out at the door for $6."
+		hint.text = ""

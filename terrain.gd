@@ -1,0 +1,513 @@
+extends Node3D
+## The host simulates the lifetime of each excavation. Both host and clients
+## build the same small collision and render chunks from the replicated cells.
+
+const CELL := 3.0
+const HALF := CELL / 2.0
+const DEPTH := CELL
+const ROOF := -0.45
+const SHAFT := 0.9
+const LIMIT := 20
+const CHUNK := 5
+const DIRECTIONS := [Vector3i.RIGHT, Vector3i.BACK, Vector3i.LEFT, Vector3i.FORWARD]
+const LIFE := 100.0
+const EARTH := Color("875238")
+const SOIL := Color("af7347")
+const SAND := Color("d5995c")
+const DARK := Color("593523")
+const TURF := Color("afad52")
+const GRASS := Color("79933e")
+const TRACK := Color("c49661")
+const BOARDS := Color("c2844c")
+const METAL := Color("4e5350")
+
+var cells: Dictionary = {}
+var _chunks: Dictionary = {}
+var _material := StandardMaterial3D.new()
+var _traffic: Dictionary = {}
+
+
+# Decorative details can share a draw call with solid geometry, while only
+# the marked faces enter the physics engine.
+class Batch:
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var collision := PackedVector3Array()
+
+	func tri(a: Vector3, b: Vector3, c: Vector3, tint: Color, solid := false) -> void:
+		var normal := (c - a).cross(b - a).normalized()
+		vertices.append(a)
+		vertices.append(b)
+		vertices.append(c)
+		for i in 3:
+			normals.append(normal)
+			colors.append(tint)
+		if solid:
+			collision.append(a)
+			collision.append(b)
+			collision.append(c)
+
+	func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, tint: Color, solid := false) -> void:
+		tri(a, b, c, tint, solid)
+		tri(a, c, d, tint, solid)
+
+	func flat(lo: Vector3, hi: Vector3, tint: Color, solid := false, ceiling := false) -> void:
+		var b := Vector3(hi.x, lo.y, lo.z)
+		var d := Vector3(lo.x, lo.y, hi.z)
+		if ceiling:
+			quad(lo, d, hi, b, tint, solid)
+		else:
+			quad(lo, b, hi, d, tint, solid)
+
+	func box(at: Vector3, size: Vector3, tint: Color) -> void:
+		var lo := at - size * 0.5
+		var hi := at + size * 0.5
+		var a := Vector3(hi.x, lo.y, lo.z)
+		var b := Vector3(hi.x, lo.y, hi.z)
+		var c := Vector3(lo.x, lo.y, hi.z)
+		var up := Vector3.UP * size.y
+		quad(lo + up, a + up, hi, c + up, tint.lightened(0.08))
+		quad(lo, c, b, a, tint.darkened(0.18))
+		quad(lo, a, a + up, lo + up, tint)
+		quad(a, b, hi, a + up, tint)
+		quad(b, c, c + up, hi, tint)
+		quad(c, lo, lo + up, c + up, tint)
+
+	func mesh() -> ArrayMesh:
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_COLOR] = colors
+		var result := ArrayMesh.new()
+		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		return result
+
+
+func _ready() -> void:
+	_material.vertex_color_use_as_albedo = true
+	_material.vertex_color_is_srgb = true
+	_material.roughness = 0.95
+	var count := ceili(float(LIMIT * 2 + 1) / CHUNK)
+	for x in count:
+		for z in count:
+			_rebuild(Vector3i(x, 0, z))
+	if not cells.is_empty():
+		_rebuild_dirty(cells.keys())
+	_boundary()
+
+
+# Voxel coordinates name the floor, so the first excavation spans -3…0.
+# A walking player on the surface targets the first voxel beneath them.
+func cell_at(pos: Vector3) -> Vector3i:
+	return Vector3i(roundi(pos.x / CELL), mini(-1, roundi(pos.y / DEPTH)), roundi(pos.z / CELL))
+
+
+func can_dig(cell: Vector3i) -> bool:
+	return absi(cell.x) < LIMIT and absi(cell.z) < LIMIT and cell.y < 0
+
+
+func dig(cell: Vector3i, open: bool) -> void:
+	if not can_dig(cell) or (open and cell.y < -1 and not cells.has(cell + Vector3i.UP)):
+		return
+	if cells.has(cell):
+		if not open or cells[cell].open:
+			return
+		cells[cell].open = true
+	else:
+		cells[cell] = {"open": open, "braced": false, "hidden": false, "life": LIFE}
+	_refresh([cell])
+
+
+func cover(cell: Vector3i, hidden: bool) -> void:
+	if cells.has(cell) and cells[cell].open and cells[cell].get("hidden", false) != hidden:
+		cells[cell].hidden = hidden
+		_refresh([cell])
+
+
+func brace(cell: Vector3i) -> void:
+	if cells.has(cell) and not cells[cell].braced:
+		cells[cell].braced = true
+		cells[cell].life = LIFE
+		_refresh([cell])
+
+
+func collapse(cell: Vector3i) -> void:
+	if cells.erase(cell):
+		_traffic.erase(cell)
+		# A severed shaft terminates at intact soil. Re-excavating the
+		# upper voxel does not leave a surprise hole under the digger.
+		var under := cell + Vector3i.DOWN
+		if cells.has(under):
+			cells[under].open = false
+			cells[under].hidden = false
+		_refresh([cell])
+		_debris(cell)
+
+
+func _debris(cell: Vector3i) -> void:
+	if not is_node_ready() or DisplayServer.get_name() == "headless":
+		return
+	# A brief fountain of earth marks a failed roof on both peers. Particles
+	# are cosmetic, never replicated bodies or additional sources of dirt.
+	var puff := CPUParticles3D.new()
+	var clod := BoxMesh.new()
+	var clay := StandardMaterial3D.new()
+	clay.albedo_color = SOIL
+	clod.material = clay
+	clod.size = Vector3(0.15, 0.13, 0.18)
+	puff.mesh = clod
+	puff.one_shot = true
+	puff.amount = 19
+	puff.lifetime = 0.72
+	puff.explosiveness = 0.93
+	puff.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	puff.emission_box_extents = Vector3(0.85, 0.04, 0.85)
+	puff.direction = Vector3.UP
+	puff.spread = 38
+	puff.initial_velocity_min = 2.8
+	puff.initial_velocity_max = 4.6
+	puff.angular_velocity_min = -220
+	puff.angular_velocity_max = 220
+	puff.scale_amount_min = 0.36
+	puff.scale_amount_max = 1.35
+	puff.gravity = Vector3.DOWN * 14
+	puff.position = Vector3(cell + Vector3i.UP) * CELL + Vector3.UP * 0.09
+	puff.finished.connect(puff.queue_free)
+	add_child(puff)
+	puff.emitting = true
+
+
+func tick(dt: float, feet: Array) -> Array:
+	var pressure := {}
+	for pos: Vector3 in feet:
+		var level := roundi(pos.y / DEPTH)
+		if absf(pos.y - level * DEPTH) > 0.25:
+			continue
+		var key := cell_at(pos)
+		key.y = level - 1
+		if cells.has(key) and (not cells[key].open or cells[key].get("hidden", false)):
+			pressure[key] = pressure.get(key, 0) + 1
+	var failing := []
+	var dirty := []
+	for cell: Vector3i in cells:
+		var state: Dictionary = cells[cell]
+		if state.braced:
+			continue
+		var stage := _wear(state)
+		# A new footfall on the thin roof hurts immediately. Standing on it
+		# adds continuous load. Small simulation steps keep the same result.
+		var load_count: int = pressure.get(cell, 0)
+		var impacts := maxi(0, load_count - int(_traffic.get(cell, 0)))
+		state.life = maxf(0.0, state.life - dt * (1.0 + 17.0 * load_count) - impacts * 28.0)
+		if state.life <= 0.0:
+			failing.append(cell)
+		elif stage != _wear(state):
+			dirty.append(cell)
+	_traffic = pressure
+	_refresh(dirty)
+	return failing
+
+
+func sync(data: Dictionary) -> void:
+	var dirty := []
+	for cell in cells:
+		if not data.has(cell):
+			dirty.append(cell)
+			_debris(cell)
+	for cell in data:
+		if not cells.has(cell) or cells[cell].open != data[cell].open \
+			or cells[cell].get("hidden", false) != data[cell].get("hidden", false) \
+			or cells[cell].braced != data[cell].braced or _wear(cells[cell]) != _wear(data[cell]):
+			dirty.append(cell)
+	cells = data.duplicate(true)
+	_refresh(dirty)
+
+
+func _wear(state: Dictionary) -> int:
+	return int(state.life < 50.0) + int(state.life < 20.0)
+
+
+func _refresh(dirty: Array) -> void:
+	if not is_node_ready() or dirty.is_empty():
+		return
+	_rebuild_dirty(dirty)
+
+
+# A section covers CHUNK × CHUNK horizontal cells and a single vertical
+# level. Deep digging never visits, meshes, or allocates intervening earth.
+func _section_for(cell: Vector3i) -> Vector3i:
+	return Vector3i((cell.x + LIMIT) / CHUNK, cell.y, (cell.z + LIMIT) / CHUNK)
+
+
+func _rebuild_dirty(dirty: Array) -> void:
+	var sections := {}
+	for cell: Vector3i in dirty:
+		sections[_section_for(cell)] = true
+		if cell.y == -1 or cells.has(cell + Vector3i.UP):
+			sections[_section_for(cell + Vector3i.UP)] = true
+		if cells.has(cell + Vector3i.DOWN):
+			sections[_section_for(cell + Vector3i.DOWN)] = true
+		for side in DIRECTIONS:
+			if cells.has(cell + side):
+				sections[_section_for(cell + side)] = true
+	for section in sections:
+		_rebuild(section)
+
+
+func _rebuild(section: Vector3i) -> void:
+	var origin := Vector2i(section.x, section.z) * CHUNK - Vector2i.ONE * LIMIT
+	var batch := Batch.new()
+	var random := RandomNumberGenerator.new()
+	for x in range(origin.x, mini(origin.x + CHUNK, LIMIT + 1)):
+		for z in range(origin.y, mini(origin.y + CHUNK, LIMIT + 1)):
+			var cell := Vector3i(x, section.y, z)
+			if section.y == 0:
+				random.seed = hash(cell) ^ 77839
+				_surface(batch, Vector3(cell) * CELL, cells.get(cell + Vector3i.DOWN, {}).get("open", false), random)
+			elif cells.has(cell):
+				random.seed = hash(cell) ^ 881
+				_cave(batch, Vector3(cell + Vector3i.UP) * CELL, cell, cells[cell], random)
+	if batch.vertices.is_empty():
+		if _chunks.has(section):
+			var old: Node = _chunks[section][0].get_parent()
+			remove_child(old)
+			old.queue_free()
+			_chunks.erase(section)
+		return
+	if not _chunks.has(section):
+		var body := StaticBody3D.new()
+		body.name = "Tile_%d_%d_%d" % [section.x, section.y, section.z]
+		var view := MeshInstance3D.new()
+		view.material_override = _material
+		var collider := CollisionShape3D.new()
+		body.add_child(view)
+		body.add_child(collider)
+		add_child(body)
+		_chunks[section] = [view, collider]
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(batch.collision)
+	_chunks[section][0].mesh = batch.mesh()
+	_chunks[section][1].shape = shape
+
+
+func _boundary() -> void:
+	var body := StaticBody3D.new()
+	body.name = "WorldBoundary"
+	add_child(body)
+	for side in DIRECTIONS:
+		var wall := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(1, 40, 124) if side.x else Vector3(124, 40, 1)
+		wall.shape = shape
+		wall.position = Vector3(side) * (LIMIT * CELL + 0.5)
+		body.add_child(wall)
+
+
+# Ground and ceiling share an identical cutout, so no invisible floor spans
+# the ladder. Underground additions never change the neighboring turf seed.
+func _slab(batch: Batch, p: Vector3, hole: bool, tint: Color, ceiling := false) -> void:
+	var extent := Vector3(HALF, 0, HALF)
+	if not hole:
+		batch.flat(p - extent, p + extent, tint, true, ceiling)
+		return
+	batch.flat(p - extent, p + Vector3(-SHAFT, 0, HALF), tint, true, ceiling)
+	batch.flat(p + Vector3(SHAFT, 0, -HALF), p + extent, tint, true, ceiling)
+	batch.flat(p + Vector3(-SHAFT, 0, -HALF), p + Vector3(SHAFT, 0, -SHAFT), tint, true, ceiling)
+	batch.flat(p + Vector3(-SHAFT, 0, SHAFT), p + Vector3(SHAFT, 0, HALF), tint, true, ceiling)
+
+
+func _road(p: Vector3) -> float:
+	var x := absf(p.x)
+	var z := absf(p.z)
+	var yard := maxf(x - 5.0, z - 4.4)
+	var north := maxf(x - 2.0, z - 48.0 if p.z < 0 else z - 15.0)
+	var east := maxf(z - 2.2, x - 22.0)
+	var doors := maxf(absf(x - 12.0) - 1.45, z - 7.0)
+	var market := maxf(absf(p.z + 32.0) - 2.3, x - 13.0)
+	var edge := minf(minf(doors, yard), minf(market, minf(north, east)))
+	return smoothstep(-1.0, 1.0, edge + sin(p.x * 1.3 + p.z * 0.8) * 0.55)
+
+
+func _surface(batch: Batch, p: Vector3, hole: bool, rng: RandomNumberGenerator) -> void:
+	var start := batch.vertices.size()
+	_slab(batch, p, hole, TRACK)
+	# Sample shared vertices in world space so tracks blend into the grass
+	# without revealing the square collision grid.
+	for i in range(start, batch.vertices.size()):
+		var v := batch.vertices[i]
+		var moss := TURF.lerp(GRASS, 0.5 + 0.3 * sin(v.x * 0.51 + v.z * 0.39))
+		batch.colors[i] = TRACK.lerp(moss, _road(v))
+	var building := 0.0
+	if absf(absf(p.z) - 9.0) < 4.5:
+		building = 12.0
+	elif absf(p.z + 36.0) < 4.5:
+		building = 9.0
+	if building and absf(absf(p.x) - building) <= 6.0:
+		_floorboards(batch, p, building, hole, rng)
+		if absf(absf(p.x) - building) < 6.0:
+			return
+	for i in 15:
+		var offset := Vector3(rng.randf_range(-1.38, 1.38), 0.004 + i * 0.00025, rng.randf_range(-1.38, 1.38))
+		if hole and maxf(absf(offset.x), absf(offset.z)) < SHAFT + 0.28:
+			continue
+		var at := p + offset
+		if building and absf(absf(at.x) - building) < 6.1:
+			continue
+		var local := _road(at)
+		var mark := TRACK.lerp(TURF, local).darkened(rng.randf_range(-0.07, 0.19))
+		var r := rng.randf_range(0.05, 0.24)
+		if local > 0.72 and i < 5:
+			_tuft(batch, at, rng, r)
+		else:
+			batch.quad(at + Vector3(-r, 0, -0.04), at + Vector3(0.02, 0, -r * 0.6),
+				at + Vector3(r, 0, 0.02), at + Vector3(0, 0, r * 0.57), mark)
+	if not hole and absf(p.x) < 0.1 and p.z < -6 and p.z > -48:
+		for side in [-0.88, 0.88]:
+			var lane := p + Vector3(side, 0.009, 0)
+			batch.flat(lane + Vector3(-0.09, 0, -HALF), lane + Vector3(0.09, 0, HALF), TRACK.darkened(0.12))
+
+
+func _floorboards(batch: Batch, p: Vector3, building: float, hole: bool, rng: RandomNumberGenerator) -> void:
+	# Booths and huts are 12 m wide. The 30 cm boards divide the 1.8 m
+	# opening exactly, including the half tiles along both exterior walls.
+	for i in 10:
+		var x := (i - 4.5) * 0.3
+		if absf(absf(p.x + x) - building) > 6.0:
+			continue
+		var tint := BOARDS.darkened(rng.randf_range(0.12, 0.31))
+		var lo := p + Vector3(x - 0.15, 0.006, -HALF)
+		var hi := p + Vector3(x + 0.15, 0.006, HALF)
+		if hole and absf(x) < SHAFT:
+			batch.flat(lo, hi - Vector3.BACK * (HALF + SHAFT), tint)
+			batch.flat(lo + Vector3.BACK * (HALF + SHAFT), hi, tint)
+		else:
+			batch.flat(lo, hi, tint)
+
+
+func _tuft(batch: Batch, at: Vector3, rng: RandomNumberGenerator, scale: float) -> void:
+	var angle := rng.randf_range(0.0, PI)
+	for i in 3:
+		var dir := Vector3(cos(angle), 0, sin(angle))
+		var base := at + dir * scale * 0.12
+		var tip := base + (Vector3.UP + dir * 0.67) * scale * rng.randf_range(0.62, 1.5)
+		var right := dir.cross(Vector3.UP) * scale * 0.29
+		var color := GRASS.lerp(Color("cee372"), rng.randf())
+		batch.tri(base - right, tip, base + right, color)
+		batch.tri(base + right, tip, base - right, color)
+		angle += 2.094
+
+
+func _cave(batch: Batch, p: Vector3, cell: Vector3i, state: Dictionary, rng: RandomNumberGenerator) -> void:
+	var ladder_below: bool = cells.get(cell + Vector3i.DOWN, {}).get("open", false)
+	_slab(batch, p + Vector3.DOWN * DEPTH, ladder_below, SOIL.darkened(rng.randf_range(0.16, 0.24)))
+	_slab(batch, p + Vector3.UP * ROOF, state.open, EARTH, true)
+	for direction in DIRECTIONS:
+		var outward := Vector3(direction)
+		if not cells.has(cell + direction):
+			_rock_face(batch, p, outward, rng)
+		if state.open:
+			var right := outward.cross(Vector3.UP)
+			var edge := p + outward * SHAFT
+			batch.quad(edge - right * SHAFT, edge + right * SHAFT, edge + right * SHAFT + Vector3.UP * ROOF,
+				edge - right * SHAFT + Vector3.UP * ROOF, EARTH, true)
+			batch.box(edge + outward * 0.06, right.abs() * 1.8 + outward.abs() * 0.12 + Vector3.UP * 0.07, BOARDS)
+	if state.open:
+		var hidden: bool = state.get("hidden", false)
+		_ladder(batch, p, hidden)
+		if hidden:
+			_hatch(batch, p)
+	if state.braced:
+		_frame(batch, p, cell)
+	elif _wear(state) > 0:
+		_cracks(batch, p, state)
+	for i in 13:
+		var at := p + Vector3(rng.randf_range(-1.36, 1.36), -DEPTH + 0.004 + 0.0002 * i, rng.randf_range(-1.36, 1.36))
+		if ladder_below and maxf(absf(at.x - p.x), absf(at.z - p.z)) < SHAFT + 0.13:
+			continue
+		var half := Vector3(rng.randf_range(0.025, 0.13), 0, rng.randf_range(0.025, 0.09))
+		batch.flat(at - half, at + half, SOIL.darkened(rng.randf_range(0.07, 0.39)))
+
+
+func _rock_face(batch: Batch, p: Vector3, outward: Vector3, rng: RandomNumberGenerator) -> void:
+	var base := p + outward * HALF
+	var right := outward.cross(Vector3.UP)
+	var depths := [ROOF, -0.94, -1.19, -2.14, -2.39, -DEPTH]
+	var tones := [EARTH, SAND, SOIL, EARTH, SOIL.darkened(0.15)]
+	var prior := PackedVector3Array()
+	for j in depths.size():
+		var row := PackedVector3Array()
+		for i in 5:
+			var point: Vector3 = base + right * (i * 0.75 - HALF) + Vector3.UP * depths[j]
+			if j > 0 and j < depths.size() - 1 and i > 0 and i < 4:
+				point += Vector3.UP * rng.randf_range(-0.1, 0.1) - outward * rng.randf_range(0.0, 0.12)
+			row.append(point)
+			if j > 0 and i > 0:
+				var tint: Color = tones[j - 1].darkened(rng.randf_range(-0.09, 0.1))
+				batch.tri(prior[i - 1], prior[i], point, tint)
+				batch.tri(prior[i - 1], point, row[i - 1], tint.darkened(0.04))
+		prior = row
+	var a := base - right * HALF
+	var b := base + right * HALF
+	var up := Vector3.UP * ROOF
+	var down := Vector3.DOWN * DEPTH
+	batch.collision.append_array(PackedVector3Array([a + up, b + up, b + down, a + up, b + down, a + down]))
+
+
+func _hatch(batch: Batch, p: Vector3) -> void:
+	var span := Vector3(SHAFT, 0, SHAFT)
+	batch.flat(p - span, p + span, DARK, true)
+	batch.flat(p - span + Vector3.UP * ROOF, p + span + Vector3.UP * ROOF, DARK, true, true)
+	for i in range(-3, 4):
+		var center := p + Vector3(i * 0.25, 0, 0)
+		batch.box(center, Vector3(0.24, 0.098, 1.8), BOARDS.darkened(0.05 * abs(i)))
+		var underside := center + Vector3.UP * (ROOF - 0.012)
+		var extent := Vector3(0.12, 0, SHAFT)
+		batch.flat(underside - extent, underside + extent, BOARDS, false, true)
+		for end in [-1, 1]:
+			batch.box(center + Vector3(0, 0.05, 0.81 * end), Vector3(0.04, 0.025, 0.04), METAL)
+	batch.box(p + Vector3(-0.75, 0.058, 0), Vector3(0.083, 0.04, 0.36), METAL)
+
+
+func _ladder(batch: Batch, p: Vector3, hidden: bool) -> void:
+	var top := 0.67 if hidden else 0.0
+	for z in [-0.35, 0.35]:
+		batch.box(p + Vector3(0.80, -1.44 - top * 0.5, z), Vector3(0.10, 3.12 - top, 0.10), BOARDS)
+	for i in range(2 if hidden else 0, 9):
+		batch.box(p + Vector3(0.75, -0.16 - i * 0.33, 0), Vector3(0.11, 0.078, 0.74), SAND)
+
+
+func _frame(batch: Batch, p: Vector3, cell: Vector3i) -> void:
+	var along_x := cells.has(cell + Vector3i.RIGHT) or cells.has(cell + Vector3i.LEFT)
+	var forward := Vector3.RIGHT if along_x else Vector3.BACK
+	var across := forward.cross(Vector3.UP)
+	for end in [-1, 1]:
+		var top: Vector3 = p + forward * (1.15 * end) + Vector3.UP * (ROOF - 0.09)
+		batch.box(top, across.abs() * 2.93 + forward.abs() * 0.19 + Vector3.UP * 0.18, BOARDS)
+		for side in [-1, 1]:
+			var post: Vector3 = top + across * (side * 1.32)
+			batch.box(post - Vector3.UP * 1.24, Vector3(0.18, 2.44, 0.18), BOARDS.darkened(0.16))
+			batch.box(post - Vector3.UP * 0.25, Vector3(0.215, 0.13, 0.215), METAL)
+			batch.box(post - Vector3.UP * 2.32, Vector3(0.23, 0.2, 0.23), DARK)
+	for side in [-1, 1]:
+		var rail: Vector3 = p + across * (side * 1.2) + Vector3.UP * (ROOF - 0.2)
+		batch.box(rail, forward.abs() * 3.0 + across.abs() * 0.14 + Vector3.UP * 0.12, BOARDS.darkened(0.12))
+
+
+func _cracks(batch: Batch, p: Vector3, state: Dictionary) -> void:
+	var count := _wear(state) * 2
+	for i in count:
+		var dir := Vector3(cos(i * 1.74), 0, sin(i * 1.74))
+		var across := dir.cross(Vector3.UP)
+		var start := p + dir * (1.1 if state.open else 0.19)
+		var end := p + dir * 1.35 + across * 0.11
+		var middle := (start + end) * 0.5 - across * 0.14
+		for h in [0.014, ROOF - 0.01]:
+			var shift: Vector3 = Vector3.UP * h
+			var width := across * 0.055
+			for point: Vector3 in [start, end]:
+				var a := middle + shift - width
+				var b := middle + shift + width
+				batch.tri(a, b, point + shift, DARK)
+				batch.tri(b, a, point + shift, DARK)
