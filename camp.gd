@@ -251,6 +251,9 @@ func _input(event):
 		return
 	if not active or ui.mode!="game":
 		return
+	if event is InputEventMouseButton and ui.book.visible and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+		ui.turn_page()
+		return
 	if event is InputEventMouseMotion:
 		yaw = wrapf(yaw-event.relative.x*0.0026,-PI,PI)
 		tilt = clampf(tilt-event.relative.y*0.0026,-1.48,1.48)
@@ -281,14 +284,16 @@ func _input(event):
 			me.yaw = yaw
 			me.tilt = tilt
 			var key:String = KEYS[event.physical_keycode]
-			if (key in economy.GOODS or key in ["use","bench"]) and (ui.book.visible or ui.intel_ui.brief.visible):
+			var number:int = event.physical_keycode-KEY_0
+			if (number in range(1,10) or key in ["use","bench"]) and (ui.book.visible or ui.intel_ui.brief.visible):
 				return
-			if key=="bottle" and focus(me)=="mess":
-				key = "spare_spoon"
-			elif key in economy.GOODS:
-				var station:String = economy.station(me,focus(me))
-				if station!="":
-					key = station+"_"+key
+			if number in range(1,10):
+				var what := focus(me)
+				var order:String = economy.shortcut(economy.station(me,what),number)
+				if order!="":
+					key = order
+				elif key=="bottle" and what=="mess":
+					key = "spare_spoon"
 			link.act(key)
 
 func _physics_process(dt):
@@ -345,11 +350,11 @@ func _process(dt):
 				actor.raid_pose("whistle",0.5*g.chase_time/patrol.WARNING_TIME)
 			else:
 				actor.raid_pose(g.phase,g.progress)
+	patrol.render_effects(dt)
 	tunnels.animate(dt)
 	_show_machines(dt)
 	inventory.update_view()
-	for item in stock.loot_at:
-		world.set_loot_available(item,clock.elapsed>=stock.loot_at[item])
+	world.update_harvest(stock.loot_at,clock.elapsed)
 	intel.update_view(dt)
 	search.update_view(dt)
 	_show_rescue(dt)

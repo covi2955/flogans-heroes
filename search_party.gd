@@ -16,7 +16,7 @@ func _ready() -> void:
 	game = get_parent()
 
 func claimed(cell: Vector3i) -> bool:
-	return not data.is_empty() and data.handler.phase!="" and data.handler.shaft==cell
+	return not data.is_empty() and data.handler.phase not in ["","recover"] and data.handler.shaft==cell
 
 func raid_warning() -> String:
 	return game.patrol.raid_warning([] if data.is_empty() else [data.handler])
@@ -45,6 +45,14 @@ func bribe(p,slot:int) -> void:
 	var dog := _within_reach(p)
 	if not dog.is_empty():
 		game._bribe(game.players.find_key(p),p,dog,slot)
+		if dog.bribe>0:
+			dog.suspect = ""
+			dog.trail = Vector3.ZERO
+			dog.inspected.clear()
+			dog.sniff = 0.0
+			dog.pause = 0.0
+			dog.repath = 0.0
+			dog.speed = 0.0
 
 func _member(label: String, x: float, dog: bool) -> Dictionary:
 	return {"label":label,"pos":Vector3(x,0,-20),"yaw":0.0,"dog":dog,"speed":0.0,
@@ -78,12 +86,15 @@ func tick(dt: float) -> void:
 				dog.suspect = ""
 				continue
 			_track(i,dog,dt)
-			if data.inspection<=0 and handler.phase=="":
+			if data.inspection<=0 and handler.phase=="" and not game.patrol.unconscious(handler):
 				_sniff(dog,handler)
 		if data.inspection<=0:
 			data.inspection = 0.25
 	# A raid already under way completes even if everybody checks in.
 	handler.shock = maxf(0,handler.shock-dt)
+	if game.patrol.recovering(handler,dt):
+		return
+	handler.alert = maxf(0,handler.alert-dt)
 	if handler.phase=="":
 		var lead: Dictionary = data.dogs[0] if data.dogs[0].bribe<=0 else data.dogs[1]
 		_move(2,handler,lead.pos,4.3,dt,2.2)
@@ -228,3 +239,4 @@ func update_view(dt: float) -> void:
 		model.animate(dt,member.speed,member.shock>0,0,false,"bone" if member.bribe>0 else "")
 		if not member.dog:
 			model.raid_pose(member.phase,member.progress)
+			game.patrol.fx.pose(model,member,dt,game.patrol.STUN_TIME)

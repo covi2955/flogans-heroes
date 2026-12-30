@@ -10,10 +10,9 @@ const NAMES := {"file":"Office packet","dossier":"Large packet"}
 const COPY_TIME := {"file":1.2,"dossier":2.0}
 const REFILL := 90.0
 const SEND_TIME := 5.0
-const RADIO_COST := 80
-const RADIO_WOOD := 3
-const MAST_COST := 8
-const MAST_WOOD := 2
+const RADIO_SCRAP := 6
+const RADIO_COMPONENTS := 2
+const MAST_SCRAP := 2
 const CABLE := 18.0
 
 # Zero isn't a terrain cell. The mast uses the first cell BELOW its site.
@@ -95,11 +94,12 @@ func install_radio(id:int,p):
 		game.tell("The radio needs an empty braced room without a ladder.","error",id)
 	elif not _can_wire(cell):
 		game.tell("No yard site within %dm. Move closer to camp or dig shallower." % CABLE,"error",id)
-	elif game.stock.cash<RADIO_COST or game.stock.wood<RADIO_WOOD:
-		game.tell("Field radio   /   $%d and %d wood" % [RADIO_COST,RADIO_WOOD],"error",id)
+	elif game.stock.scrap<RADIO_SCRAP or p.state.hands.count("component")<RADIO_COMPONENTS:
+		game.tell("Field radio   /   %d scrap and %d components in hand" % [RADIO_SCRAP,RADIO_COMPONENTS],"error",id)
 	else:
-		game.stock.cash -= RADIO_COST
-		game.stock.wood -= RADIO_WOOD
+		game.stock.scrap -= RADIO_SCRAP
+		for slot in RADIO_COMPONENTS:
+			game.inventory.take(p,slot)
 		data.radio = cell
 		game.tell("Radio built! Use 7 to hide a mast in the yard within %dm." % CABLE,"hammer")
 
@@ -140,16 +140,14 @@ func install_mast(id:int,p):
 		if game.patrol.stop_theft(p):
 			return
 		data.antenna = Vector3i.ZERO
-		game.stock.wood += MAST_WOOD
-		game.stock.cash += MAST_COST
+		game.stock.scrap += MAST_SCRAP
 		game.tell("Antenna packed up. Materials recovered.","wood")
 	elif issue!="":
 		game.tell(issue,"error",id)
-	elif game.stock.cash<MAST_COST or game.stock.wood<MAST_WOOD:
-		game.tell("Antenna   /   $%d and %d wood" % [MAST_COST,MAST_WOOD],"error",id)
+	elif game.stock.scrap<MAST_SCRAP:
+		game.tell("Antenna   /   %d scrap" % MAST_SCRAP,"error",id)
 	elif not game.patrol.stop_theft(p):
-		game.stock.cash -= MAST_COST
-		game.stock.wood -= MAST_WOOD
+		game.stock.scrap -= MAST_SCRAP
 		data.antenna = cell
 		game.tell("Antenna up! Take the packet to the radio.","hammer")
 
@@ -181,7 +179,7 @@ func in_view(p) -> bool:
 		return false
 	return game.clear_line(Vector3(12.65,1.48,-12.15),p.position+Vector3.UP*1.48)
 
-func _watched(p) -> bool:
+func witnessed_theft(p) -> bool:
 	if Visit.watching(age()):
 		game.patrol.report(p,"The commandant saw the theft!")
 		return true
@@ -201,7 +199,7 @@ func take(id:int,p):
 		game.tell(problem,"error",id)
 	elif packet=="":
 		game.tell("The in-tray is empty.","error",id)
-	elif not _watched(p):
+	elif not witnessed_theft(p):
 		p.state.task = packet
 		p.state.finish = game.clock.elapsed + COPY_TIME[packet]
 
@@ -265,7 +263,7 @@ func _progress(id:int,p):
 	elif game.focus(p)!="intel" or Vector2(p.velocity.x,p.velocity.z).length()>0.1:
 		cancel(p)
 		game.tell("Stay at the desk and keep the files in sight.","error",id)
-	elif _watched(p):
+	elif witnessed_theft(p):
 		cancel(p)
 	elif done:
 		cancel(p)

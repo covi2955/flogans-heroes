@@ -301,7 +301,7 @@ func _view_hand(slot: int, swing: float, step: float, sway: float) -> void:
 		_body.transform = pose
 	else:
 		_offhand.transform = pose.scaled(Vector3(-1,1,1))
-	var pitch := -0.43 if item in ["shovel", "pick", "plank"] else 0.0
+	var pitch := -0.43 if item in ["shovel", "pick", "plank"] else (0.40 if item=="gun" else 0.0)
 	grip.rotation = Vector3(pitch-swing*0.52, 0, -swing*0.27)
 
 func _animate(dt: float, speed: float, shocked: bool, drunk: float, left: String, right: String, active: int) -> void:

@@ -5,11 +5,18 @@ const Gear = preload("res://gear.gd")
 const NAMES := {
 	"spoon":"Spoon", "shovel":"Shovel", "pick":"Pick", "bone":"Bone", "bottle":"Bottle",
 	"file":"Office packet", "dossier":"Large packet", "rations":"Ration pack", "ammo":"Ammo box",
-	"press":"Brick press kit", "still":"Still kit", "mill":"Toy workshop kit"
+	"press":"Brick press kit", "still":"Still kit", "mill":"Toy workshop kit",
+	"gunpress":"Gun press kit", "bonepress":"Bone press kit", "chemist":"Chemist kit", "spa":"Spa kit",
+	"gun":"Pop gun", "charge":"Charge", "component":"Component", "sugar":"Raw sugar",
+	"nuts":"Forest nuts", "potatoes":"Potatoes", "wheat":"Wheat", "fruit":"Fruit",
+	"nutjuice":"Nut juice", "moonshine":"Moonshine", "beer":"Prison beer", "wine":"Prison wine", "rum":"Rum"
 }
 const RISK := {
 	"spoon":0, "shovel":35, "pick":75, "bone":0, "bottle":15,
-	"file":15, "dossier":40, "rations":5, "ammo":50, "press":45, "still":60, "mill":85
+	"file":15, "dossier":40, "rations":5, "ammo":50, "press":45, "still":60, "mill":85,
+	"gunpress":90, "bonepress":55, "chemist":70, "spa":80, "gun":95, "charge":85,
+	"component":30, "sugar":20, "nuts":0, "potatoes":0, "wheat":0, "fruit":0,
+	"nutjuice":0, "moonshine":20, "beer":10, "wine":15, "rum":25
 }
 const PACKETS := ["file","dossier"]
 const FULL := "Both hands full. Q drops left, E drops right."
@@ -174,7 +181,9 @@ func update_view():
 		model.add_child(holder)
 		gear.equipment(holder,entry.item)
 		gear.finish()
-		if entry.item not in game.RECIPES and entry.item not in ["ammo","rations","bottle"]:
+		if entry.item=="gun":
+			holder.rotation.z = PI*0.5
+		elif entry.item in ["pick","shovel","spoon","bone","file","dossier","wheat"]:
 			holder.rotation.x = -PI*0.5
 		# Align even asymmetric held meshes with the floor after laying them down.
 		var bounds := AABB()

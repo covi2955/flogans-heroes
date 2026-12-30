@@ -20,7 +20,7 @@ func focus(p) -> String:
 			found = id
 	for i in patrol.guards.size():
 		var g = patrol.guards[i]
-		if g.phase!="" or g.chase!="":
+		if g.phase!="" or g.chase!="" or patrol.unconscious(g):
 			continue
 		var d = g.pos+Vector3.UP*(0.6 if g.dog else 1.45)-origin
 		if d.length()<3.4 and d.normalized().dot(forward)>maxf(best,0.45) and clear_line(origin,origin+d):
@@ -42,6 +42,8 @@ func describe(id:String,p) -> String:
 		if left==0:
 			return prop.title+"   •   Wrecked"
 		return "F   Steal plank   /   %s   •   %s" % [prop.title,"LAST SUPPORT!" if left==1 else str(left)+" supports left"]
+	if prop.kind in economy.SOURCES:
+		return economy.source_hint(id,p)
 	match prop.kind:
 		"stash": return "F   Take daily supplies" if stock.stash else "Supplies return at midnight"
 		"intel": return "F   Commandant’s desk"
@@ -53,7 +55,6 @@ func describe(id:String,p) -> String:
 		"klink": return "F   Bail out a friend   $6"
 		"sign": return "TAB   Read the field book"
 		"buyer": return "F   Sell all bricks ($4) and toys ($12)"
-		"rations","ammo","scrap": return economy.source_hint(prop.kind,p)
 		"shop": return economy.shop_hint(p)
 		"rescue": return "F   Carry the airman to safety"
 		"escape": return "F   Hand over airman   +$25"
@@ -236,27 +237,6 @@ func room_free(p,cell:Vector3i) -> bool:
 	var room = terrain.cells[cell]
 	return absf(p.position.y-cell.y*3)<0.45 and room.braced and not room.open
 
-func _work(id,p,job):
-	if job.kind=="bench":
-		tell("Choose a recipe with its number key.","ping",id)
-		return
-	if job.remaining>0:
-		tell("Already running.","error",id)
-		return
-	if job.kind=="press":
-		if p.state.dirt<1:
-			tell("Dig up some soil for the press.","error",id)
-			return
-		p.state.dirt -= 1
-	elif job.kind=="mill":
-		if stock.wood<1:
-			tell("Need a plank for the toy.","error",id)
-			return
-		stock.wood -= 1
-	job.remaining = float(RECIPES[job.kind].time)
-	patrol.noise(p.position,7.0)
-	tell("Production started.","hammer",id)
-
 func _bribe(id,p,g,slot:int=-1):
 	var cost = 5 if g.label=="Otto" else 8
 	if g.bribe>0:
@@ -280,6 +260,9 @@ func _bribe(id,p,g,slot:int=-1):
 
 func _prop(id,p,what):
 	var prop = world.props[what]
+	if prop.kind in economy.SOURCES:
+		economy.take(id,p,what)
+		return
 	if prop.max>0:
 		var count = damage.get(what,0)
 		if count>=prop.max:
@@ -331,7 +314,6 @@ func _prop(id,p,what):
 					return
 			tell("Bail needs $6 and a guilty friend.","error",id)
 		"shop": economy.order(id,p,"shop","wood")
-		"ammo","scrap","rations": economy.take(id,p,prop.kind)
 		"buyer":
 			var money = 4*stock.goods + 12*stock.toys
 			stock.goods = 0
@@ -372,7 +354,12 @@ func _spoon(id:int,p):
 
 func _hand(id:int,p,slot:int):
 	var item:String = p.state.hands[slot]
-	if item in digging.TOOLS:
+	var job:Dictionary = workshops.current(p)
+	if item in economy.PRICES and focus(p)=="shop":
+		economy.sell(id,p,slot)
+	elif workshops.accepts(job.get("kind",""),item):
+		workshops.use(id,p,job,slot)
+	elif item in digging.TOOLS:
 		digging.start(id,p,slot)
 	elif item in RECIPES:
 		economy.assemble(id,p,item,slot)
@@ -383,13 +370,21 @@ func _hand(id:int,p,slot:int):
 			intel.send(id,p)
 		else:
 			tell("Take the packet to the spy or radio.","ping",id)
-	elif item in economy.SOURCES:
-		economy.sell(id,p,slot)
-	elif item=="bottle":
+	elif item=="gun":
+		patrol.fire(id,p,slot)
+	elif item=="charge":
+		patrol.distract(id,p,slot)
+	elif item in workshops.DRINKS:
 		inventory.take(p,slot)
-		p.state.drunk = minf(45,p.state.drunk+26)
+		p.state.drunk = clampf(p.state.drunk+workshops.DRINKS[item],0,45)
 		p.state.busy = 1.0
-		tell("Perfectly shober.","drink",id)
+		tell("A little clearer." if item=="nutjuice" else "Perfectly shober.","drink",id)
+	elif item=="component":
+		tell("Hold two components for a radio or one for a chemist kit.","ping",id)
+	elif item in workshops.BREWS:
+		tell("Bring this to a still or bone press." + (" The store pays $%d." % economy.PRICES[item] if item in economy.PRICES else ""),"ping",id)
+	elif item in economy.PRICES:
+		tell("Sell at the west store." + (" Or use the bone press." if item=="rations" else ""),"ping",id)
 	elif item=="bone":
 		var what := focus(p)
 		if search.nearby(p):
@@ -465,8 +460,8 @@ func act(id:int,key:String):
 				_prop(id,p,what)
 			elif intel.at_radio(p):
 				tell("Click the hand holding the packet to transmit.","ping",id)
-			elif p.position.y < -1 and machines.has(here):
-				_work(id,p,machines[here])
+			elif not workshops.current(p).is_empty():
+				workshops.use(id,p,machines[here])
 			else:
 				_hatch(id,p,shaft(p),"use")
 		"left","right": _hand(id,p,0 if key=="left" else 1)

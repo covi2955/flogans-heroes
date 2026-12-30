@@ -234,11 +234,11 @@ func _briefing(p):
 		radio = "%s   •   %dm deep" % [_bearing(p,game.center(data.radio)),-data.radio.y*game.terrain.CELL]
 	var status := "%s in the radio room   •   %ds" % [button,intel.SEND_TIME] if intel.connected() else "Offline   /   Link a radio and antenna"
 	_write("radio",radio,
-		"6   Build underground with $%d and %d wood.\nUse an empty braced room without a ladder." % [intel.RADIO_COST,intel.RADIO_WOOD],status,not intel.connected())
+		"6   Use %d scrap and hold %d town components.\nUse an empty braced room without a ladder." % [intel.RADIO_SCRAP,intel.RADIO_COMPONENTS],status,not intel.connected())
 	var mast:String = "Unbuilt" if data.antenna==Vector3i.ZERO else _bearing(p,game.center(data.antenna))
 	var risk := _site(p,data.antenna)
 	_write("mast",mast,
-		"7   Build in the yard with $%d and %d wood.\nStay within %dm of the radio. Press 7 to pack up." % [intel.MAST_COST,intel.MAST_WOOD,intel.CABLE],
+		"7   Build in the yard with %d scrap.\nStay within %dm of the radio. Press 7 to pack up." % [intel.MAST_SCRAP,intel.CABLE],
 		risk if risk!="" else "Out of sight now. Watch for patrols.",risk!="")
 	var witness := "Step back! The commandant can see you." if intel.in_view(p) else _lookout(p)
 	_write("stealth","Ctrl   Sneak     /     Z   Blend in",

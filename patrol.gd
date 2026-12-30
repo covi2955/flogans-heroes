@@ -1,6 +1,10 @@
 extends RefCounted
 ## Patrols run on the host. Routes share the camp collision layout, but
 ## each guard remembers his own bribe, current investigation and search path.
+const FX = preload("res://guard_effects.gd")
+const STUN_TIME := 12.0
+const GUN_RANGE := 13.0
+var fx = FX.new()
 const Perception = preload("res://perception.gd")
 var perception = Perception.new()
 const Disguises = preload("res://disguises.gd")
@@ -32,6 +36,8 @@ const TITLES := ["CASUAL","CONCERNED","ALERT","ALARM"]
 const COLORS := [Color("86ead4"),Color("ffda64"),Color("ff993f"),Color("ff6249")]
 
 static func level(g) -> int:
+	if g.phase=="recover":
+		return Level.ALERT
 	if g.chase!="" or g.phase!="":
 		return Level.ALARM
 	if g.bribe>0 or g.alert<=0:
@@ -56,6 +62,7 @@ func restore(saved:Array):
 	for i in guards.size():
 		_end_chase(guards[i])
 		guards[i].phase = ""
+		guards[i].erase("dizzy")
 		guards[i].progress = 0.0
 		guards[i].shaft = Vector3i.ZERO
 		guards[i].survey = false
@@ -91,8 +98,155 @@ func build_grid():
 			grid.set_point_solid(Vector2i(x,z),blocked)
 	initialized = true
 
+## Only the host resolves a hit. A prisoner can interrupt a pursuit or a raid,
+## but does not erase a wanted notice by knocking down the pursuer.
+static func unconscious(g) -> bool:
+	return g.get("dizzy",0.0)>0.0
+
+func _knock_down(g):
+	_end_chase(g)
+	dismiss(g)
+	g.bribe = 0.0
+	g.bounce = 0.0
+	g.dizzy = STUN_TIME
+	g.shock = 0.36
+	g.phase = ""
+	g.progress = 0.0
+	inspections.erase(g.label)
+	# A guard below the rim lands on the shaft floor. Keep the exit location,
+	# not the pending order to demolish the tunnel.
+	if g.pos.y < -0.1 and g.shaft!=Vector3i.ZERO:
+		g.pos = game.center(g.shaft)+LADDER_OFFSET+Vector3.DOWN*game.terrain.CELL
+	else:
+		g.pos.y = 0.0
+		g.shaft = Vector3i.ZERO
+
+# The handler in a search party uses this same recovery path.
+func recovering(g,dt:float) -> bool:
+	if not unconscious(g) and g.phase!="recover":
+		return false
+	if unconscious(g):
+		g.dizzy = maxf(0.0,g.dizzy-dt)
+		if g.dizzy>0:
+			return true
+		if g.shaft!=Vector3i.ZERO:
+			g.phase = "recover"
+			return true
+	if g.phase=="recover":
+		g.progress = minf(1.0,g.progress+dt/CLIMB_TIME)
+		if game.terrain.cells.get(g.shaft,{}).get("open",false) and g.progress<1:
+			g.pos.y = (g.progress-1.0)*game.terrain.CELL
+			g.yaw = -PI/2
+			return true
+		_end_raid(g)
+	g.erase("dizzy")
+	investigate(g,g.pos,true)
+	game.tell(g.label+" is back on his feet and on alert!","ping")
+	return true
+
+static func _aim(p) -> Vector3:
+	return Vector3.FORWARD.rotated(Vector3.RIGHT,p.tilt).rotated(Vector3.UP,p.yaw)
+
+static func _eye(p) -> Vector3:
+	return p.position+Vector3.UP*(1.18 if p.sneak else 1.61)
+
+func _hit(a:Vector3,b:Vector3) -> Dictionary:
+	return game.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a,b,1))
+
+# A short-lived host timeline travels in the existing clock snapshot. Spawn
+# effects by serial number so simultaneous throws from two friends stay distinct.
+func _event(kind:String,points:PackedVector3Array):
+	if not game.clock.has("antics"):
+		game.clock.antics = []
+	game.clock.next_antic = game.clock.get("next_antic",0)+1
+	game.clock.antics.append({"id":game.clock.next_antic,"kind":kind,"path":points,"age":0.0})
+
+func fire(id:int,p,slot:int):
+	if slot not in [0,1] or p.state.hands[slot]!="gun":
+		return
+	var eye := _eye(p)
+	var end := eye+_aim(p)*GUN_RANGE
+	var obstruction := _hit(eye,end)
+	if not obstruction.is_empty():
+		end = obstruction.position
+	var nearest:float = eye.distance_to(end)
+	var selected := {}
+	var candidates := guards.duplicate()
+	if not game.search.data.is_empty():
+		candidates.append(game.search.data.handler)
+	# A vertical capsule covers the head and torso even during the chase.
+	for g in candidates:
+		if g.dog or unconscious(g):
+			continue
+		var pair := Geometry3D.get_closest_points_between_segments(eye,end,g.pos+Vector3.UP*0.32,g.pos+Vector3.UP*1.66)
+		var distance := eye.distance_to(pair[0])
+		if distance>=nearest or pair[0].distance_to(pair[1])>0.37 or not game.clear_line(eye,pair[1]):
+			continue
+		nearest = distance
+		selected = g
+	p.state.busy = 0.82
+	if not selected.is_empty():
+		_knock_down(selected)
+		game.tell("%s is seeing stars!  %ds" % [selected.label,int(STUN_TIME)],"boing")
+	else:
+		game.tell("Pop! Missed.","boing",id)
+	noise(p.position,12.0)
+	var muzzle := eye+Vector3(-0.22 if slot==0 else 0.22,-0.2,-0.35).rotated(Vector3.UP,p.yaw)
+	_event("pop",PackedVector3Array([muzzle,eye+_aim(p)*nearest]))
+
+func distract(id:int,p,slot:int):
+	if slot not in [0,1] or p.state.hands[slot]!="charge":
+		return
+	# Trace a cartoon toss against actual camp geometry, including tunnel
+	# ceilings. A wall blocks the toss and the prop falls to the floor there.
+	var point := _eye(p)
+	var path := PackedVector3Array([point])
+	var velocity := _aim(p)*10.0+Vector3.UP*3.5
+	for i in 35:
+		velocity.y -= 17.0*FX.STEP
+		var next := point+velocity*FX.STEP
+		var hit := _hit(point,next)
+		if not hit.is_empty():
+			next = hit.position+hit.normal*0.09
+			if hit.normal.y>0.55:
+				path.append(next)
+				break
+			velocity = Vector3.DOWN
+		path.append(next)
+		point = next
+	game.inventory.take(p,slot)
+	p.state.busy = 0.6
+	_event("charge",path)
+	game.tell("Distraction away!","ping",id)
+
+func _tick_events(dt:float):
+	if not game.clock.has("antics"):
+		return
+	var events:Array = game.clock.antics
+	for i in range(events.size()-1,-1,-1):
+		var event:Dictionary = events[i]
+		var previous:float = event.age
+		event.age += dt
+		var delay := FX.delay(event)
+		if event.kind=="charge" and previous<delay and event.age>=delay:
+			noise(event.path[-1],28.0)
+			game.tell("KABOOM! A little diversion.","collapse")
+		if event.age>=delay+FX.duration(event):
+			events.remove_at(i)
+	if events.is_empty():
+		game.clock.erase("antics")
+
+func render_effects(dt:float):
+	for i in guards.size():
+		if guards[i].dog:
+			continue
+		if unconscious(guards[i]):
+			game.guard_labels[i].hide()
+		fx.pose(game.guard_models[i],guards[i],dt,STUN_TIME)
+	fx.render(game,dt)
+
 func visible(g, pos:Vector3, distance:float, on_ground:=false) -> bool:
-	if g.bribe > 0 or pos.y < -0.7 or g.pos.y < -0.1:
+	if unconscious(g) or g.bribe > 0 or pos.y < -0.7 or g.pos.y < -0.1:
 		return false
 	var diff = pos - g.pos
 	if diff.length() > distance:
@@ -117,7 +271,7 @@ func dismiss(g):
 	g.shock = 0.0
 
 func investigate(g,pos:Vector3,serious:=false):
-	if g.chase!="" or g.phase!="" or g.bribe>0:
+	if unconscious(g) or g.chase!="" or g.phase!="" or g.bribe>0:
 		return
 	g.inspection = ""
 	g.checking = serious
@@ -148,7 +302,7 @@ func report(p,reason:String):
 	p.state.wanted = true
 	var nearest = null
 	for g in guards:
-		if g.dog or g.bribe>0 or g.chase!="" or g.phase!="" or not on_beat(g,p.position):
+		if unconscious(g) or g.dog or g.bribe>0 or g.chase!="" or g.phase!="" or not on_beat(g,p.position):
 			continue
 		if nearest==null or g.pos.distance_to(p.position)<nearest.pos.distance_to(p.position):
 			nearest = g
@@ -157,7 +311,7 @@ func report(p,reason:String):
 	game.tell(reason,"whistle")
 
 func _accuse(g,p):
-	if p.state.jail>0 or p.state.capture>0 or g.dog or g.bribe>0:
+	if unconscious(g) or p.state.jail>0 or p.state.capture>0 or g.dog or g.bribe>0:
 		return
 	if not p.state.wanted:
 		game.sound_alarm()
@@ -329,7 +483,7 @@ func claimed(cell:Vector3i) -> bool:
 	if game.search.claimed(cell):
 		return true
 	for g in guards:
-		if g.phase!="" and g.shaft==cell:
+		if g.phase not in ["","recover"] and g.shaft==cell:
 			return true
 	return false
 
@@ -436,6 +590,8 @@ func _raid(i:int,dt:float):
 	raid_step(g,dt)
 
 func raid_step(g,dt:float):
+	if unconscious(g) or g.phase=="recover":
+		return
 	var cell = g.shaft
 	if not game.terrain.cells.get(cell,{}).get("open",false):
 		_end_raid(g)
@@ -476,7 +632,7 @@ func raid_warning(extra := []) -> String:
 	var soonest = INF
 	var warning = ""
 	for g in guards + extra:
-		if g.phase=="":
+		if g.phase in ["","recover"]:
 			continue
 		if g.phase=="approach":
 			if warning=="":
@@ -569,6 +725,7 @@ func _observe(g,p):
 		_accuse(g,p)
 
 func tick(dt:float):
+	_tick_events(dt)
 	if not initialized:
 		build_grid()
 	sight_clock -= dt
@@ -582,6 +739,16 @@ func tick(dt:float):
 		var g = guards[i]
 		for key in ["shock","alert","bribe","pause","repath","sniff","bounce"]:
 			g[key] = maxf(0,g[key] - dt)
+		if recovering(g,dt):
+			continue
+		if g.dog and g.bribe>0:
+			g.speed = 0.0
+			g.sniff = 0.0
+			g.repath = 0.0
+			g.alert = 0.0
+			g.survey = false
+			g.checking = false
+			continue
 		if g.alert<=0 or g.bribe>0:
 			g.inspection = ""
 			g.survey = false

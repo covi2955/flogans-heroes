@@ -8,11 +8,9 @@ const Link = preload("res://link.gd")
 const Patrol = preload("res://patrol.gd")
 const SPAWN = Vector3(-12,0.12,9)
 var save_path = "user://camp_v1.save"
-const RECIPES = {
-	"press":{"title":"Brick press","time":12,"output":"goods"},
-	"still":{"title":"Potato still","time":25,"output":"booze"},
-	"mill":{"title":"Toy workshop","time":20,"output":"toys"}
-}
+const Workshops = preload("res://workshops.gd")
+const RECIPES = Workshops.STATIONS
+var workshops = Workshops.new(self)
 # Only the host applies this duration. Existing sentences retain their time.
 @export_range(1,3600,1,"or_greater","suffix:s") var klink_seconds: int = 180
 const FADE_SECONDS := 0.65
@@ -352,7 +350,7 @@ func demolish(entrance:Vector3i):
 
 func cave_in(cell:Vector3i):
 	for g in patrol.guards:
-		if cell.y==-1 and terrain.cell_at(g.pos)==cell and g.phase=="":
+		if not patrol.unconscious(g) and cell.y==-1 and terrain.cell_at(g.pos)==cell and g.phase=="":
 			g.bounce = 0.75
 			g.shock = 2.5
 			g.pause = 1.5
@@ -372,7 +370,7 @@ func simulate(dt:float):
 	search.tick(dt)
 	intel.tick(dt)
 	for g in patrol.guards:
-		if g.pos.y >= 0:
+		if g.pos.y >= 0 and not patrol.unconscious(g):
 			feet.append(g.pos)
 	if not search.data.is_empty():
 		for member in search.data.dogs+[search.data.handler]:
@@ -380,12 +378,7 @@ func simulate(dt:float):
 				feet.append(member.pos)
 	for cell in terrain.tick(dt,feet):
 		cave_in(cell)
-	for job in machines.values():
-		if job.remaining>0:
-			job.remaining = maxf(0,job.remaining-dt)
-			if job.remaining<=0:
-				stock[RECIPES[job.kind].output] += 2 if job.kind=="press" else 1
-				tell(RECIPES[job.kind].title+" finished. Output in shared stock.","coin")
+	workshops.tick(dt)
 	save_timer += dt
 	if save_timer>45:
 		save_timer = 0

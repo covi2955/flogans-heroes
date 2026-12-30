@@ -14,6 +14,8 @@ var inventory
 var blackout
 var glimpse
 var book
+var controls_page:Control
+var recipes_page:Control
 var opportunities = preload("res://opportunities.gd").new()
 var economy_ui = preload("res://economy_ui.gd").new()
 var intel_ui = preload("res://intel_ui.gd").new()
@@ -284,20 +286,16 @@ void fragment() {
 	economy_ui.setup(self)
 	intel_ui.setup(self)
 	book = panel(hud,-522,-250,1044,502,Color("102a35fa"),0.5,0.5)
-	label(book,"THE FIELD BOOK",28,16,560,54,32,GOLD,true)
-	label(book,"I   BRIEFING   /   Z   ACT CASUAL   /   ESC",609,21,400,40,16,MINT,true,2)
 	var entries = [
 		["01   /   TWO HANDS","LMB uses the left item. RMB uses the right.\nQ drops left. E drops right. F picks up or interacts.\nWASD moves. Shift runs. Ctrl sneaks. Space jumps."],
 		["02   /   DIG & HIDE","Hold the tool button to dig. T braces. B fits a door.\nR grabs a ladder. W / S climbs. F peeks or opens.\nC picks a disguise. U fits it. F closes the hatch."],
-		["03   /   WORK UNDERGROUND","F for planks at bunks and scrap outside barracks.\nH builds a bench for 3 wood in a braced room.\nClick a kit in an empty braced room. F runs it."],
-		["04   /   GO NORTH","F takes rations in the mess or ammo in the bunker.\nClick loot to sell at the west store. F sells goods east.\nCarry the airman past town. The spy buys intel."],
+		["03   /   WORK UNDERGROUND","F for planks at bunks and scrap outside barracks.\nH builds a bench for 3 wood in a braced room.\nClick kits in braced rooms. F runs or collects."],
+		["04   /   GO NORTH","F takes rations in the mess or ammo in the bunker.\nClick loot at the west store. 6 buys a component.\nCarry the airman past town. The spy buys intel."],
 		["05   /   STAY IN LINE","Roll call at 09:00 and 18:00 or on high suspicion.\nReach the yard circle or patrols hunt for tunnels.\nKeep out of sight. Drop suspect items if challenged."],
-		["06   /   PLAY INNOCENT","9 takes a bone. 0 takes a drink. Click to use it.\nZ acts casual. X whistles. F bribes guards.\nG scatters soil. Hold V for voice. Esc if trapped."]]
-	for i in entries.size():
-		var x = 30+int(i/3)*505
-		var y = 83+(i%3)*132
-		label(book,entries[i][0],x,y,484,25,17,MINT,true)
-		label(book,entries[i][1],x,y+28,485,80,16)
+		["06   /   PLAY INNOCENT","9 draws a bone. 0 draws a drink. Click to use.\nZ acts casual. X whistles. F bribes guards.\nG scatters soil. Hold V for voice. Esc if trapped."]]
+	controls_page = _book_page("THE FIELD BOOK","Mouse wheel    /    Recipes & supplies    ›",entries)
+	recipes_page = _book_page("RECIPES & SUPPLIES","‹    Mouse wheel    /    Controls",_recipes())
+	recipes_page.hide()
 	book.hide()
 	blackout = ColorRect.new()
 	hud.add_child(blackout)
@@ -305,6 +303,31 @@ void fragment() {
 	blackout.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	blackout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	blackout.modulate.a = 0.0
+
+func _book_page(title:String,next:String,entries:Array) -> Control:
+	var page:Control = rect(book,Control.new(),0,0,1044,502)
+	label(page,title,28,16,560,54,32,GOLD,true)
+	label(page,next,575,21,435,40,16,MINT,true,2)
+	for i in entries.size():
+		var x = 30+int(i/3)*505
+		var y = 83+(i%3)*132
+		label(page,entries[i][0],x,y,484,25,17,MINT,true)
+		label(page,entries[i][1],x,y+28,485,80,16)
+	return page
+
+func _recipes() -> Array:
+	var prices = game.economy.PRICES
+	return [
+		["01   /   IN THE WOODS","Search east and west of camp. F picks nuts and fruit.\nNuts make nut juice ($%d). Fruit makes prison wine ($%d).\nCheck hollow stumps for bones." % [prices.nutjuice,prices.wine]],
+		["02   /   BEHIND THE SHOPS","Both farms have wheat, potatoes and fruit trees.\nWheat → prison beer ($%d). Potatoes → moonshine ($%d).\nAt the still, click an ingredient. F collects the bottle." % [prices.beer,prices.moonshine]],
+		["03   /   THE GOOD STUFF","Steal raw sugar at the back right of the office.\nSell it for $%d or make rum worth $%d at the still.\nA hot soak or nut juice helps you sober up." % [prices.sugar,prices.rum]],
+		["04   /   TOWN TRADES","Click a bottle or gun at the west counter to sell it.\n6 buys a $%d component there. Carry two for a radio\nor one for a chemist kit. Hold I for radio details." % game.economy.GOODS.component.cash],
+		["05   /   DOG TREATS","Search the bins behind the mess hall or use the\nbone press with food. Click the bone near a dog.\nIt stops following trails and checking entrances."],
+		["06   /   MAKE SOME NOISE","Gun press   /   %d scrap to stun a guard or earn $%d.\nAt the chemist, hold a bone and an alcoholic drink.\nF makes a charge. Click to throw it as a distraction." % [game.RECIPES.gunpress.scrap,prices.gun]]]
+
+func turn_page():
+	recipes_page.visible = not recipes_page.visible
+	controls_page.visible = not recipes_page.visible
 
 func notice(line:String):
 	feed.text = line
@@ -350,6 +373,8 @@ func update(dt,p):
 	glimpse.modulate.a = move_toward(glimpse.modulate.a,1.0 if s.peeking else 0.0,dt*6.0)
 	inventory.visible = s.jail<=0
 	book.visible = Input.is_key_pressed(KEY_TAB) and s.jail<=0
+	if not book.visible and recipes_page.visible:
+		turn_page()
 	feed_timer -= dt
 	feed.visible = feed_timer>0
 	header.text = "DAY %02d    %02d:%02d    /    %s"%[c.day,int(c.time/60),int(c.time)%60,"LIGHTS OUT" if game.night() else "CAMP  47"]
@@ -392,12 +417,9 @@ func update(dt,p):
 	var ladder = game.shaft(p)
 	var focus:String = game.focus(p)
 	prompt.text = game.describe(focus,p)
-	if below and game.machines.has(here) and not game.use_hatch(p,ladder):
-		var job = game.machines[here]
-		if job.kind=="bench":
-			prompt.text = "Workbench   /   Choose a recipe"
-		else:
-			prompt.text = game.RECIPES[job.kind].title+"    /    "+("F   Start batch" if job.remaining<=0 else "%ds remaining"%ceili(job.remaining))
+	var job:Dictionary = game.workshops.current(p)
+	if not job.is_empty() and not game.use_hatch(p,ladder):
+		prompt.text = game.workshops.hint(p,job)
 	var offer_bone:bool = game.search.nearby(p)
 	var station:bool = offer_bone or game.intel.at_radio(p)
 	var show_hatch = ladder!=Vector3i.ZERO and (game.use_hatch(p,ladder) or (prompt.text=="" and not station))

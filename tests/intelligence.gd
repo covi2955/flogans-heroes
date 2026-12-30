@@ -120,33 +120,42 @@ func run():
 	p.warp(Vector3(ROOM)*3)
 	g.stock.cash = 100
 	g.stock.wood = 6
+	g.stock.scrap = 8
+	var courier_gear:Array = p.state.hands
+	p.state.hands = ["component","component"]
 	act("radio")
-	check(intel.data.radio==Vector3i.ZERO and g.stock.cash==100,"unbraced room rejected")
+	check(intel.data.radio==Vector3i.ZERO and g.stock.scrap==8,"unbraced room rejected")
 	g.terrain.brace(ROOM)
 	await physics_frame
-	g.stock.cash = 79
+	p.state.hands[1] = ""
 	act("radio")
-	check(intel.data.radio==Vector3i.ZERO and g.stock.wood==6,"cannot overspend")
-	g.stock.cash = 100
+	check(intel.data.radio==Vector3i.ZERO and g.stock.scrap==8 and p.state.hands[0]=="component","one component is insufficient")
+	p.state.hands[1] = "component"
+	g.stock.scrap = 5
+	act("radio")
+	check(intel.data.radio==Vector3i.ZERO and g.stock.scrap==5 and p.state.hands.count("component")==2,"cannot overspend")
+	g.stock.scrap = 8
 	act("radio")
 	act("press")
-	check(intel.at_radio(p) and g.stock.cash==20 and g.stock.wood==3 and not g.machines.has(ROOM),"radio reserves room and shared cost")
+	check(intel.at_radio(p) and g.stock.scrap==2 and p.state.hands==["",""] and not g.machines.has(ROOM),"radio reserves room and uses six scrap and two components")
+	check(g.stock.cash==100 and g.stock.wood==6,"radio uses no cash or wood")
+	p.state.hands = courier_gear
 	act("right")
 	check(p.state.task=="","transmitter cannot work alone")
 	p.warp(DESK)
 	act("antenna")
 	p.warp(Vector3(-21,0,0))
 	act("antenna")
-	check(intel.data.antenna==Vector3i.ZERO and g.stock.cash==20,"no indoor or distant antenna")
+	check(intel.data.antenna==Vector3i.ZERO and g.stock.scrap==2,"no indoor or distant antenna")
 	p.warp(SITE)
 	act("left")
 	check(p.state.excavation.is_empty() and not g.terrain.cells[ROOM].open,"cannot cut down through radio desk")
 	act("antenna")
-	check(intel.connected() and g.stock.wood==1 and g.stock.cash==12,"mast completes circuit")
+	check(intel.connected() and g.stock.scrap==0 and g.stock.cash==100,"mast completes circuit")
 	act("left")
 	check(p.state.excavation.is_empty() and not g.terrain.cells[ROOM].open,"shaft cannot replace equipment")
 	act("antenna")
-	check(not intel.connected() and g.stock.wood==3 and g.stock.cash==20,"relocate mast without duplicating stock")
+	check(not intel.connected() and g.stock.scrap==2 and g.stock.cash==100,"relocate mast without duplicating stock")
 	act("antenna")
 	p.warp(Vector3(ROOM)*3)
 	g.ui.intel_ui._stations(p,"")
@@ -176,7 +185,7 @@ func run():
 	advance(6)
 	check(not intel.connected() and g.inventory.packet(p)=="file" and intel.data.score==400,"discovery cancels broadcast")
 	otto.bribe = 100
-	g.stock.wood = 2
+	g.stock.scrap = 2
 	p.warp(SITE)
 	act("antenna")
 	p.warp(Vector3(ROOM)*3)

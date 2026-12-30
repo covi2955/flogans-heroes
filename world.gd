@@ -61,6 +61,8 @@ func build() -> void:
 		for sz in [-1, 1]:
 			_tower(sx, sz)
 	_ammunition_bunker()
+	# Keep harvest locations independent of the original landscape's RNG stream.
+	preload("res://harvest_map.gd").new().build(self)
 	_flush()
 
 
@@ -481,12 +483,18 @@ func set_intel_available(normal: bool, large: bool) -> void:
 	_dossier.visible = large
 
 
-func _stockpile(base: Node3D, id: String, title: String, height: float) -> Node3D:
+func _stockpile(base: Node3D, id: String, title: String, height: float, kind := "") -> Node3D:
 	# Only the goods disappear. Keep the sign and interaction point for restock.
 	var pile := _group(base, Vector3.ZERO)
 	_loot[id] = pile
-	_register(id, id, to_local(base.to_global(UP * height)), title)
+	_register(id, id if kind.is_empty() else kind, to_local(base.to_global(UP * height)), title)
 	return pile
+
+
+func update_harvest(loot_at: Dictionary, elapsed: float) -> void:
+	# Each location has its own timer. Missing entries in older camps are ripe.
+	for id in _loot:
+		set_loot_available(id, elapsed >= loot_at.get(id, 0.0))
 
 
 func set_loot_available(id: String, available: bool) -> void:
