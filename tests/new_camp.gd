@@ -41,7 +41,7 @@ func run():
 	escape.keycode = KEY_ESCAPE
 	game._input(escape)
 	check(ui.menu.visible and not setup.visible() and not game.active,"Escape returns to menu")
-	check(game.stock.tool=="spoon" and game.stock.cash==0 and game.klink_seconds==180,"draft changes discarded")
+	check(game.stock.start_tool=="spoon" and game.stock.cash==0 and game.klink_seconds==180,"draft changes discarded")
 
 	game.klink_seconds = 42
 	ui.begin("solo")
@@ -62,7 +62,7 @@ func run():
 	setup.tool_buttons.pick.pressed.emit()
 	setup.start_button.pressed.emit()
 	check(game.active and not setup.visible() and not ui.menu.visible,"start enters solo camp")
-	check(game.stock.tool=="pick" and game.me.state.tool=="pick","selected tool unlocked and equipped")
+	check(game.stock.start_tool=="pick" and game.me.state.hands==["pick",""],"selected tool in left hand")
 	check(game.klink_seconds==95,"custom Klink sentence")
 	for key in custom:
 		check(game.stock[key]==custom[key],"applied %s" % key)

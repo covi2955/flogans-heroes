@@ -131,27 +131,30 @@ func equipment(holder: Node3D, what: String) -> void:
 			_rations(holder)
 		"ammo":
 			_ammo(holder)
-		"kit":
-			_workshop_kit(holder)
+		"press":
+			_workshop_kit(holder, Color("358878"), Vector3(0.28,0.15,0.134))
+		"kit", "still":
+			_workshop_kit(holder, Color("cb5632"), Vector3(0.35,0.192,0.17))
+		"mill":
+			_workshop_kit(holder, Color("377cbe"), Vector3(0.43,0.232,0.20))
 
 
-func _workshop_kit(holder: Node3D) -> void:
-	const RED := Color("c74731")
+func _workshop_kit(holder: Node3D, tint: Color, size: Vector3) -> void:
 	const IRON := Color("394657")
 	const BRASS := Color("fbc454")
 	const STENCIL := Color("ffefcf")
-	var center := Vector3(-0.048,0.105,0)
-	block(holder, center, Vector3(0.32,0.17,0.156), RED)
-	block(holder, center + Vector3.DOWN * 0.08, Vector3(0.33,0.022,0.164), IRON)
-	loft(holder, center, [Vector4(0.066,0.334,0.17,0),
-		Vector4(0.084,0.334,0.17,0), Vector4(0.12,0.286,0.118,0)], RED.darkened(0.2), 4)
-	block(holder, center + Vector3.UP * 0.164, Vector3(0.136,0.024,0.026), IRON)
+	var center := Vector3(-0.048,size.y/2+0.02,0)
+	block(holder, center, size, tint)
+	block(holder, center + Vector3.DOWN * (size.y/2-0.005), Vector3(size.x+0.01,0.022,size.z+0.008), IRON)
+	loft(holder, center, [Vector4(size.y/2-0.019,size.x+0.014,size.z+0.014,0),
+		Vector4(size.y/2,size.x+0.014,size.z+0.014,0), Vector4(size.y/2+0.035,size.x-0.034,size.z-0.038,0)], tint.darkened(0.2), 4)
+	block(holder, center + Vector3.UP * (size.y/2+0.079), Vector3(0.136,0.024,0.026), IRON)
 	for side in [-1, 1]:
-		block(holder, center + Vector3(0.056*side,0.14,0), Vector3(0.024,0.051,0.026), IRON)
-		for x in [-0.114, 0.114]:
-			block(holder, center + Vector3(x,0.052,0.085*side), Vector3(0.031,0.058,0.01), BRASS)
+		block(holder, center + Vector3(0.056*side,size.y/2+0.055,0), Vector3(0.024,0.051,0.026), IRON)
+		for x in [-1, 1]:
+			block(holder, center + Vector3(x*(size.x/2-0.046),size.y/2-0.033,(size.z/2+0.007)*side), Vector3(0.031,0.058,0.01), BRASS)
 		# Open-ended wrench on both faces of the toolbox.
-		var face := center + Vector3(0,0,0.079*side)
+		var face := center + Vector3(0,0,(size.z/2+0.001)*side)
 		block(holder, face, Vector3(0.104,0.021,0.005), STENCIL)
 		bulb(holder, face + Vector3.LEFT * 0.056, Vector3(0.045,0.045,0.008), STENCIL)
 		block(holder, face + Vector3.RIGHT * 0.045, Vector3(0.016,0.052,0.005), STENCIL)

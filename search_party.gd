@@ -41,10 +41,10 @@ func _within_reach(p) -> Dictionary:
 func nearby(p) -> bool:
 	return not _within_reach(p).is_empty()
 
-func bribe(p) -> void:
+func bribe(p,slot:int) -> void:
 	var dog := _within_reach(p)
 	if not dog.is_empty():
-		game._bribe(game.players.find_key(p),p,dog)
+		game._bribe(game.players.find_key(p),p,dog,slot)
 
 func _member(label: String, x: float, dog: bool) -> Dictionary:
 	return {"label":label,"pos":Vector3(x,0,-20),"yaw":0.0,"dog":dog,"speed":0.0,

@@ -4,7 +4,7 @@ extends SceneTree
 const BUNKER := Vector3(3.4,0.02,15.8)
 const STORE := Vector3(-9,0.02,-32)
 const ROOM := Vector3i(0,-1,-3)
-enum Step { JOIN, TAKE, SELL, BUY, ASSEMBLE, DONE }
+enum Step { JOIN, TAKE, SELL, BUY, DROP, PICKUP, ASSEMBLE, DONE }
 var step := Step.JOIN
 var g
 var host:bool
@@ -15,17 +15,30 @@ var barrier = preload("res://tests/peer_barrier.gd").new()
 func _initialize():
 	run.call_deferred()
 
+func aim(point:Vector3,height:=1.48):
+	var d:Vector3 = point-courier.position-Vector3.UP*height
+	g.yaw = atan2(-d.x,-d.z)
+	g.tilt = asin(d.normalized().y)
+	g.set_move(g.multiplayer.get_unique_id(),Vector2.ZERO,g.yaw,g.tilt,false,false)
+
 func press(key:Key,target:String=""):
 	if host:
 		return
 	if target!="":
-		var d:Vector3 = g.world.props[target].pos-courier.position-Vector3.UP*1.48
-		g.yaw = atan2(-d.x,-d.z)
-		g.tilt = asin(d.normalized().y)
-		g.set_move(g.multiplayer.get_unique_id(),Vector2.ZERO,g.yaw,g.tilt,false,false)
+		aim(g.world.props[target].pos)
 	var event := InputEventKey.new()
 	event.physical_keycode = key
 	event.pressed = true
+	g._input(event)
+
+func right_click():
+	if host:
+		return
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_RIGHT
+	event.pressed = true
+	g._input(event)
+	event.pressed = false
 	g._input(event)
 
 func advance():
@@ -43,26 +56,42 @@ func advance():
 	match step:
 		Step.TAKE:
 			if courier.position.distance_to(BUNKER)<0.5:
-				press(KEY_E,"ammo")
+				press(KEY_F,"ammo")
 				step = Step.SELL
 		Step.SELL:
-			if s.cargo=="ammo" and g.stock.cash==0 and g.stock.loot_at.ammo>0:
+			if s.hands==["spoon","ammo"] and g.stock.cash==0 and g.stock.loot_at.ammo>0:
 				if host:
 					courier.warp(STORE)
-				if host or courier.position.distance_to(STORE)<0.5:
-					press(KEY_E,"shop")
-					step = Step.BUY
+				elif courier.position.distance_to(STORE)<0.5:
+					aim(g.world.props.shop.pos)
+					right_click()
+				else:
+					return
+				step = Step.BUY
 		Step.BUY:
-			if s.cargo=="" and g.stock.cash==20 and g.stock.sales==20:
+			if s.hands==["spoon",""] and g.stock.cash==20 and g.stock.sales==20:
 				press(KEY_1,"shop")
-				step = Step.ASSEMBLE
-		Step.ASSEMBLE:
-			if s.cargo=="press" and g.stock.cash==0:
+				step = Step.DROP
+		Step.DROP:
+			if s.hands==["spoon","press"] and g.stock.cash==0:
 				if host:
 					courier.warp(Vector3(ROOM)*3)
 				if host or courier.position.distance_to(Vector3(ROOM)*3)<0.5:
-					press(KEY_1)
-					step = Step.DONE
+					press(KEY_E)
+					step = Step.PICKUP
+		Step.PICKUP:
+			if s.hands==["spoon",""] and g.inventory.drops.size()==1:
+				var drop = g.inventory.drops.values()[0]
+				if drop.item!="press" or g.terrain.cell_at(drop.pos)!=ROOM:
+					return
+				if not host:
+					aim(drop.pos+Vector3.UP*0.09,1.61)
+					right_click()
+				step = Step.ASSEMBLE
+		Step.ASSEMBLE:
+			if s.hands==["spoon","press"] and g.inventory.drops.is_empty() and g.machines.is_empty():
+				right_click()
+				step = Step.DONE
 
 func run():
 	var args = OS.get_cmdline_user_args()
@@ -93,11 +122,11 @@ func run():
 		if not g.active:
 			continue
 		advance()
-		if step==Step.DONE and courier.state.cargo=="" and g.stock.cash==0 and g.machines.get(ROOM,{}).get("kind","")=="press":
-			print("PASS ",args[0]," saw ammo, sale, kit and assembly")
+		if step==Step.DONE and courier.state.hands==["spoon",""] and g.stock.cash==0 and g.machines.get(ROOM,{}).get("kind","")=="press":
+			print("PASS ",args[0]," saw ammo, sale, kit drop, pickup and assembly")
 			barrier.finish(1)
 			return
 	if is_instance_valid(g) and is_instance_valid(courier):
-		print("final ",courier.position," cash ",g.stock.cash," cargo ",courier.state.cargo, " feed ",g.ui.feed.text)
+		print("final ",courier.position," cash ",g.stock.cash," hands ",courier.state.hands, " feed ",g.ui.feed.text)
 	push_error("%s failed at %s" % [args[0],Step.keys()[step]])
 	quit(1)

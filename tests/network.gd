@@ -55,7 +55,7 @@ func run():
 			if saw_hold and game.terrain.cells.has(cell) and game.terrain.cells[cell].braced and stage==0:
 				print("BRACE_CONFIRMED")
 				stage = 1
-			if stage==1 and game.stock.booze==1 and game.players.size()==6:
+			if stage==1 and saw_drink():
 				print("PASS host")
 				barrier.finish(5)
 				return
@@ -65,18 +65,30 @@ func run():
 				barrier.finish(5)
 				return
 		elif late and stage==0 and game.players.size()==6 and game.terrain.cells.has(cell) and game.terrain.cells[cell].braced and game.stock.wood==7:
-			game.link.act("drink")
+			game.link.act("draw_bottle")
 			stage=1
-		elif stage==1 and game.stock.booze==1 and game.me.state.drunk>0:
+		elif late and stage==1 and game.me.state.hands==["spoon","bottle"] and game.me.state.busy<=0:
+			game.link.act("right")
+			stage=2
+		elif late and stage==2 and saw_drink():
 			print("PASS late")
 			barrier.finish(5)
 			return
-		elif not late and game.stock.booze==1 and game.players.size()==6:
+		elif not late and saw_drink():
 			print("PASS ",args[0])
 			barrier.finish(5)
 			return
 	push_error("Network timeout for %s in stage %s"%[args[0],Dig.keys()[stage] if joiner else str(stage)])
 	quit(1)
+
+func saw_drink() -> bool:
+	if game.stock.booze!=1 or game.players.size()!=6:
+		return false
+	for prisoner in game.players.values():
+		var s = prisoner.state
+		if s.name=="late":
+			return s.drunk>0 and s.hands==["spoon",""]
+	return false
 
 func advance_digger(now:int) -> bool:
 	var state = game.me.state
@@ -88,7 +100,7 @@ func advance_digger(now:int) -> bool:
 			stage = Dig.PARTIAL
 		Dig.PARTIAL:
 			# Only a host snapshot can confirm this progress to a joining player.
-			if state.excavation.get("elapsed",0.0)>=0.35 and not dug and state.dirt==0:
+			if state.excavation.get("elapsed",0.0)>=0.35 and state.excavation.slot==0 and not dug and state.dirt==0:
 				hold_mouse(false)
 				stage = Dig.CANCEL
 		Dig.CANCEL:
@@ -116,7 +128,7 @@ func advance_digger(now:int) -> bool:
 				game.link.act("brace")
 				stage = Dig.BRACE
 		Dig.BRACE:
-			return dug and game.terrain.cells[cell].braced and game.stock.booze==1
+			return dug and game.terrain.cells[cell].braced and saw_drink()
 	return false
 
 func hold_mouse(pressed:bool):

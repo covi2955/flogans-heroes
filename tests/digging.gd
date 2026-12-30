@@ -15,9 +15,9 @@ func check(ok:bool,label:String):
 		failures += 1
 		push_error(label)
 
-func start(id:=1):
+func start(id:=1,button:="left"):
 	g.players[id].state.busy = 0.0
-	g.act(id,"dig")
+	g.act(id,button)
 	check(not g.players[id].state.excavation.is_empty(),"valid dig starts")
 
 func run():
@@ -71,29 +71,21 @@ func run():
 	g.digging.tick(p,4)
 	check(g.stock.dug==2 and other.state.dirt==1 and p.state.dirt==1,"only one player gets the same voxel")
 
-	g.stock.tool = "pick"
-	for tool in ["shovel","pick"]:
-		p.state.busy = 0
-		g.act(1,"tool")
-		check(p.state.tool==tool and other.state.tool=="spoon","personal choice of shared tool")
+	p.state.hands = ["shovel","pick"]
+	for slot in 2:
+		var tool:String = p.state.hands[slot]
 		p.yaw = PI/2 if tool=="shovel" else -PI/2
 		var duration := 1.4 if tool=="shovel" else 0.55
 		var target = g.dig_target(p)
-		start()
+		start(1,"left" if slot==0 else "right")
+		check(p.state.excavation.slot==slot and other.state.hands==["spoon",""],"only the clicked tool controls a dig")
 		g.digging.tick(p,duration-0.01)
 		check(not g.terrain.cells.has(target),"early "+tool)
-		# Force an attention roll within both thresholds without changing rules.
-		var probe := RandomNumberGenerator.new()
-		probe.seed = 123
-		var saved := probe.state
-		while probe.randi_range(1,100)>35:
-			saved = probe.state
-		g.digging.rng.state = saved
-		g.patrol.dismiss(guard)
+		g.act(1,"right_stop" if slot==0 else "left_stop")
 		g.digging.tick(p,0.01)
 		check(g.terrain.cells.has(target),"completed "+tool)
-		check(guard.alert>0,"nearby patrol can hear "+tool)
-	check(g.digging.STATS.pick.attention>g.digging.STATS.shovel.attention,"pick draws more attention")
+		check(guard.alert==0,"finishing a dig has no separate sight roll")
+	check(g.inventory.risk("pick")>g.inventory.risk("shovel"),"pick draws more attention")
 	p.yaw = PI
 	start()
 	g.punish(p,"Test")

@@ -4,12 +4,13 @@ extends SceneTree
 const DESK := Vector3(12, 0.05, -9)
 const CONTACT := Vector3(-20, 0.05, -52)
 const NOTICE := "Another player collected a plank."
-enum Stage { SETUP, ARRIVAL, FEED, COPYING, ESCAPE, HANDOFF, SCORE, EMOTE, STOP, ROLL, SEARCH, BRIBE, RECALL }
+enum Stage { SETUP, ARRIVAL, FEED, COPYING, ESCAPE, HANDOFF, SCORE, EMOTE, STOP, EQUIP, ROLL, SEARCH, BRIBE, RECALL }
 var stage := Stage.SETUP
 var game
 var courier
 var host: bool
 var role: String
+var barrier = preload("res://tests/peer_barrier.gd").new()
 
 func _initialize():
 	run.call_deferred()
@@ -21,6 +22,8 @@ func run():
 	game = load("res://camp.tscn").instantiate()
 	root.add_child(game)
 	current_scene = game
+	barrier.name = "TestBarrier"
+	game.add_child(barrier)
 	game.host_save = false
 	game.ui.resume.button_pressed = false
 	game.ui.port.text = args[1]
@@ -61,10 +64,10 @@ func run():
 						game.link.act("use")
 					stage = Stage.COPYING
 			Stage.COPYING:
-				if s.task == "dossier" and s.packet == "" and game.intel.available() == "dossier":
+				if s.task == "dossier" and game.inventory.packet(courier) == "" and game.intel.available() == "dossier":
 					stage = Stage.ESCAPE
 			Stage.ESCAPE:
-				if s.packet == "dossier" and s.task == "" and data.claimed == game.intel.visit_id() and data.score == 0:
+				if s.hands == ["spoon","dossier"] and s.task == "" and data.claimed == game.intel.visit_id() and data.score == 0:
 					if popup.current!="" or popup.card.visible:
 						continue
 					if host:
@@ -79,27 +82,31 @@ func run():
 						game.link.act("emote_salute")
 					stage = Stage.HANDOFF
 			Stage.HANDOFF:
-				if courier.position.distance_to(CONTACT) < 0.5 and game.intel.age() < 0 and s.packet == "dossier":
+				if courier.position.distance_to(CONTACT) < 0.5 and game.intel.age() < 0 and s.hands[1] == "dossier":
 					if not host:
 						game.tilt = -0.12
-						game.link.act("use")
+						game.link.act("right")
 					stage = Stage.SCORE
 			Stage.SCORE:
-				if s.packet == "" and credited_once() and s.busy <= 0:
+				if s.hands == ["spoon",""] and credited_once() and s.busy <= 0:
 					if not host:
-						# Retry after the action cooldown so the empty-handed
-						# request reaches the handoff logic.
-						game.link.act("use")
+						# Repeating a click on the empty hand cannot pay twice.
+						game.link.act("right")
 						await create_timer(0.6).timeout
 						game.link.act("emote_paper")
 					stage = Stage.EMOTE
 			Stage.EMOTE:
-				if s.emote == "paper" and s.hand == "paper":
+				if s.emote == "paper" and s.hands == ["spoon",""]:
 					if not host:
 						game.link.act("emote_paper")
 					stage = Stage.STOP
 			Stage.STOP:
 				if s.emote == "" and credited_once():
+					if not host:
+						game.link.act("draw_bone")
+					stage = Stage.EQUIP
+			Stage.EQUIP:
+				if s.hands[1]=="bone" and s.busy<=0 and game.stock.bones==0:
 					if host:
 						game.me.warp(Vector3.ZERO)
 						courier.warp(Vector3(-2,0.02,-23))
@@ -113,10 +120,10 @@ func run():
 				if game.clock.phase=="SEARCH" and game.search.data.get("dogs",[]).size()==2:
 					if not host:
 						game.yaw = PI
-						game.link.act("use")
+						game.link.act("right")
 					stage = Stage.BRIBE
 			Stage.BRIBE:
-				if game.stock.bones==0 and game.search.data.get("dogs",[]).any(func(d): return d.bribe>0):
+				if s.hands==["spoon",""] and game.stock.bones==0 and game.search.data.get("dogs",[]).any(func(d): return d.bribe>0):
 					if host:
 						await create_timer(0.35).timeout
 						courier.warp(Vector3.RIGHT)
@@ -124,12 +131,7 @@ func run():
 			Stage.RECALL:
 				if game.clock.phase=="FREE" and game.search.data.is_empty() and credited_once():
 					print("PASS ", role, " saw event popup, dismissal on claim, delivery, one team award, emotes, search, bone and recall")
-					if host:
-						await create_timer(1.0).timeout
-					game.multiplayer.multiplayer_peer.close()
-					game.queue_free()
-					await create_timer(0.3).timeout
-					quit()
+					barrier.finish(1)
 					return
 	push_error("%s failed at %s" % [role, Stage.keys()[stage]])
 	quit(1)

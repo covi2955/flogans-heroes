@@ -35,27 +35,35 @@ func describe(id:String,p) -> String:
 		var g = patrol.guards[int(id.substr(1))]
 		if g.bribe>0:
 			return "%s  •  Distracted for %ds" % [g.label,ceili(g.bribe)]
-		return "E   Give Pickles a bone" if g.dog else "E   Bribe %s   $%d" % [g.label,5 if g.label=="Otto" else 8]
+		return bone_hint(p) if g.dog else "F   Bribe %s   $%d" % [g.label,5 if g.label=="Otto" else 8]
 	var prop = world.props[id]
 	if prop.max>0:
 		var left = prop.max - damage.get(id,0)
 		if left==0:
 			return prop.title+"   •   Wrecked"
-		return "E   Steal plank   /   %s   •   %s" % [prop.title,"LAST SUPPORT!" if left==1 else str(left)+" supports left"]
+		return "F   Steal plank   /   %s   •   %s" % [prop.title,"LAST SUPPORT!" if left==1 else str(left)+" supports left"]
 	match prop.kind:
-		"stash": return "E   Take daily supplies" if stock.stash else "Supplies return at midnight"
-		"intel": return "E   Commandant’s desk"
-		"spy": return "E   American spy"
-		"mess": return "E   Take a soup bone"
-		"duty": return "E   Report for extra duty"
-		"klink": return "E   Bail out a friend   $6"
+		"stash": return "F   Take daily supplies" if stock.stash else "Supplies return at midnight"
+		"intel": return "F   Commandant’s desk"
+		"spy": return "F   American spy"
+		"mess":
+			var wait:float = stock.spoon_at-clock.elapsed
+			return "F   Take a soup bone     /     "+("5   Spare spoon" if wait<=0 else "Spoons in %ds"%ceili(wait))
+		"duty": return "F   Report for extra duty"
+		"klink": return "F   Bail out a friend   $6"
 		"sign": return "TAB   Read the field book"
-		"buyer": return "E   Sell all bricks ($4) and toys ($12)"
+		"buyer": return "F   Sell all bricks ($4) and toys ($12)"
 		"rations","ammo","scrap": return economy.source_hint(prop.kind,p)
 		"shop": return economy.shop_hint(p)
-		"rescue": return "E   Carry the airman to safety"
-		"escape": return "E   Hand over airman   +$25"
+		"rescue": return "F   Carry the airman to safety"
+		"escape": return "F   Hand over airman   +$25"
 	return ""
+
+func bone_hint(p) -> String:
+	var slot:int = p.state.hands.find("bone")
+	if slot>=0:
+		return inventory.button(slot)+"   Offer a bone"
+	return "9   Take a bone from camp stock" if stock.bones>0 else "Find a bone in the mess hall"
 
 func shaft(p) -> Vector3i:
 	if p.ladder.active():
@@ -117,12 +125,11 @@ func _brace(id,p):
 	if not terrain.cells.has(cell) or terrain.cells[cell].braced:
 		tell("Stand in an unsupported tunnel first.","error",id)
 	elif stock.wood<1:
-		tell("Need one plank. E at a bunk, bench or tower.","error",id)
+		tell("Need one plank. F at a bunk, bench or tower.","error",id)
 	else:
 		stock.wood -= 1
 		terrain.brace(cell)
 		dirty = true
-		p.state.hand = "plank"
 		p.state.busy = 0.5
 		tell("Braced. Safe from foot traffic.","hammer",id)
 
@@ -162,7 +169,7 @@ func _hatch(id,p,cell:Vector3i,action:String):
 	var h = terrain.cells[cell]
 	if action=="climb":
 		if not p.ladder.enter(cell):
-			tell("E opens a hatch from above. Step off at a landing.","error",id)
+			tell("F opens a hatch from above. Step off at a landing.","error",id)
 		else:
 			tell("W / S   Climb at your own pace   •   Release to hold","ladder",id)
 		return
@@ -189,7 +196,7 @@ func _hatch(id,p,cell:Vector3i,action:String):
 		if other.state.ladder==cell:
 			other.ladder.leave_peek()
 	dirty = true
-	tell("Hatch open. E to conceal again.","wood",id)
+	tell("Hatch open. F to conceal again.","wood",id)
 
 func use_hatch(p,cell:Vector3i) -> bool:
 	if cell==Vector3i.ZERO:
@@ -218,7 +225,6 @@ func _bulkhead(id,p):
 		return
 	if build:
 		stock.wood -= tunnels.COST
-		p.state.hand = "plank"
 	tunnels.set_door(edge,close)
 	dirty = true
 	p.state.busy = 0.5
@@ -251,16 +257,15 @@ func _work(id,p,job):
 	patrol.noise(p.position,7.0)
 	tell("Production started.","hammer",id)
 
-func _bribe(id,p,g):
+func _bribe(id,p,g,slot:int=-1):
 	var cost = 5 if g.label=="Otto" else 8
 	if g.bribe>0:
 		return
 	if g.dog:
-		if stock.bones<1:
-			tell("Try the mess hall for a bone.","error",id)
+		if slot not in [0,1] or p.state.hands[slot]!="bone":
+			tell(bone_hint(p),"ping",id)
 			return
-		stock.bones -= 1
-		p.state.hand = "bone"
+		inventory.take(p,slot)
 	elif stock.cash<cost:
 		tell("Short on cash. Sell goods north of camp.","error",id)
 		return
@@ -284,7 +289,6 @@ func _prop(id,p,what):
 		stock.wood += 1
 		damage[what] = count+1
 		world.set_damage(what,count+1)
-		p.state.hand = "plank"
 		p.state.busy = 0.6
 		dirty = true
 		if count+1==prop.max:
@@ -297,7 +301,7 @@ func _prop(id,p,what):
 		return
 	match prop.kind:
 		"intel": intel.take(id,p)
-		"spy": intel.deliver(id,p,false)
+		"spy": tell("Click the hand holding the packet to deliver it.","ping",id)
 		"stash":
 			if stock.stash and not patrol.stop_theft(p):
 				stock.wood += 3
@@ -306,8 +310,9 @@ func _prop(id,p,what):
 		"mess":
 			if stock.bones_at>clock.elapsed:
 				tell("Next soup bone in %ds"%ceili(stock.bones_at-clock.elapsed),"error",id)
+			elif not inventory.give(p,"bone"):
+				tell(inventory.FULL,"error",id)
 			else:
-				stock.bones += 1
 				stock.bones_at = clock.elapsed+30
 				tell("Bone secured. Find Pickles.","bark",id)
 		"duty":
@@ -325,7 +330,7 @@ func _prop(id,p,what):
 					friend.state.jail = 0.1
 					return
 			tell("Bail needs $6 and a guilty friend.","error",id)
-		"shop": economy.trade(id,p)
+		"shop": economy.order(id,p,"shop","wood")
 		"ammo","scrap","rations": economy.take(id,p,prop.kind)
 		"buyer":
 			var money = 4*stock.goods + 12*stock.toys
@@ -354,26 +359,73 @@ func _prop(id,p,what):
 func can_rescue():
 	return clock.elapsed>=stock.next_pow and not players.values().any(func(p): return p.state.rescued)
 
+func _spoon(id:int,p):
+	if focus(p)!="mess" or stock.spoon_at>clock.elapsed:
+		tell("Check the mess counter for spare spoons.","ping",id)
+	elif "spoon" in p.state.hands:
+		tell("You already have a spoon.","ping",id)
+	elif not inventory.give(p,"spoon"):
+		tell(inventory.FULL,"error",id)
+	else:
+		stock.spoon_at = clock.elapsed+30
+		tell("One clean spoon. Dig in!","ping",id)
+
+func _hand(id:int,p,slot:int):
+	var item:String = p.state.hands[slot]
+	if item in digging.TOOLS:
+		digging.start(id,p,slot)
+	elif item in RECIPES:
+		economy.assemble(id,p,item,slot)
+	elif item in inventory.PACKETS:
+		if focus(p)=="spy":
+			intel.deliver(id,p,false)
+		elif intel.at_radio(p):
+			intel.send(id,p)
+		else:
+			tell("Take the packet to the spy or radio.","ping",id)
+	elif item in economy.SOURCES:
+		economy.sell(id,p,slot)
+	elif item=="bottle":
+		inventory.take(p,slot)
+		p.state.drunk = minf(45,p.state.drunk+26)
+		p.state.busy = 1.0
+		tell("Perfectly shober.","drink",id)
+	elif item=="bone":
+		var what := focus(p)
+		if search.nearby(p):
+			search.bribe(p,slot)
+		elif what.begins_with("@") and patrol.guards[int(what.substr(1))].dog:
+			_bribe(id,p,patrol.guards[int(what.substr(1))],slot)
+		else:
+			tell("Face a nearby dog to offer a bone.","ping",id)
+	elif item=="":
+		inventory.pickup(id,p,inventory.target(p),slot)
+
 func act(id:int,key:String):
 	if not players.has(id):
 		return
 	var p = players[id]
 	var s = p.state
-	if key=="dig_stop":
-		s.excavation = {}
+	if key in ["left_stop","right_stop","dig_stop"]:
+		if key=="dig_stop" or s.excavation.get("slot",-1)==(0 if key=="left_stop" else 1):
+			s.excavation = {}
 		return
-	if not s.excavation.is_empty():
-		if key=="dig":
-			return
-		s.excavation = {}
 	if s.capture>0:
 		return
 	if s.jail>0:
-		if key=="ball":
+		if key in ["left","ball"]:
 			balls.act(p)
+		return
+	if key in ["drop_left","drop_right"]:
+		Casual.stop(p)
+		inventory.drop(id,p,0 if key=="drop_left" else 1)
 		return
 	if s.busy>0:
 		return
+	if not s.excavation.is_empty():
+		if key in ["left","right"]:
+			return
+		s.excavation = {}
 	if p.ladder.active() and key not in ["use","cover","climb","cycle_cover","surrender"]:
 		tell("Step off at a landing to use your hands.","error",id)
 		return
@@ -387,6 +439,11 @@ func act(id:int,key:String):
 		return
 	Casual.stop(p)
 	s.busy = 0.23
+	if key.begins_with("pickup_"):
+		var slot := ["left","right","use"].find(key.get_slice("_",1))
+		if slot>=0:
+			inventory.pickup(id,p,key.get_slice("_",2).to_int(),-1 if slot==2 else slot)
+		return
 	if key.begins_with("shop_") or key.begins_with("bench_"):
 		economy.order(id,p,key.get_slice("_",0),key.substr(key.find("_")+1))
 		return
@@ -395,39 +452,35 @@ func act(id:int,key:String):
 		"use":
 			var cell = shaft(p)
 			var what = focus(p)
-			if use_hatch(p,cell):
+			var pickup:int = inventory.target(p)
+			if pickup:
+				inventory.pickup(id,p,pickup)
+			elif use_hatch(p,cell):
 				_hatch(id,p,cell,"use")
 			elif search.nearby(p):
-				search.bribe(p)
+				tell(bone_hint(p),"ping",id)
 			elif what.begins_with("@"):
 				_bribe(id,p,patrol.guards[int(what.substr(1))])
 			elif what!="":
 				_prop(id,p,what)
 			elif intel.at_radio(p):
-				intel.send(id,p)
+				tell("Click the hand holding the packet to transmit.","ping",id)
 			elif p.position.y < -1 and machines.has(here):
 				_work(id,p,machines[here])
 			else:
 				_hatch(id,p,shaft(p),"use")
-		"dig": digging.start(id,p)
-		"tool": digging.cycle(id,p)
+		"left","right": _hand(id,p,0 if key=="left" else 1)
+		"draw_bone": inventory.draw(id,p,"bone")
+		"draw_bottle": inventory.draw(id,p,"bottle")
+		"spare_spoon": _spoon(id,p)
 		"brace": _brace(id,p)
 		"bulkhead": _bulkhead(id,p)
 		"cover","cycle_cover","climb": _hatch(id,p,shaft(p),key)
-		"press","still","mill","bench": economy.assemble(id,p,key)
+		"bench": economy.assemble(id,p,key)
 		"radio": intel.install_radio(id,p)
 		"antenna": intel.install_mast(id,p)
-		"shovel","pick","bottle":
-			tell("Visit the general store or a workbench.","ping",id)
-		"drink":
-			if stock.booze<1:
-				tell("Out of spirits. Build a still.","error",id)
-				return
-			stock.booze -= 1
-			s.drunk = minf(45,s.drunk+26)
-			s.hand = "bottle"
-			s.busy = 1.0
-			tell("Perfectly shober.","drink",id)
+		"press","still","mill","shovel","pick","bottle":
+			tell("Visit the general store or workbench.","ping",id)
 		"jump":
 			if p.is_on_floor():
 				p.velocity.y = 5.8
@@ -436,7 +489,6 @@ func act(id:int,key:String):
 				tell("Take your soil to the surface first.","error",id)
 			else:
 				s.dirt = 0
-				s.hand = "dirt"
 				tell("Trouser load distributed.","dig",id)
 				patrol.crime(p,28)
 		"whistle":

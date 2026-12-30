@@ -31,6 +31,22 @@ func desk(pawn):
 	pawn.yaw = 0
 	pawn.tilt = -0.25
 
+func check_radio_drop():
+	act("right")
+	advance(0.5)
+	act("drop_right")
+	advance(6)
+	check(p.state.task=="" and g.inventory.packet(p)=="" and intel.data.score==400,"dropping a packet interrupts transmission")
+	check(g.inventory.drops.size()==1,"dropped packet exists exactly once")
+	if g.inventory.drops.size()!=1:
+		return
+	var target:Vector3 = g.inventory.drops.values()[0].pos + Vector3.UP*0.09
+	var aim:Vector3 = target-(p.position+Vector3.UP*1.61)
+	p.yaw = atan2(-aim.x,-aim.z)
+	p.tilt = asin(aim.normalized().y)
+	act("right")
+	check(g.inventory.drops.is_empty() and p.state.hands==["spoon","file"] and p.state.task=="","pickup recovers file without auto-sending it")
+
 func run():
 	g = load("res://camp.tscn").instantiate()
 	g.save_path = "user://intel-%d.save"%OS.get_process_id()
@@ -47,36 +63,53 @@ func run():
 	g.clock.time = 509.0
 	desk(p)
 	check(g.focus(p)=="intel" and intel.available()=="dossier","the large packet takes priority over the ordinary file")
+	g.ui.intel_ui._stations(p,"intel")
+	check(g.ui.prompt.text.begins_with("F "),"desk prompt uses the interaction binding")
 	act("use")
 	advance(1.1)
-	check(p.state.task=="" and p.state.packet=="" and intel.available()=="file","departure interrupts an unfinished theft without substituting a file")
+	check(p.state.task=="" and g.inventory.packet(p)=="" and intel.available()=="file","departure interrupts an unfinished theft without substituting a file")
 	act("use")
 	p.yaw = PI
 	advance(0.5)
-	check(p.state.packet=="" and p.state.task=="","looking away interrupts theft")
+	check(g.inventory.packet(p)=="" and p.state.task=="","looking away interrupts theft")
 	desk(p)
+	g.inventory.give(p,"bone")
+	act("use")
+	check(p.state.task=="" and intel.available()=="file","full hands cannot take a packet")
+	g.inventory.take(p,1)
+	act("use")
+	g.inventory.give(p,"bone")
+	advance(1.3)
+	check(intel.available()=="file" and p.state.hands==["spoon","bone"],"a late slot conflict leaves the file on the desk")
+	g.inventory.take(p,1)
 	act("use")
 	advance(1.3)
-	check(p.state.packet=="file" and intel.available()=="" and intel.data.score==0,"acquisition is not a score")
+	check(p.state.hands==["spoon","file"],"desk uses the available hand")
+	check(g.inventory.packet(p)=="file" and intel.available()=="" and intel.data.score==0,"acquisition is not a score")
 	g.clock.time = 726.0
 	act("use")
-	check(p.state.task=="" and p.state.packet=="file","one packet per prisoner")
+	check(p.state.task=="" and g.inventory.packet(p)=="file","one packet per prisoner")
 	g.add_pow(2,"Courier")
 	g.add_pow(3,"Rival")
 	for id in [2,3]:
 		desk(g.players[id])
 		act("use",id)
 	advance(2.1)
-	check(g.players[2].state.packet=="dossier" and g.players[3].state.packet=="","simultaneous theft cannot duplicate a visit")
+	check(g.inventory.packet(g.players[2])=="dossier" and g.inventory.packet(g.players[3])=="","simultaneous theft cannot duplicate a visit")
 	check(intel.available()=="" and intel.data.claimed==intel.visit_id(),"claim stays spent until another visit")
 	g.remove_pow(2)
 	g.add_pow(4,"Courier")
-	check(g.players[4].state.packet=="dossier","courier can resume by call sign")
+	check(g.inventory.packet(g.players[4])=="dossier","courier can resume by call sign")
 	g.clock.time = 781
 	g.players[4].warp(Vector3(-20,0.05,-52))
 	g.players[4].yaw = 0
+	g.ui.intel_ui._stations(g.players[4],"spy")
+	check(g.ui.prompt.text.begins_with("RMB "),"spy prompt follows the right hand")
 	act("use",4)
-	act("use",4)
+	check(intel.data.score==0,"interacting without using the packet cannot hand it off")
+	act("right",4)
+	act("right",4)
+	check(g.players[4].state.hands==["spoon",""],"delivery consumes only the packet")
 	check(intel.data.score==400 and intel.data.handed==1,"one delivery after departure despite repeated interaction")
 	check(g.stock.cash==25,"spy pays once for a large packet")
 	g.remove_pow(4)
@@ -90,6 +123,7 @@ func run():
 	act("radio")
 	check(intel.data.radio==Vector3i.ZERO and g.stock.cash==100,"unbraced room rejected")
 	g.terrain.brace(ROOM)
+	await physics_frame
 	g.stock.cash = 79
 	act("radio")
 	check(intel.data.radio==Vector3i.ZERO and g.stock.wood==6,"cannot overspend")
@@ -97,7 +131,7 @@ func run():
 	act("radio")
 	act("press")
 	check(intel.at_radio(p) and g.stock.cash==20 and g.stock.wood==3 and not g.machines.has(ROOM),"radio reserves room and shared cost")
-	act("use")
+	act("right")
 	check(p.state.task=="","transmitter cannot work alone")
 	p.warp(DESK)
 	act("antenna")
@@ -105,23 +139,29 @@ func run():
 	act("antenna")
 	check(intel.data.antenna==Vector3i.ZERO and g.stock.cash==20,"no indoor or distant antenna")
 	p.warp(SITE)
-	act("dig")
+	act("left")
 	check(p.state.excavation.is_empty() and not g.terrain.cells[ROOM].open,"cannot cut down through radio desk")
 	act("antenna")
 	check(intel.connected() and g.stock.wood==1 and g.stock.cash==12,"mast completes circuit")
-	act("dig")
+	act("left")
 	check(p.state.excavation.is_empty() and not g.terrain.cells[ROOM].open,"shaft cannot replace equipment")
 	act("antenna")
 	check(not intel.connected() and g.stock.wood==3 and g.stock.cash==20,"relocate mast without duplicating stock")
 	act("antenna")
 	p.warp(Vector3(ROOM)*3)
+	g.ui.intel_ui._stations(p,"")
+	check(g.ui.prompt.text.begins_with("RMB "),"radio prompt follows the right hand")
 	act("use")
+	check(p.state.task=="","interacting without using the packet cannot transmit")
+	check_radio_drop()
+	act("right")
+	check(p.state.task=="send","right mouse starts a broadcast from the right hand")
 	advance(2)
 	p.warp(Vector3(ROOM+Vector3i.RIGHT)*3)
 	advance(4)
-	check(p.state.packet=="file" and intel.data.score==400 and p.state.task=="","leaving radio stops send without consuming packet")
+	check(g.inventory.packet(p)=="file" and intel.data.score==400 and p.state.task=="","leaving radio stops send without consuming packet")
 	p.warp(Vector3(ROOM)*3)
-	act("use")
+	act("right")
 	var otto = g.patrol.guards[0]
 	otto.pos = SITE + Vector3.BACK*4
 	otto.yaw = 0
@@ -134,17 +174,17 @@ func run():
 	otto.yaw = 0
 	intel.inspect_mast(otto)
 	advance(6)
-	check(not intel.connected() and p.state.packet=="file" and intel.data.score==400,"discovery cancels broadcast")
+	check(not intel.connected() and g.inventory.packet(p)=="file" and intel.data.score==400,"discovery cancels broadcast")
 	otto.bribe = 100
 	g.stock.wood = 2
 	p.warp(SITE)
 	act("antenna")
 	p.warp(Vector3(ROOM)*3)
-	act("use")
+	act("right")
 	var prior_cash = g.stock.cash
 	advance(5.1)
 	check(g.stock.cash==prior_cash,"transmission awards intel only")
-	check(intel.data.score==500 and intel.data.sent==1 and p.state.packet=="","five second send credits the team once")
+	check(intel.data.score==500 and intel.data.sent==1 and g.inventory.packet(p)=="","five second send credits the team once")
 	g.save_game()
 	g._destroy({ROOM:true},true)
 	check(intel.data.radio==Vector3i.ZERO and not intel.connected(),"raids remove radio")
@@ -153,19 +193,22 @@ func run():
 	p.state.capture = 0.0
 	desk(p)
 	g.clock.time = 970
-	p.state.packet = "file"
+	g.inventory.give(p,"file")
 	g.punish(p,"Test")
-	check(p.state.packet=="" and intel.data.score==500,"arrest confiscates packet with no award")
+	check(g.inventory.packet(p)=="" and intel.data.score==500,"arrest confiscates packet with no award")
 	p.state.capture = 0.0
 	g.clock.time = 960
 	intel.tick(1.51)
 	check(p.state.wanted and g.clock.phase=="ROLL CALL","commandant recognizes intruder during watched interval")
 	g.add_pow(5,"Runner")
-	g.players[5].state.packet = "file"
+	g.inventory.take(g.players[5],0)
+	g.inventory.give(g.players[5],"file",0)
 	g.players[5].warp(Vector3(-20,0.05,-52))
+	g.ui.intel_ui._stations(g.players[5],"spy")
+	check(g.ui.prompt.text.begins_with("LMB "),"spy prompt follows the left hand")
 	var cash = g.stock.cash
-	act("use",5)
-	act("use",5)
+	act("left",5)
+	act("left",5)
 	check(g.stock.cash==cash+8 and intel.data.score==600,"regular delivery pays cash and intel once")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(g.save_path))
 	await create_timer(1.2).timeout

@@ -68,14 +68,15 @@ func act(p) -> void:
 		# Buffer a short reach so a click on the incoming ball works over ENet.
 		ball.reach = 0.29
 		ball.cooldown = 0.40
+	p.state.hands[0] = "ball" if ball.held else ""
 
 func tick(dt: float) -> void:
 	if not game.link.host:
 		return
 	for p in game.players.values():
 		if p.state.jail <= 0:
-			if p.state.erase("ball") and p.state.hand == "ball":
-				p.state.hand = ""
+			if p.state.erase("ball") and p.state.hands[0] == "ball":
+				p.state.hands[0] = ""
 			continue
 		var ball := _ball(p)
 		ball.cooldown = maxf(0,ball.cooldown-dt)
@@ -88,7 +89,7 @@ func tick(dt: float) -> void:
 				if ball.reach > 0 and _catchable(p,ball):
 					_take(ball,true)
 				ball.reach = maxf(0,ball.reach-dt)
-		p.state.hand = "ball" if ball.held else ""
+		p.state.hands[0] = "ball" if ball.held else ""
 
 func _bounce(ball: Dictionary, normal: Vector3) -> void:
 	var impact: float = -ball.vel.dot(normal)
@@ -213,12 +214,13 @@ func _draw(view: BallView, p, ball: Dictionary, dt: float) -> void:
 		point += Vector3(-0.045,0.015,-0.032)*reach
 		if not ball.held:
 			point.y -= 0.045*(1.0-reach)
-		view.hand.global_transform = game.cam.global_transform * Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*VIEW_SCALE),point)
+		var local_hand := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*VIEW_SCALE),point)
+		view.hand.global_transform = game.cam.global_transform * local_hand.scaled(Vector3(-1,1,1))
 	if ball.held:
 		if p.local:
 			view.orb.global_transform = view.hand.global_transform * Transform3D(Basis(Vector3.FORWARD,0.48),Vector3.ZERO)
 		else:
-			var palm: Node3D = p.model.carry_palm()
+			var palm: Node3D = p.model.carry_palm(0)
 			view.orb.global_position = palm.to_global(Vector3(0,0,-0.105))
 		return
 	view.orb.scale = Vector3.ONE

@@ -89,8 +89,12 @@ func _packet(name:String) -> String:
 	return "%s   •   %d intel" % [intel.NAMES[name],intel.VALUES[name]]
 
 
+func _button(p,packet:String) -> String:
+	return game.inventory.button(p.state.hands.find(packet))
+
+
 func _track(p):
-	var carried:String = p.state.packet
+	var carried:String = game.inventory.packet(p)
 	var visiting:bool = intel.age()>=0
 	var soon:bool = intel.next_visit()-game.clock.time<=25
 	visit_line.visible = (visiting or soon) and ui.opportunities.current!="general"
@@ -108,7 +112,7 @@ func _track(p):
 	if cargo.visible:
 		cargo.position.y = 30 if visit_line.visible else 4
 		route.position.y = cargo.position.y+24
-		cargo.text = "Carrying   /   "+_packet(carried)
+		cargo.text = _button(p,carried)+"   /   "+_packet(carried)
 		route.text = "Spy  "+_bearing(p,game.world.props.spy.pos)
 		if intel.connected():
 			route.text += "     •     Radio  "+_bearing(p,game.center(intel.data.radio))
@@ -133,14 +137,15 @@ func _timing() -> String:
 
 func _office(p):
 	var packet:String = intel.available()
-	if p.state.packet!="":
-		ui.prompt.text = "Deliver the packet you’re carrying first."
+	var problem:String = intel.pickup_problem(p)
+	if problem!="":
+		ui.prompt.text = problem
 		return
 	if packet=="":
 		ui.prompt.text = "Next office packet in %ds" % ceili(intel.data.next_file-game.clock.elapsed)
 		return
 	var cost:float = intel.COPY_TIME[packet]
-	ui.prompt.text = "E   Take %s   /   %.1fs" % [_packet(packet),cost]
+	ui.prompt.text = "F   Take %s   /   %.1fs" % [_packet(packet),cost]
 	var witness := _lookout(p)
 	var age:float = intel.age()
 	if Visit.watching(age):
@@ -165,15 +170,15 @@ func _task(p):
 	fill.size.x = (progress.size.x-8)*clampf(1.0-remaining/duration,0,1)
 	var action:String = "Transmitting to the Allies" if sending else "Taking "+intel.NAMES[task].to_lower()
 	ui.prompt.text = "%s   /   %.1fs" % [action,remaining]
-	ui.hint.text = ("Stay by the radio" if sending else "Stay still and keep the packet in sight")+"     •     E   Cancel"
+	ui.hint.text = ("Stay by the radio" if sending else "Stay still and keep the packet in sight")+"     •     F   Cancel"
 
 
 func _stations(p,focus:String):
-	var packet:String = p.state.packet
+	var packet:String = game.inventory.packet(p)
 	if focus=="intel":
 		_office(p)
 	elif focus=="spy":
-		ui.prompt.text = "E   Hand over %s   /   +$%d" % [_packet(packet),intel.SPY_PAY[packet]] if packet!="" else "American spy   /   Bring a packet from the commandant’s desk."
+		ui.prompt.text = "%s   Hand over %s   /   +$%d" % [_button(p,packet),_packet(packet),intel.SPY_PAY[packet]] if packet!="" else "American spy   /   Bring a packet from the commandant’s desk."
 	elif intel.at_radio(p):
 		if not intel.connected():
 			ui.prompt.text = "Radio offline   /   Hold I to check the antenna"
@@ -182,7 +187,7 @@ func _stations(p,focus:String):
 		elif packet=="":
 			ui.prompt.text = "Radio ready   /   Bring a packet from the commandant’s desk."
 		else:
-			ui.prompt.text = "E   Transmit %s   /   %ds" % [_packet(packet),intel.SEND_TIME]
+			ui.prompt.text = "%s   Transmit %s   /   %ds" % [_button(p,packet),_packet(packet),intel.SEND_TIME]
 	elif intel.data.antenna!=Vector3i.ZERO and intel.data.antenna==game.terrain.cell_at(p.position) and absf(p.position.y)<=0.4:
 		if focus=="":
 			ui.prompt.text = "7   Pack up antenna   /   Recover parts"
@@ -213,20 +218,21 @@ func _briefing(p):
 	var packet:String = intel.available()
 	var tray := _packet(packet) if packet!="" else "New file in %ds" % ceili(data.next_file-game.clock.elapsed)
 	_write("office",_bearing(p,game.world.props.intel.pos),
-		"E at the back desk in the northeast office.\nStand still and keep your eyes on the files.",tray)
+		"F at the back desk with one free hand.\nStand still and keep your eyes on the files.",tray)
 	var visiting:bool = intel.age()>=0
 	var general := "Take the large packet while they face the map.\nAllow %.1fs to take it. Deliver it at any time." % intel.COPY_TIME.dossier
 	if visiting and data.claimed==intel.visit_id():
 		general = "Someone already took this visit’s large packet.\nThe general will bring another on his next visit."
 	_write("visit",_countdown(),general,_timing() if visiting else "One %d-point packet per %ds visit" % [intel.VALUES.dossier,Visit.DURATION],Visit.watching(intel.age()))
-	var carried:String = p.state.packet
+	var carried:String = game.inventory.packet(p)
+	var button := _button(p,carried) if carried!="" else "Use the packet"
 	_write("spy",_bearing(p,game.world.props.spy.pos),
-		"E at the blue mailbox northwest of town.\nSpy pays $%d per file or $%d per large packet." % [intel.SPY_PAY.file,intel.SPY_PAY.dossier],
+		"%s at the blue mailbox northwest of town.\nSpy pays $%d per file or $%d per large packet." % [button,intel.SPY_PAY.file,intel.SPY_PAY.dossier],
 		"Carrying   /   "+_packet(carried) if carried!="" else "No packet in hand")
 	var radio:String = "Unbuilt"
 	if data.radio!=Vector3i.ZERO:
 		radio = "%s   •   %dm deep" % [_bearing(p,game.center(data.radio)),-data.radio.y*game.terrain.CELL]
-	var status := "E to send from the radio room   •   %ds" % intel.SEND_TIME if intel.connected() else "Offline   /   Link a radio and antenna"
+	var status := "%s in the radio room   •   %ds" % [button,intel.SEND_TIME] if intel.connected() else "Offline   /   Link a radio and antenna"
 	_write("radio",radio,
 		"6   Build underground with $%d and %d wood.\nUse an empty braced room without a ladder." % [intel.RADIO_COST,intel.RADIO_WOOD],status,not intel.connected())
 	var mast:String = "Unbuilt" if data.antenna==Vector3i.ZERO else _bearing(p,game.center(data.antenna))

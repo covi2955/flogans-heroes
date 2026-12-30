@@ -8,12 +8,14 @@ const SAFE := HALL + Vector3i.FORWARD
 const STILL := SAFE + Vector3i.FORWARD
 const DOOR := HALL + SAFE
 
-enum Stage { BUILD, VERIFY_MAP, WAIT_CLIENTS, READY, DESCENDED, WHISTLED }
+enum Stage { BUILD, VERIFY_MAP, WAIT_CLIENTS, DRINK, READY, DESCENDED, WHISTLED }
 var stage := Stage.BUILD
 var role: String
 var game
+var barrier = preload("res://tests/peer_barrier.gd").new()
 
 func _initialize():
+	Engine.max_fps = 60
 	run.call_deferred()
 
 func run():
@@ -22,6 +24,8 @@ func run():
 	game = load("res://camp.tscn").instantiate()
 	root.add_child(game)
 	current_scene = game
+	barrier.name = "TestBarrier"
+	game.add_child(barrier)
 	game.host_save = false
 	game.ui.resume.button_pressed = false
 	game.ui.port.text = args[1]
@@ -51,24 +55,25 @@ func run():
 			Stage.VERIFY_MAP:
 				verify_map()
 			Stage.WAIT_CLIENTS:
-				if game.stock.booze == 0 and game.players.size() == 3:
+				if clients_ready():
 					start_raid()
+					stage = Stage.READY
+			Stage.DRINK:
+				if game.me.state.busy<=0 and game.me.state.hands==["spoon","bottle"]:
+					game.link.act("right")
 					stage = Stage.READY
 			Stage.READY:
 				if guard.phase == "descend" and guard.pos.y < -0.3:
+					print("DESCENDING ",role)
 					stage = Stage.DESCENDED
 			Stage.DESCENDED:
 				if guard.phase == "whistle" and guard.pos.y < -2.7:
+					print("WHISTLING ",role)
 					stage = Stage.WHISTLED
 			Stage.WHISTLED:
 				if raid_complete():
 					print("PASS ", role, " saw descent, whistle and selective collapse")
-					# Finish the collapse sounds and keep the host up until clients exit.
-					await create_timer(2.1 if role == "host" else 1.2).timeout
-					game.multiplayer.multiplayer_peer.close()
-					game.queue_free()
-					await create_timer(0.3).timeout
-					quit()
+					barrier.finish(2)
 					return
 
 	push_error("%s timed out at %s" % [role, Stage.keys()[stage]])
@@ -117,8 +122,16 @@ func verify_map():
 		stage = Stage.WAIT_CLIENTS
 	elif game.me.state.busy <= 0:
 		# Both clients acknowledge the map through gameplay, using one bottle each.
-		game.link.act("drink")
-		stage = Stage.READY
+		game.link.act("draw_bottle")
+		stage = Stage.DRINK
+
+func clients_ready() -> bool:
+	if game.stock.booze!=0 or game.players.size()!=3:
+		return false
+	for pawn in game.players.values():
+		if pawn!=game.me and (pawn.state.drunk<=0 or pawn.state.hands!=["spoon",""]):
+			return false
+	return true
 
 func start_raid():
 	var guard = game.patrol.guards[0]

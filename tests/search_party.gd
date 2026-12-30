@@ -56,7 +56,9 @@ func roll_call() -> void:
 	var snap = game.snapshot()
 	check(snap.search.dogs[0].suspect==pawn.state.name,"co-op snapshot includes search target")
 	pawn.yaw = PI
-	game.act(1,"use")
+	game.act(1,"draw_bone")
+	pawn.state.busy = 0
+	game.act(1,"right")
 	check(game.stock.bones==0 and party.data.dogs[0].bribe>0,"use spends a bone and distracts the nearest dog")
 	game.save_game()
 	party.data = {}

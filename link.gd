@@ -2,7 +2,7 @@ extends Node
 ## ENet transport. Only the host can send simulation state. Never accept a player ID
 ## or a world position as part of a client's control command.
 const PORT = 27145
-const VERSION = 5
+const VERSION = 6
 var host := false
 var online := false
 var ready_ids := {}
@@ -155,6 +155,13 @@ func move(axis:Vector2,yaw:float,tilt:float,run:bool,sneak:bool):
 	game.set_move(id,axis.limit_length(),wrapf(yaw,-PI,PI),clampf(tilt,-1.5,1.5),run,sneak)
 
 func act(key:String):
+	# Bind a pickup to the object in the crosshair. If a friend takes it
+	# first, the delayed click must not buy planks or open a nearby hatch.
+	if key in ["use","left","right"] and game.me!=null and game.me.state.task=="" and game.me.state.jail<=0:
+		if key=="use" or game.me.state.hands[0 if key=="left" else 1]=="":
+			var drop:int = game.inventory.target(game.me)
+			if drop:
+				key = "pickup_%s_%d" % [key,drop]
 	if host:
 		game.act(1,key)
 	elif online:

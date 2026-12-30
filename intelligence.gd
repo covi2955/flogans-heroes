@@ -187,10 +187,18 @@ func _watched(p) -> bool:
 		return true
 	return game.patrol.stop_theft(p)
 
+func pickup_problem(p) -> String:
+	if game.inventory.packet(p)!="":
+		return "One packet per courier. Deliver or drop yours first."
+	if game.inventory.free_slot(p)<0:
+		return game.inventory.FULL
+	return ""
+
 func take(id:int,p):
 	var packet := available()
-	if p.state.packet!="":
-		game.tell("One packet at a time. Deliver yours first.","error",id)
+	var problem := pickup_problem(p)
+	if problem!="":
+		game.tell(problem,"error",id)
 	elif packet=="":
 		game.tell("The in-tray is empty.","error",id)
 	elif not _watched(p):
@@ -198,7 +206,8 @@ func take(id:int,p):
 		p.state.finish = game.clock.elapsed + COPY_TIME[packet]
 
 func send(id:int,p):
-	if p.state.packet=="":
+	var packet:String = game.inventory.packet(p)
+	if packet=="":
 		game.tell("Bring a packet from the commandant’s desk.","error",id)
 	elif not connected():
 		game.tell("No signal. Use 7 to set up the antenna within %dm." % CABLE,"error",id)
@@ -207,14 +216,16 @@ func send(id:int,p):
 	else:
 		p.state.task = "send"
 		p.state.finish = game.clock.elapsed + SEND_TIME
+		# A transmission belongs to the original packet in the original hand.
+		p.state.transmission = {"item":packet,"slot":p.state.hands.find(packet)}
 		game.tell("Sending to the Allies. Stay by the set.","radio",id)
 
 func deliver(id:int,p,via_radio:bool):
-	var packet:String = p.state.packet
+	var packet:String = game.inventory.packet(p)
 	if packet=="":
 		game.tell("The American spy wants files from the northeast office.","ping",id)
 		return
-	p.state.packet = ""
+	game.inventory.take(p,p.state.hands.find(packet))
 	data.score += VALUES[packet]
 	data["sent" if via_radio else "handed"] += 1
 	var route := "radioed the Allies" if via_radio else "reached the American spy"
@@ -227,6 +238,7 @@ func deliver(id:int,p,via_radio:bool):
 func cancel(p):
 	p.state.task = ""
 	p.state.finish = 0.0
+	p.state.erase("transmission")
 
 func _progress(id:int,p):
 	var s = p.state
@@ -238,7 +250,10 @@ func _progress(id:int,p):
 	if s.capture>0 or s.jail>0 or p.ladder.active():
 		cancel(p)
 	elif sending:
-		if not at_radio(p) or not connected():
+		if not s.has("transmission") or s.hands[s.transmission.slot]!=s.transmission.item:
+			cancel(p)
+			game.tell("Transmission stopped. Keep the packet in hand.","error",id)
+		elif not at_radio(p) or not connected():
 			cancel(p)
 			game.tell("Transmission interrupted. You still have the packet.","error",id)
 		elif done:
@@ -254,11 +269,17 @@ func _progress(id:int,p):
 		cancel(p)
 	elif done:
 		cancel(p)
+		# Recheck capacity before consuming the one-off visit or desk refill.
+		var problem := pickup_problem(p)
+		if problem!="":
+			game.tell(problem,"error",id)
+			return
+		if not game.inventory.give(p,task):
+			return
 		if task=="dossier":
 			data.claimed = visit_id()
 		else:
 			data.next_file = game.clock.elapsed+REFILL
-		s.packet = task
 		game.tell("%s took the %s! Get it to the spy or radio." % [s.name,NAMES[task].to_lower()],"wood")
 
 func tick(dt:float):

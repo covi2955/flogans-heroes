@@ -1,6 +1,6 @@
 # Flogan’s Heroes
 
-Fox Hearth Games • Camp 47 • 0.1.5 playtest • 1–6 players
+Fox Hearth Games • Camp 47 • 0.1.6 playtest • 1–6 players
 
 You’re an Allied prisoner in a fictional wartime camp. Keep your cover, run a basement business, rescue airmen and smuggle secrets to the Allies. This is a persistent sandbox. There are no story episodes or final victory screen in this build.
 
@@ -10,7 +10,7 @@ Extract the entire archive before launching. On Windows, run FlogansHeroes.exe n
 
 Choose a call sign. Solo starts a private, pausable game. Host opens five guest slots. Continue saved camp loads your last local solo or hosted camp. There is one local autosave slot. Starting fresh replaces it on the next save. The host saves every 45 seconds, on leaving the session, and on window close. To resume in your old position, reuse your call sign. Friends can join a running game.
 
-For a fresh camp, uncheck **Continue saved camp** and choose Solo or Host. The New Camp screen lets you set shared cash, wood, scrap metal, bones, drinks, starting tool and the Klink sentence in seconds. Defaults are $0, no wood or scrap, one bone, two drinks, a spoon and 180 seconds. Guests use the host’s settings. Loading an earlier save keeps your money, unlocked shovel and existing machines.
+For a fresh camp, uncheck **Continue saved camp** and choose Solo or Host. The New Camp screen lets you set shared cash, wood, scrap metal, bones, drinks, starting tool and the Klink sentence in seconds. Defaults are $0, no wood or scrap, one bone, two drinks, a spoon and 180 seconds. Guests use the host’s settings. Older saves retain camp funds, workshops and tools. If a returning player had a packet, cargo and a tool, the packet and cargo fill their hands and the tool lands at their feet.
 
 ## Get friends connected
 
@@ -24,40 +24,55 @@ Hold V online to transmit to nearby players within 18 m. Release to stop. Allow 
 
 ## First five minutes
 
-- Hold Tab to see the field book. Use WASD and mouse, Shift to run, Ctrl to sneak and Space to jump. E interacts with what you face.
-- Get three planks from the supplies chest by the barracks door. The chest refills at midnight. E on a bunk, watchtower, bench or drying rack removes wood. Leave at least one support. Taking the last one brings it down and lands you in trouble. If an unbribed guard sees you take wood, even from the supply chest, the guard interrupts the theft, reacts, blows a whistle and gives chase. You can still run. An arrest requires the guard to reach you.
-- Hold the left mouse button in a clear area in the barracks until the circle fills. Release early or change the target to cancel. Below ground the direction of your view picks a side, floor or ceiling. Each 3 m voxel is excavated separately. The ground is a sparse grid with finite horizontal map boundaries and no preset depth limit.
-- Right click shores your current voxel with a plank, then the one you face if yours is already safe. Unsupported earth lasts up to 100 seconds. Footfalls above can bring it down much sooner. This applies to other prisoners, guards and Pickles too.
-- Push into the ladder or press R to grab it. Hold W to climb up or S to descend. Press E to use the hatch. If trapped, Esc lets you turn yourself in.
-- Soil fills your own pockets. G scatters it on the surface. Full pockets slow you down. The entire group shares tools, timber, money, drinks, bones and manufactured goods.
-- Check the scrap bin outside the northwest corner of the barracks. E takes three pieces for the camp. The bin refills in 50 seconds. Steal out of sight.
+- Hold Tab to see the field book. Use WASD and mouse, Shift to run, Ctrl to sneak and Space to jump. F interacts with what you face.
+- Get three planks from the supplies chest by the barracks door. The chest refills at midnight. F on a bunk, watchtower, bench or drying rack removes wood. Leave at least one support. Taking the last one brings it down and lands you in trouble. If an unbribed guard sees you take wood, even from the supply chest, the guard interrupts the theft, reacts, blows a whistle and gives chase. You can still run. An arrest requires the guard to reach you.
+- Start with your spoon in your left hand. Hold the left mouse button on a clear patch of barracks floor until the circle fills. Release early or change the target to cancel. Below ground the direction of your view picks a side, floor or ceiling. Each 3 m voxel is excavated separately. The ground is a sparse grid with finite horizontal map boundaries and no preset depth limit.
+- T shores your current voxel with a plank, then the one you face if yours is already safe. Unsupported earth lasts up to 100 seconds. Footfalls above can bring it down much sooner. This applies to other prisoners, guards and Pickles too.
+- Push into the ladder or press R to grab it. Hold W to climb up or S to descend. Press F to use the hatch. If trapped, Esc lets you turn yourself in.
+- Soil fills your own pockets. G scatters it on the surface. Full pockets slow you down. Cash, wood, scrap, spare bones, spare drinks and finished goods belong to the camp. Each tool belongs to whoever holds it.
+- Check the scrap bin outside the northwest corner of the barracks. F takes three pieces for the camp. The bin refills in 50 seconds. Steal out of sight.
 - For a starter workshop, dig a shaft and a side room. Brace both. In the side room, press H to build a workbench for three more planks. With one extra plank and two scrap, press 4 to make the first shovel.
 
-## Tools and attention
+## Two hands
 
-Unlocks are shared. The crafter or buyer equips a new tool first. Everyone can press T to cycle independently. Picks require a shovel. A camp starting with an advanced tool also has the quieter choices.
+| Action | Left hand | Right hand |
+| --- | --- | --- |
+| Use what you hold | Left click | Right click |
+| Dig with a tool | Hold left mouse | Hold right mouse |
+| Drop an item | Q | E |
+| Pick up with an empty hand | Left click | Right click |
 
-| Tool | Seconds per voxel | Attention per completed dig | Craft at bench | General store |
+Look at a loose item and press F to take it in the first free hand. A teammate can pick up what you drop. Loose items stay in the camp save and disappear if their tunnel is destroyed. At the mess counter, press 5 for a free spare spoon if you lose yours. Spares restock every 30 seconds.
+
+Buying or crafting a tool puts one copy in a free hand. Once someone obtains a shovel, the camp can buy or craft picks. Starting with a shovel or pick also opens that recipe.
+
+| Tool | Seconds per voxel | Base risk | Craft at bench | General store |
 | --- | ---: | ---: | --- | ---: |
-| Spoon | 4.00 | 0% | Starting tool | Free |
+| Spoon | 4.00 | 0% | Mess counter | — |
 | 4 · Shovel | 1.40 | 35% | 1 wood + 2 scrap | $18 |
 | 8 · Pick | 0.55 | 75% | 2 wood + 4 scrap | $40 |
 
-A noisy strike can draw nearby patrols, even from underground. The shovel carries up to 8 m and the pick up to 14 m. Witnesses can raise suspicion. A spoon never draws attention from digging itself. Exposed shafts, bulging pockets and forbidden areas can still give you away.
+## What guards see
+
+The two hand panels show each item's base risk. Rations are 5%, ammunition 50%, and the press, still and toy workshop kits are 45%, 60% and 85%. A bone or spoon draws no attention. An exposed shaft or a witnessed theft can still give you away.
+
+A guard checks each visible hand when they first see you and roughly every 1.25 seconds while watching. Two conspicuous items increase the odds. A wall can hide one hand. Guards get a better look up close, in direct light and when already suspicious. Crouching, shade, night and distance help. A lamp can give you away at night. Holding a tool is enough to catch attention even if you never dig.
+
+A glimpse makes the guard investigate. If they call **Halt! Show your hands!**, you have about 1.8 seconds before that guard checks again. Drop the suspicious items or get behind cover. They’ll still check the last place they saw you. A clear look at close range can trigger an immediate alarm, roll call and chase. Dropping the item after recognition won't cancel the chase.
 
 ## Earn your first dollars
 
-Steal rations in the northwest mess hall ($10, restocks in 45 seconds) or ammunition inside the southern bunker ($20, restocks in 75 seconds). Guards who see you stealing give chase. One prisoner can carry one package or workshop kit alongside an intel packet. Cargo attracts patrols, and capture costs everything you are carrying in those slots.
+Steal rations in the northwest mess hall ($10, restocks in 45 seconds) or ammunition inside the southern bunker ($20, restocks in 75 seconds). Guards who see you stealing give chase. Each package, kit or packet occupies a hand. Capture costs both held items.
 
 Tunnel north. The fence is at z = -18. Go at least one full voxel beyond it, aim up and dig an exit. A short route starting near the north side of camp leaves room in your pockets for the final shaft.
 
-- **West general store** — Look at the TRADE counter. E sells carried rations or ammunition. With no stolen goods, E buys five planks for $6. Press 5 for a $3 drink. The other number keys buy tools or workshop kits.
-- **East export office** — E sells the camp’s bricks at $4 each and toys at $12 each.
+- **West general store** — Look at the TRADE counter. Click the hand holding rations or ammunition to sell that item. F buys five planks for $6. Press 5 for a $3 drink. The other number keys buy tools or workshop kits.
+- **East export office** — F sells the camp’s bricks at $4 each and toys at $12 each.
 - **American spy** — Deliver a regular packet for $8 or the general’s large packet for $25 in addition to the intel points.
 
 ## Underground industry
 
-Buy a boxed kit in the village or make it at the workbench using the same numbered key. Carry it to an empty, braced room under camp with a solid ceiling and no ladder. Press its number again to assemble it. Each kit builds one machine. E inside its room starts a batch. Finished products go straight to shared stock.
+Buy a boxed kit in the village or make it at the workbench using the same numbered key. Carry it to an empty, braced room under camp with a solid ceiling and no ladder. Click the hand holding the kit to assemble it. Each kit builds one machine. F inside its room starts a batch. Finished products go straight to shared stock.
 
 | Key | Workshop | Kit at bench | Kit in town | Batch |
 | --- | --- | --- | ---: | --- |
@@ -68,7 +83,7 @@ Buy a boxed kit in the village or make it at the workbench using the same number
 
 ## Rescue
 
-With a route ready, use E beside the cot east of your barracks. Carry the airman through the tunnel and press E at Safe Passage beyond the shops to earn $25. A new airman arrives a minute later. Watch the clock on the way back.
+With a route ready, use F beside the cot east of your barracks. Carry the airman through the tunnel and press F at Safe Passage beyond the shops to earn $25. A new airman arrives a minute later. Watch the clock on the way back.
 
 ## Camp events
 
@@ -80,15 +95,15 @@ The first event is the general’s visit. The announcement lasts six seconds, th
 
 Hold **I** for the live briefing, bearings, antenna visibility and team score. One prisoner can carry one packet. The group earns points when a packet reaches the Allies. Getting caught costs you the packet. Reconnecting under the same call sign restores what you carried, but you must restart an interrupted action.
 
-- **100 points** for the gold file on the commandant’s back desk in the northeast office. Face the file, press E and stay still for 1.2 seconds. A replacement appears after 90 seconds.
+- **100 points** for the gold file on the commandant’s back desk in the northeast office. Face the file, press F and stay still for 1.2 seconds. A replacement appears after 90 seconds.
 - **400 points** for the general’s red dossier. He visits at 07:30, 12:00, 16:00 and 20:00. A visit lasts 60 real seconds. Wait near the front counter until both officers turn to the map. You need two uninterrupted seconds to take the file. Keep an eye on the patrol, too. Each visit offers one large packet for the whole team.
-- The general takes any unclaimed dossier when he leaves. A packet already in your hands has no delivery deadline. Press E again to cancel a theft or transmission.
+- The general takes any unclaimed dossier when he leaves. A packet already in your hands has no delivery deadline. Press F again to cancel a theft or transmission.
 
 ### Two ways to score
 
-- **Courier** — Tunnel beyond the wire, head north through or around the village and turn west at Safe Passage. The American spy waits by a blue mailbox near the northwest tree line. Face him and press E.
+- **Courier** — Tunnel beyond the wire, head north through or around the village and turn west at Safe Passage. The American spy waits by a blue mailbox near the northwest tree line. Face him and click the hand holding the packet.
 - **Radio** — Press 6 in an unoccupied, braced underground room without a ladder. The team set costs $80 and three planks. Press 7 on a clear patch of yard within 18 m of the set to put up a mast for $8 and two planks. Cable length includes depth. Hide it behind buildings, check the sightline in the briefing and watch where guards walk. Press 7 at its base to recover the parts.
-- Take a packet into the radio room, press E and stay there for five seconds. Patrols can spot and confiscate the antenna even while the set is idle. Losing the signal interrupts transmission and leaves you with the packet. A tunnel raid can destroy the radio. Both routes pay the same intel points. Only hand delivery earns cash.
+- Take a packet into the radio room, click its hand and stay there for five seconds. Patrols can spot and confiscate the antenna even while the set is idle. Losing the signal interrupts transmission and leaves you with the packet. A tunnel raid can destroy the radio. Both routes pay the same intel points. Only hand delivery earns cash.
 
 ## Acting casual
 
@@ -114,11 +129,11 @@ It’s safe to sign in at the front desk. The back office and the ammunition bun
 
 Each real second advances one game minute. Roll call is at 09:00 and 18:00, when camp suspicion peaks or immediately on a confirmed alarm. Get to the circle in the yard within 40 seconds. Any absences prompt a search until everyone checks in or is accounted for in custody. Lights out runs from 21:00 to 06:00. Later alarms never reset the 40-second deadline.
 
-During a search, camp patrols look farther and are more likely to notice disguised entrances. The outside handler sends Pepper and Mustard into the woods. Sneak to shorten your scent trail. Going underground leaves them at your last known surface position. A bark gives you a brief chance to offer a bone with E. The dogs can sniff out hidden exits and summon the handler to raid them. Checking everyone in recalls the dogs. An entrance they already found is still in danger.
+During a search, camp patrols look farther and are more likely to notice disguised entrances. The outside handler sends Pepper and Mustard into the woods. Sneak to shorten your scent trail. Going underground leaves them at your last known surface position. A bark gives you a brief chance to click the hand holding a bone. The dogs can sniff out hidden exits and summon the handler to raid them. Checking everyone in recalls the dogs. An entrance they already found is still in danger.
 
-- E offers a bribe to Otto, Fritz or Bruno. Feed Pickles a bone the same way. The mess counter has spare bones. X whistles to distract patrols. Q drinks and makes walking a challenge.
+- F offers a bribe to Otto, Fritz or Bruno. Use F at the mess counter to take a bone, or press 9 to draw one from camp stock. Face Pickles and click the hand holding the bone. X whistles to distract patrols. Press 0 to draw a bottle from stock, then click that hand to drink. Good luck walking straight.
 - Unbribed guards stop to stare, blow their whistle and sprint after you. Once wanted, you stay wanted until caught. Guards can raid a shaft you duck into. Taking the last support unseen still earns a timed report at the northeast office. Miss it and expect roll call.
-- On arrest your view fades to black and friends see you disappear. You wake in the Klink with a rubber ball for three minutes by default. Left click to throw, aim at a wall, then left click again to catch the rebound. Consecutive catches build a streak. A missed ball can be retrieved with left click and returns automatically after five seconds. A friend can post $6 bail at the jail door. Tools and shared goods become available again on release.
+- On arrest your view fades to black and friends see you disappear. You wake in the Klink with a rubber ball for three minutes by default. Left click to throw, aim at a wall, then left click again to catch the rebound. Consecutive catches build a streak. A missed ball can be retrieved with left click and returns automatically after five seconds. A friend can post $6 bail at the jail door. You leave with a fresh spoon. Shared stock is safe.
 - The host controls the sentence. Set **Klink (seconds)** on the New Camp screen. Developers can change the default on the Camp node in the Godot Inspector. The exported variable `klink_seconds` defaults to 180. The camp save retains its own setting and each remaining sentence.
 
 ## Keeping a tunnel secret
@@ -126,8 +141,8 @@ During a search, camp patrols look farther and are more likely to notice disguis
 ### Ladders and hatches
 
 - Walk onto an uncovered opening to catch the top rung, or press R at the rim. From below, move against the rungs or press R. W and S control height. Release to hang still, hold Ctrl to slow down, and use A or D to step off at a landing. You can climb through stacked shafts.
-- Stand near a shaft or below its mouth. C cycles the available disguises, F installs or upgrades, and E closes an open hatch. E also fits the selected cover if there isn't one yet. Look down at your feet if a nearby prop is taking priority. Upgrades cost the difference. Installed covers stay attached and reopen or close for free.
-- From below, climb to a closed lid. Press E once for a peek, look around, then press E again to open. S withdraws without opening. From above, E opens the lid directly. A teammate halfway through the hatch blocks closure.
+- Stand near a shaft or below its mouth. C cycles the available disguises, U installs or upgrades, and F closes an open hatch. F also fits the selected cover if there isn't one yet. Look down at your feet if a nearby prop is taking priority. Upgrades cost the difference. Installed covers stay attached and reopen or close for free.
+- From below, climb to a closed lid. Press F once for a peek, look around, then press F again to open. S withdraws without opening. From above, F opens the lid directly. A teammate halfway through the hatch blocks closure.
 
 | Placement | 1 plank • Hidden 50 | 3 planks • Hidden 75 | 5 planks • Hidden 90 |
 | --- | --- | --- | --- |
@@ -143,8 +158,8 @@ During a search, camp patrols look farther and are more likely to notice disguis
 - Patrols can spot an uncovered shaft inside camp on an ordinary round. Search parties look farther. Pickles barks and draws guards to the opening. Cover your entrance before a guard sees it.
 - Once spotted, the guard heads down the ladder and blows a whistle twice. Watch the countdown. You have until the guard climbs out to get clear or close off the rest of your base. Covering that entrance or bribing the guard is too late.
 - Face an adjacent tunnel and press B to fit a closed camouflaged bulkhead for two planks. Press B from either side to open or close it for free. Keep the doorway clear. A closed hatch protects a vertical connection.
-- Demolition follows every connected passage and open ladder. A closed bulkhead or covered hatch blocks that route, but a loop around it can still expose your workshop. Braces protect against foot traffic only. Every reachable cell, machine, unfinished batch and adjoining door is lost. Anyone caught inside faces punishment. Shared inventory and rooms isolated from the raid survive.
-- Earlier camp saves still load. Old plank covers become the first disguise tier. Everyone in a co-op session needs 0.1.5.
+- Demolition follows every connected passage and open ladder. A closed bulkhead or covered hatch blocks that route, but a loop around it can still expose your workshop. Braces protect against foot traffic only. Every reachable cell, loose item, machine, unfinished batch and adjoining door is lost. Anyone caught inside faces punishment. Shared inventory and rooms isolated from the raid survive.
+- Earlier camp saves still load. Old plank covers become the first disguise tier. Everyone in a co-op session needs 0.1.6.
 
 ## Music
 
@@ -159,7 +174,7 @@ Use an isolated data directory to keep playtest saves separate from personal cam
 ```bash
 export XDG_DATA_HOME="$(mktemp -d)"
 godot --headless --editor --import
-for test in terrain_test tests/{new_camp,digging,economy,camp,escape,bulkhead,raids,ladder,disguises,concealment,ball,intelligence,stealth,search_party,opportunities}
+for test in terrain_test tests/{new_camp,digging,economy,hands,perception,camp,escape,bulkhead,raids,ladder,disguises,concealment,ball,intelligence,stealth,search_party,opportunities}
 do
     godot --headless -s "$test.gd" || exit 1
 done

@@ -287,12 +287,12 @@ void fragment() {
 	label(book,"THE FIELD BOOK",28,16,560,54,32,GOLD,true)
 	label(book,"I   BRIEFING   /   Z   ACT CASUAL   /   ESC",609,21,400,40,16,MINT,true,2)
 	var entries = [
-		["01   /   GET WOOD","E at the supply box, bunks, benches or towers.\nLeave one support. Hear a whistle? Run!\nWalk with WASD. Shift runs. Ctrl sneaks. Space jumps."],
-		["02   /   DIG & HIDE","Hold LMB to dig. RMB braces. B fits a bulkhead.\nPush into rungs or R to grab. W / S climbs. E peeks.\nC picks a disguise. F fits it. E opens or closes it."],
-		["03   /   WORK UNDERGROUND","H builds a bench for 3 wood in a braced room.\nFind scrap by the barracks. Craft tools or kits.\n1 / 2 / 3 installs a kit. E runs it. T switches tools."],
-		["04   /   GO NORTH","E steals mess rations or ammo in the south bunker.\nDig north. E sells loot at the west store, goods east.\nTake the airman beyond town. The spy pays for files."],
-		["05   /   STAY IN LINE","Roll call at 09:00 and 18:00 or on high suspicion.\nStand in the yard circle or patrols hunt for tunnels.\nE at the office sign-in desk. Past it is off limits."],
-		["06   /   PLAY INNOCENT","E bribes patrols or offers a bone. Z acts casual.\nQ drinks. X whistles. Hold V for nearby voice online.\nLoud voices attract patrols. ESC if trapped."]]
+		["01   /   TWO HANDS","LMB uses the left item. RMB uses the right.\nQ drops left. E drops right. F picks up or interacts.\nWASD moves. Shift runs. Ctrl sneaks. Space jumps."],
+		["02   /   DIG & HIDE","Hold the tool button to dig. T braces. B fits a door.\nR grabs a ladder. W / S climbs. F peeks or opens.\nC picks a disguise. U fits it. F closes the hatch."],
+		["03   /   WORK UNDERGROUND","F for planks at bunks and scrap outside barracks.\nH builds a bench for 3 wood in a braced room.\nClick a kit in an empty braced room. F runs it."],
+		["04   /   GO NORTH","F takes rations in the mess or ammo in the bunker.\nClick loot to sell at the west store. F sells goods east.\nCarry the airman past town. The spy buys intel."],
+		["05   /   STAY IN LINE","Roll call at 09:00 and 18:00 or on high suspicion.\nReach the yard circle or patrols hunt for tunnels.\nKeep out of sight. Drop suspect items if challenged."],
+		["06   /   PLAY INNOCENT","9 takes a bone. 0 takes a drink. Click to use it.\nZ acts casual. X whistles. F bribes guards.\nG scatters soil. Hold V for voice. Esc if trapped."]]
 	for i in entries.size():
 		var x = 30+int(i/3)*505
 		var y = 83+(i%3)*132
@@ -316,28 +316,28 @@ func _hatch_prompt(p,cell:Vector3i):
 	var nameplate = game.Disguises.title(cell,tier)
 	var active = p.ladder.active()
 	var above = p.position.y >= (cell.y+1)*game.terrain.CELL-0.45
-	var motion = "W / S   Climb   •   Release to hold   •   A / D   Step off at a landing" if active else "Push into ladder or R to grab"
+	var motion = "W / S   Climb   •   Release to hold   •   A / D   Step off" if active else "Push into ladder or R to grab"
 	var extra = ""
 	if tier<3 and not game.patrol.claimed(cell):
 		var next = game.next_cover(p,cell)
 		var cost = game.Disguises.cost(next)-game.Disguises.cost(tier)
 		var cycle = "C   Change   •   " if tier<2 else ""
-		extra = "\n%sF   %s %s   /   %d wood   /   Hidden %d" % [cycle,"Upgrade to" if tier else "Fit", game.Disguises.title(cell,next),cost,game.Disguises.rating(next)]
+		extra = "\n%sU   %s %s   /   %d wood   /   Hidden %d" % [cycle,"Upgrade to" if tier else "Fit", game.Disguises.title(cell,next),cost,game.Disguises.rating(next)]
 	hint.text = motion+extra
 	if game.patrol.claimed(cell):
 		prompt.text = "Shaft discovered!   /   Seal your bulkheads"
 	elif p.state.peeking:
-		prompt.text = "PEEKING     •     E   Open     /     S   Duck back down"
+		prompt.text = "PEEKING     •     F   Open     /     S   Duck back down"
 		hint.text = nameplate+"   /   Hidden %d   •   Watch where the guards are looking." % game.Disguises.rating(tier)
 	elif h.hidden:
-		var how = "E   Open" if above else ("E   Peek" if p.ladder.can_peek() else "Climb to the hatch to peek")
+		var how = "F   Open" if above else ("F   Peek" if p.ladder.can_peek() else "Climb to the hatch to peek")
 		prompt.text = "%s     •     %s   /   Hidden %d" % [how,nameplate,game.Disguises.rating(tier)]
 	elif p.ladder.blocks_cover(cell):
 		prompt.text = "W   Up     /     S   Down     •     Ctrl   Climb slowly"
 	elif tier>0:
-		prompt.text = "E   Close "+nameplate
+		prompt.text = "F   Close "+nameplate
 	else:
-		prompt.text = "E   Conceal shaft   •   "+game.Disguises.zone(cell)
+		prompt.text = "F   Conceal shaft   •   "+game.Disguises.zone(cell)
 
 func _count(amount:int,unit:String) -> String:
 	return str(amount)+" "+unit+("" if amount==1 else "s")
@@ -354,6 +354,10 @@ func update(dt,p):
 	feed.visible = feed_timer>0
 	header.text = "DAY %02d    %02d:%02d    /    %s"%[c.day,int(c.time/60),int(c.time)%60,"LIGHTS OUT" if game.night() else "CAMP  47"]
 	alert.text = "SUSPICION   %02d%%     %s"%[c.alarm,"SEEN" if s.seen else "HIDDEN"]
+	for guard in game.patrol.guards:
+		if guard.get("inspection","")==s.name and s.jail<=0 and s.capture<=0:
+			alert.text = guard.label.to_upper()+"   /   HALT! SHOW YOUR HANDS"
+			break
 	if s.wanted:
 		alert.text = "WANTED    /    PATROL IN PURSUIT"
 	alert.modulate = HOT if s.wanted or s.seen or c.alarm>=70 else Color.WHITE
@@ -393,11 +397,11 @@ func update(dt,p):
 		if job.kind=="bench":
 			prompt.text = "Workbench   /   Choose a recipe"
 		else:
-			prompt.text = game.RECIPES[job.kind].title+"    /    "+("E   Start batch" if job.remaining<=0 else "%ds remaining"%ceili(job.remaining))
+			prompt.text = game.RECIPES[job.kind].title+"    /    "+("F   Start batch" if job.remaining<=0 else "%ds remaining"%ceili(job.remaining))
 	var offer_bone:bool = game.search.nearby(p)
 	var station:bool = offer_bone or game.intel.at_radio(p)
 	var show_hatch = ladder!=Vector3i.ZERO and (game.use_hatch(p,ladder) or (prompt.text=="" and not station))
-	if prompt.text=="" and b.dug==0 and not s.wanted and s.packet=="" and s.emote=="":
+	if prompt.text=="" and b.dug==0 and not s.wanted and game.inventory.packet(p)=="" and s.emote=="":
 		prompt.text = "Find planks in the supply chest or take one from a bed."
 	if below and not cell.is_empty():
 		var dest = game.dig_target(p)
@@ -409,9 +413,9 @@ func update(dt,p):
 				bulkhead = "B   Open disguised bulkhead" if game.tunnels.doors[edge] else "B   Shut bulkhead"
 			else:
 				bulkhead = "B   Fit bulkhead (%d wood)" % game.tunnels.COST
-		hint.text = ("BRACED" if cell.braced else "UNSUPPORTED   %d%%   /   RMB   Brace"%cell.life)+"     •     Hold LMB   Dig "+text+"     •     TAB   Field book\nH   Bench (3 wood)     1 / 2 / 3   Fit kit     R   Ladder     F   Disguise      "+bulkhead
+		hint.text = ("BRACED" if cell.braced else "UNSUPPORTED  %d%%   /   T   Brace"%cell.life)+"     •     Dig "+text+"     •     TAB   Field book\nH   Bench (3 wood)     R   Ladder     U   Disguise     "+bulkhead
 	else:
-		hint.text = "Hold LMB   Dig shaft      RMB   Brace      G   Scatter soil      Q   Drink      X   Whistle      TAB   Field book      ESC   Session"
+		hint.text = "F   Interact     T   Brace     G   Scatter soil     TAB   Field book\n9   Take bone     0   Take drink     X   Whistle     ESC   Session"
 	if show_hatch:
 		_hatch_prompt(p,ladder)
 	if s.capture>0 or s.jail>0:
@@ -423,7 +427,7 @@ func update(dt,p):
 			emote_title.text = "ACT CASUAL   /   "+game.Casual.area(p.position).to_upper()
 		if not book.visible and not intel_ui.brief.visible and s.task=="":
 			if offer_bone and not show_hatch:
-				prompt.text = "E   Offer the search dog a bone   /   %d left" % b.bones
+				prompt.text = game.bone_hint(p)
 			elif s.emote!="":
 				var effect = "Blending in" if game.Casual.fits(p) else ("Guard investigating" if s.noticed else "Looks out of place")
 				if s.wanted:

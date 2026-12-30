@@ -21,15 +21,16 @@ const CAPTURE_SECONDS := 2.0 * FADE_SECONDS + BLACK_SECONDS
 var balls = preload("res://klink_ball.gd").new()
 var link = Link.new()
 var patrol = Patrol.new()
+var inventory = preload("res://inventory.gd").new(self)
 var economy = preload("res://economy.gd").new(self)
 var digging = preload("res://digging.gd").new(self)
 var tunnels = preload("res://tunnels.gd").new()
 var world
 var terrain
 var players := {}
-const DEFAULT_STOCK := {"cash":0,"wood":0,"scrap":0,"bones":1,"booze":2,"goods":0,"toys":0,"tool":"spoon",
+const DEFAULT_STOCK := {"cash":0,"wood":0,"scrap":0,"bones":1,"booze":2,"goods":0,"toys":0,"start_tool":"spoon","pick_ready":false,
 	"loot_at":{"rations":0.0,"ammo":0.0,"scrap":0.0},
-	"rescues":0,"sales":0,"caught":0,"dug":0,"stash":true,"bones_at":0.0,"next_pow":0.0}
+	"rescues":0,"sales":0,"caught":0,"dug":0,"stash":true,"bones_at":0.0,"spoon_at":0.0,"next_pow":0.0}
 var stock := DEFAULT_STOCK.duplicate(true)
 var clock := {"day":1,"time":420.0,"phase":"FREE","wait":0.0,"alarm":0.0,"grace":0.0,"elapsed":0.0}
 var damage := {}
@@ -55,14 +56,11 @@ func add_pow(id:int,label:String):
 	p.build(id,label,id == multiplayer.get_unique_id())
 	p.warp(SPAWN + Vector3(0,0,players.size()*0.52))
 	players[id] = p
-	p.state.tool = stock.tool
-	p.state.hand = stock.tool
+	p.state.hands = [stock.start_tool,""]
 	if link.host and resume_state.has(label):
 		var record = resume_state[label]
 		p.warp(record.pos)
-		p.state.merge(record.s,true)
-		p.state.excavation = {}
-		p.state.erase("dig")
+		inventory.restore(p,record)
 		intel.cancel(p)
 		Casual.stop(p)
 		resume_state.erase(label)
@@ -73,8 +71,8 @@ func remove_pow(id:int):
 	if players.has(id):
 		var p = players[id]
 		if link.host:
-			if p.state.jail>0 or p.state.wanted or p.state.capture>0 or p.state.packet!="" or p.state.cargo!="":
-				resume_state[p.state.name] = {"s":p.state,"pos":p.position}
+			# Even empty hands must remain empty on reconnect.
+			resume_state[p.state.name] = {"s":p.state,"pos":p.position}
 			tell.call_deferred(p.state.name + " clocked out.","ping")
 		p.queue_free()
 		players.erase(id)
@@ -117,9 +115,10 @@ func receive_state(data:Dictionary):
 		p.sync_pose(a[0],a[1],a[2])
 
 func map_data():
-	return {"cells":terrain.cells,"damage":damage,"doors":tunnels.doors}
+	return {"cells":terrain.cells,"damage":damage,"doors":tunnels.doors,"drops":inventory.drops}
 
 func apply_map(data):
+	inventory.sync(data.get("drops",{}))
 	terrain.sync(data.cells)
 	tunnels.sync(data.get("doors",{}))
 	for key in data.damage:
@@ -151,9 +150,12 @@ func load_game():
 	klink_seconds = maxi(1,saved.get("klink_seconds",klink_seconds))
 	stock = DEFAULT_STOCK.duplicate(true)
 	stock.merge(saved.stock,true)
-	if stock.get("shovel",false):
-		stock.tool = "shovel"
-	stock.erase("shovel")
+	# Convert legacy team unlocks to each returning prisoner's starting item.
+	if stock.has("tool") or stock.has("shovel"):
+		stock.start_tool = stock.get("tool","shovel" if stock.get("shovel",false) else "spoon")
+		stock.pick_ready = stock.start_tool!="spoon"
+		stock.erase("tool")
+		stock.erase("shovel")
 	clock = saved.clock
 	machines = saved.jobs
 	intel.data = intel.EMPTY.merged(saved.get("intel",{}),true)
@@ -177,6 +179,9 @@ func in_barracks(pos:Vector3):
 
 func center(cell:Vector3i) -> Vector3:
 	return Vector3(cell.x*3,0,cell.z*3)
+
+func daylight() -> float:
+	return clampf(minf((clock.time-320)/90,(1290-clock.time)/95),0,1)
 
 func night():
 	return clock.time >= 1260 or clock.time < 360
@@ -211,13 +216,10 @@ func punish(p,reason:String):
 	stock.caught += 1
 	intel.cancel(p)
 	Casual.stop(p)
-	if s.packet!="":
+	if inventory.packet(p)!="":
 		reason += " • Packet seized"
-		s.packet = ""
 	s.excavation = {}
-	if s.cargo!="":
-		reason += " • Cargo seized"
-		s.cargo = ""
+	s.hands = ["",""]
 	s.wanted = false
 	s.rescued = false
 	s.heat = 0.0
@@ -228,7 +230,6 @@ func punish(p,reason:String):
 	s.present = true
 	s.capture = CAPTURE_SECONDS
 	s.fade = 0.0
-	s.hand = ""
 	p.velocity = Vector3.ZERO
 	tell("%s! %s is headed to the Klink." % [reason,s.name],"alarm")
 	raise_alarm(32)
@@ -289,17 +290,10 @@ func _tick_pow(p,dt:float):
 		_capture(p,dt)
 		return
 	Casual.tick(p,dt)
-	if s.busy<=0 and s.jail<=0 and s.emote=="":
-		s.hand = s.tool
-		if s.excavation.is_empty():
-			if s.packet!="":
-				s.hand = s.packet
-			elif s.cargo!="":
-				s.hand = s.cargo if s.cargo in ["rations","ammo"] else "kit"
 	if s.jail>0:
 		s.jail = maxf(0,s.jail-dt)
 		if s.jail<=0:
-			s.hand = s.tool
+			s.hands = ["spoon",""]
 			p.warp(world.release_pos)
 			tell(s.name+" has been released.","whistle")
 	if s.duty>0:
@@ -314,6 +308,7 @@ func _tick_pow(p,dt:float):
 	digging.tick(p,dt)
 
 func _destroy(removed:Dictionary, raid:bool):
+	inventory.discard(removed)
 	intel.discard(removed)
 	tunnels.discard(removed)
 	terrain.collapse_many(removed.keys())
@@ -362,7 +357,7 @@ func cave_in(cell:Vector3i):
 			g.shock = 2.5
 			g.pause = 1.5
 	_destroy({cell:true},false)
-	tell("Cave-in! Brace fresh tunnels with right click.","collapse")
+	tell("Cave-in! Brace fresh tunnels with T.","collapse")
 	if inside(center(cell)):
 		raise_alarm(10)
 

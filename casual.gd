@@ -44,7 +44,6 @@ static func start(game,id:int,p,choice:String):
 		return
 	stop(p)
 	p.state.emote = choice
-	p.state.hand = choice if choice in ["paper","coffee"] else ""
 	p.state.busy = 0.0
 
 static func tick(p,dt:float):

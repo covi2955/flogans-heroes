@@ -6,7 +6,7 @@ func _initialize():
 
 func dig():
 	g.me.state.busy = 0
-	g.act(1,"dig")
+	g.act(1,"left")
 	g.digging.tick(g.me,4.1)
 
 func run():

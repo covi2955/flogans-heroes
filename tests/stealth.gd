@@ -87,14 +87,20 @@ func run():
 	check(p.state.emote=="","movement cancels acting")
 	stand(Vector3(3,0.01,0))
 	post(otto,Vector3(-3,0,0),-PI/2)
-	p.state.packet = "file"
+	p.state.hands[1] = "file"
+	# Force a clear enough glimpse for a stop, beyond recognition range.
+	for seed_value in range(1,3000):
+		patrol.perception.rng.seed = seed_value
+		if patrol.perception.rng.randf()<0.002:
+			patrol.perception.rng.seed = seed_value
+			break
 	inspect()
 	check(Patrol.level(otto)==Patrol.Level.ALERT and not p.state.wanted,"contraband alerts before arrest")
 	g.act(1,"emote_salute")
 	Casual.tick(p,0.7)
 	inspect()
-	check(Patrol.level(otto)==Patrol.Level.CASUAL and p.state.packet=="file","a convincing salute conceals packet")
-	p.state.packet = ""
+	check(Patrol.level(otto)==Patrol.Level.CASUAL and p.state.hands[1]=="file","a convincing salute conceals packet")
+	p.state.hands[1] = ""
 	stand(Vector3(-10,0.01,-8))
 	check(Casual.area(p.position)=="Rec hall","rec hall recognized")
 	post(otto,Vector3(-10,0,-11),PI)

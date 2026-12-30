@@ -78,10 +78,10 @@ func _select(key:String):
 	tool = key
 	tool_buttons[key].button_pressed = true
 	var stats = Digging.STATS[key]
-	tip.text = "%s sec per block   ·   %d%% chance to draw attention" % [String.num(stats.seconds,2),stats.attention]
+	tip.text = "%s sec per block   ·   %d%% base visibility in hand" % [String.num(stats.seconds,2),ui.game.inventory.risk(key)]
 
 func _reset():
-	_select(ui.game.stock.tool)
+	_select(ui.game.stock.start_tool)
 	for key in fields:
 		fields[key].text = str(ui.game.klink_seconds if key=="klink_seconds" else ui.game.stock[key])
 

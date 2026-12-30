@@ -3,9 +3,10 @@ extends "res://actions.gd"
 const Actor = preload("res://actor.gd")
 const Machine = preload("res://machine.gd")
 const KEYS = {
-	KEY_E:"use",KEY_Q:"drink",KEY_X:"whistle",KEY_G:"scatter",KEY_F:"cover",KEY_C:"cycle_cover",
+	KEY_Q:"drop_left",KEY_E:"drop_right",KEY_F:"use",KEY_X:"whistle",KEY_G:"scatter",
+	KEY_U:"cover",KEY_C:"cycle_cover",KEY_9:"draw_bone",KEY_0:"draw_bottle",
 	KEY_R:"climb",KEY_SPACE:"jump",KEY_1:"press",KEY_2:"still",KEY_3:"mill",
-	KEY_H:"bench",KEY_T:"tool",KEY_8:"pick",KEY_B:"bulkhead",KEY_4:"shovel",KEY_5:"bottle",KEY_6:"radio",KEY_7:"antenna"
+	KEY_H:"bench",KEY_T:"brace",KEY_8:"pick",KEY_B:"bulkhead",KEY_4:"shovel",KEY_5:"bottle",KEY_6:"radio",KEY_7:"antenna"
 }
 var ui = preload("res://ui.gd").new()
 var music = preload("res://score.gd").new()
@@ -166,7 +167,8 @@ func start(kind:String,settings:Dictionary={}):
 		for key in ["cash","wood","scrap","bones","booze"]:
 			stock[key] = clampi(settings.get(key,stock[key]),0,ui.new_camp.MAX_AMOUNT)
 		if settings.get("tool") in ui.new_camp.TOOLS:
-			stock.tool = settings.tool
+			stock.start_tool = settings.tool
+			stock.pick_ready = settings.tool!="spoon"
 		klink_seconds = maxi(1,settings.get("klink_seconds",klink_seconds))
 	if link.start_server(port,ui.code.text,kind=="solo")!=OK:
 		leave("Could not open UDP %d. Try another port."%port)
@@ -252,16 +254,14 @@ func _input(event):
 	if event is InputEventMouseMotion:
 		yaw = wrapf(yaw-event.relative.x*0.0026,-PI,PI)
 		tilt = clampf(tilt-event.relative.y*0.0026,-1.48,1.48)
-	if event is InputEventMouseButton and not event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
-		link.act("dig_stop")
-	if event is InputEventMouseButton and event.pressed:
-		if link.host:
+	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+		var hand := "left" if event.button_index==MOUSE_BUTTON_LEFT else "right"
+		if not event.pressed:
+			link.act(hand+"_stop")
+		elif not ui.book.visible and not ui.intel_ui.brief.visible and not ui.emote_menu.visible:
 			me.yaw = yaw
 			me.tilt = tilt
-		if event.button_index==MOUSE_BUTTON_LEFT:
-			link.act("ball" if me.state.jail>0 else "dig")
-		if event.button_index==MOUSE_BUTTON_RIGHT:
-			link.act("brace")
+			link.act(hand)
 	if event is InputEventKey and not event.echo:
 		if event.physical_keycode==KEY_V and link.online:
 			comms.talk(event.pressed)
@@ -278,13 +278,14 @@ func _input(event):
 				link.act("emote_"+Casual.OPTIONS[index])
 			return
 		if event.pressed and KEYS.has(event.physical_keycode):
-			if link.host:
-				me.yaw = yaw
-				me.tilt = tilt
+			me.yaw = yaw
+			me.tilt = tilt
 			var key:String = KEYS[event.physical_keycode]
 			if (key in economy.GOODS or key in ["use","bench"]) and (ui.book.visible or ui.intel_ui.brief.visible):
 				return
-			if key in economy.GOODS:
+			if key=="bottle" and focus(me)=="mess":
+				key = "spare_spoon"
+			elif key in economy.GOODS:
 				var station:String = economy.station(me,focus(me))
 				if station!="":
 					key = station+"_"+key
@@ -319,7 +320,7 @@ func _process(dt):
 		return
 	if ui.mode=="pause" and not link.online:
 		return
-	_light_time(clampf(minf((clock.time-320)/90,(1290-clock.time)/95),0,1))
+	_light_time(daylight())
 	for p in players.values():
 		p.render(dt,not link.host)
 	for i in guard_models.size():
@@ -346,6 +347,7 @@ func _process(dt):
 				actor.raid_pose(g.phase,g.progress)
 	tunnels.animate(dt)
 	_show_machines(dt)
+	inventory.update_view()
 	for item in stock.loot_at:
 		world.set_loot_available(item,clock.elapsed>=stock.loot_at[item])
 	intel.update_view(dt)
@@ -403,6 +405,6 @@ func _view(dt):
 	if s.peeking:
 		lantern.light_energy = 0.0
 	hands.visible = s.jail<=0 and not me.ladder.active()
-	hands.animate(dt,speed,false,wobble,s.busy>0 or not s.excavation.is_empty(),s.hand)
+	hands.animate_hands(dt,speed,wobble,s.hands,s.excavation.get("slot",-1),s.emote)
 	if s.emote!="":
 		hands.emote_pose(s.emote,s.emote_time)

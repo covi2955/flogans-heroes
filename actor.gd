@@ -1,6 +1,6 @@
 extends Node3D
 ## Local presentation of a replicated actor. Origin at the feet, facing -Z.
-## Rebuilds only the carried item when inventory changes.
+## Each wrist has an independent prop and animation. Only changed props rebuild.
 
 const Gear = preload("res://gear.gd")
 ## Compress the view model around the optical center to fit within the player capsule.
@@ -40,17 +40,18 @@ var _cheeks: Node3D
 var _tongue: Node3D
 var _tail: Node3D
 var _grip: Node3D
-var _item := ""
+var _left_grip: Node3D
+var _items: Array[String] = ["", ""]
 var _clock := 0.0
 var _stride := 0.0
 var _pace := 0.0
 var _alarm := 0.0
 var _shock_time := 0.0
-var _swing := 0.0
-var _swing_phase := 0.0
+var _swing: Array[float] = [0.0, 0.0]
+var _swing_phase: Array[float] = [0.0, 0.0]
 var _fade_paint: StandardMaterial3D
 var _fade_amount := 0.0
-var _offhand: MeshInstance3D
+var _offhand: Node3D
 var _emoting := false
 
 func build(kind: String, variant: int) -> void:
@@ -76,6 +77,11 @@ func build(kind: String, variant: int) -> void:
 				_shirt = Color("9e5836")
 			_person()
 	_mesh.finish()
+	if kind == "hands":
+		# Share the right arm's mesh, while giving each wrist its own motion.
+		_offhand = _pivot(self, "Left", Vector3.ZERO)
+		_offhand.add_child(_body.get_node("Facets").duplicate())
+		_left_grip = _pivot(_offhand,"Prop",Vector3.ZERO)
 	animate(0.0, 0.0, false, 0.0, false, "")
 
 func _pivot(parent: Node3D, title: String, at: Vector3) -> Node3D:
@@ -126,6 +132,7 @@ func _person() -> void:
 		var palm := _pivot(elbow,"Palm",Vector3(0,-0.259,0))
 		_palms.append(palm)
 		_hand(palm, sign_x, guard)
+	_left_grip = _pivot(_palms[0],"Prop",Vector3(0,0,-0.078))
 	_grip = _pivot(_palms[1],"Prop",Vector3(0,0,-0.078))
 	_face()
 
@@ -239,7 +246,6 @@ func _dog() -> void:
 
 func _view_model() -> void:
 	## Small real dimensions keep the prop between the camera and walls.
-	_body.scale = Vector3.ONE * 0.46 * VIEW_SCALE
 	_mesh.bulb(_body,Vector3(0.093,-0.13,0.241),Vector3(0.184,0.19,0.649),_skin,Vector3(0.47,0.32,0))
 	_mesh.bulb(_body,Vector3(0.144,-0.211,0.388),Vector3(0.256,0.256,0.272),_shirt,Vector3(0.47,0.32,0))
 	_mesh.bulb(_body,Vector3(0.122,-0.179,0.336),Vector3(0.267,0.264,0.144),_shirt.lightened(0.15),Vector3(0.47,0.32,0))
@@ -249,51 +255,77 @@ func _view_model() -> void:
 	_mesh.bulb(_body,Vector3(-0.029,0.027,0.048),Vector3(0.136,0.077,0.071),_skin,Vector3(0,0,-0.4))
 	_grip = _pivot(_body,"Prop",Vector3.ZERO)
 
-func _equip(holding: String) -> void:
-	if holding == _item:
+func _equip(slot: int, holding: String) -> void:
+	if holding == _items[slot]:
 		return
-	_item = holding
-	for part in _grip.get_children():
+	_items[slot] = holding
+	var grip := _grip if slot == 1 else _left_grip
+	for part in grip.get_children():
 		part.free()
-	_mesh.equipment(_grip, holding)
+	_mesh.equipment(grip, holding)
 	_mesh.finish()
 	if _fade_paint and _fade_amount > 0:
-		for part in _grip.get_children():
+		for part in grip.get_children():
 			part.material_override = _fade_paint
 	if _tongue:
 		_tongue.visible = holding != "bone"
 
 func animate(dt: float, speed: float, shocked: bool, drunk: float, action: bool, holding: String) -> void:
+	_animate(dt, speed, shocked, drunk, "", holding, 1 if action else -1)
+
+func animate_hands(dt: float, speed: float, drunk: float, hands: Array, active_slot: int, emote: String) -> void:
+	# Performance props temporarily cover inventory. Neither view mutates the slots.
+	if emote != "":
+		_animate(dt, speed, false, drunk, "", emote if emote in ["coffee", "paper"] else "", -1)
+	else:
+		_animate(dt, speed, false, drunk, hands[0], hands[1], active_slot)
+
+func _hand_swing(slot: int, active: int, dt: float) -> float:
+	if active == slot:
+		if _swing[slot] <= 0:
+			_swing_phase[slot] = 0
+		_swing_phase[slot] += dt * 11.8
+	_swing[slot] = move_toward(_swing[slot], 1.0 if active == slot else 0.0, dt * 8.0)
+	return (0.42 - 0.58 * cos(_swing_phase[slot])) * _swing[slot]
+
+func _view_hand(slot: int, swing: float, step: float, sway: float) -> void:
+	var grip := _grip if slot == 1 else _left_grip
+	var item := _items[slot]
+	var y := -0.224 if item == "" else -0.179
+	var at := Vector3(0.242+step*0.012-sway*0.02-swing*0.075,
+		y+absf(step)*0.011+sin(_clock*2.6)*0.005-swing*0.012, -0.338-0.045*swing)
+	# Pivot mostly at the wrist so the sleeve stays below the camera mid-strike.
+	var tilt := Vector3(-0.33-swing*0.5, 0.18, 0.093+sway*0.33-step*0.083)
+	var pose := Transform3D(Basis.from_euler(tilt).scaled(Vector3.ONE * 0.46 * VIEW_SCALE), at * VIEW_SCALE)
+	if slot == 1:
+		_body.transform = pose
+	else:
+		_offhand.transform = pose.scaled(Vector3(-1,1,1))
+	var pitch := -0.43 if item in ["shovel", "pick", "plank"] else 0.0
+	grip.rotation = Vector3(pitch-swing*0.52, 0, -swing*0.27)
+
+func _animate(dt: float, speed: float, shocked: bool, drunk: float, left: String, right: String, active: int) -> void:
 	if _emoting:
 		# Normal locomotion only drives the hinge axes of these joints.
 		_emoting = false
-		_grip.rotation = Vector3.ZERO
-		if _offhand:
-			_offhand.hide()
 		for joints in [_legs, _boots, _elbows, _palms]:
 			for joint in joints:
 				joint.rotation = Vector3.ZERO
-	_equip(holding)
+	_equip(0, left)
+	_equip(1, right)
 	_clock += dt
 	_pace = move_toward(_pace, clampf(speed / 3.9,0,1.2), dt*7.0)
 	var travel := minf(6.5, speed)
 	var cadence: float = 6.35 + 2.6 * pow(maxf(0.0,travel), 0.85)
 	_stride += dt * cadence
-	if action:
-		if _swing <= 0:
-			_swing_phase = 0
-		_swing_phase += dt*11.8
-	_swing = move_toward(_swing, 1.0 if action else 0.0, dt*8)
-	var swing := (0.42-0.58*cos(_swing_phase))*_swing
+	var left_swing := _hand_swing(0, active, dt)
+	var right_swing := _hand_swing(1, active, dt)
+	var swing := left_swing + right_swing
 	var step := cos(_stride)*_pace
 	var sway := sin(_clock*3.4)*drunk
 	if _kind == "hands":
-		_body.position = Vector3(0.242+step*0.012-sway*0.02-swing*0.075,-0.179+absf(step)*0.011+sin(_clock*2.6)*0.005-swing*0.012,-0.338-0.045*swing)*VIEW_SCALE
-		_body.rotation = Vector3(-0.33-swing*1.02,0.18,0.093+sway*0.33-step*0.083)
-		if _item in ["shovel", "pick", "plank"]:
-			_grip.rotation.x = -0.43
-		else:
-			_grip.rotation.x = 0.0
+		_view_hand(0,left_swing,-step,-sway)
+		_view_hand(1,right_swing,step,sway)
 		return
 	_shock_time = _shock_time+dt if shocked else 0.0
 	_alarm = move_toward(_alarm,1.0 if shocked else 0.0,dt*(11 if shocked else 4))
@@ -302,7 +334,7 @@ func animate(dt: float, speed: float, shocked: bool, drunk: float, action: bool,
 	if _kind == "dog":
 		_body.position.y = 0.36+absf(step)*0.047
 		_head.rotation = Vector3(0.083*sin(_clock*6.0)-0.15*_alarm,-0.1*step,0.243*sin(_clock*1.2)+_alarm*0.32)
-		_tail.rotation.z = sin(_clock*(14 if _item == "bone" else 8))*0.89
+		_tail.rotation.z = sin(_clock*(14 if right == "bone" else 8))*0.89
 		_tongue.rotation.x = 0.17*sin(_clock*12.0)
 		for i in 2:
 			_ears[i].rotation.z = (1-2*i)*(0.443+0.185*step-_alarm*0.392)
@@ -321,18 +353,23 @@ func animate(dt: float, speed: float, shocked: bool, drunk: float, action: bool,
 		_eye_whites[i].scale = Vector3.ONE*minf(1,0.6+pop*0.5)
 		_eyes[i].position.z = -0.184-0.136*pop
 		_eyes[i].position.x = sx*(0.097+0.024*pop)
-		var carrying := i==1 and _item!=""
+		var carrying := _items[i]!=""
 		var lift := 0.66 if carrying else 0.0
 		var bend := 0.88 if carrying else 0.18
-		var reach := swing if i==1 else -swing*0.47
+		var stroke := left_swing if i==0 else right_swing
+		var reach := stroke if carrying else stroke-(swing-stroke)*0.47
 		_arms[i].rotation = Vector3(lift+0.96*_alarm-step*sx*(0.16 if carrying else 0.67)*(1.0-_alarm)-reach*0.34,0,sx*(0.143+_alarm*0.659+drunk*0.29))
 		_elbows[i].rotation.x = bend+1.16*_alarm+drunk*0.306-reach*0.42
 		_palms[i].rotation.x = 0.75*_alarm
 		_palms[i].rotation.y = -sx*0.71*_alarm
-	_grip.rotation = Vector3(-1.57-0.48*swing,0,-0.18)
+		var wrist := Basis.from_euler(Vector3(-1.57-0.48*stroke,0,-0.18))
+		if i==0:
+			_left_grip.basis = wrist.scaled(Vector3(-1,1,1))
+		else:
+			_grip.basis = wrist
 
-func carry_palm() -> Node3D:
-	return _palms[1]
+func carry_palm(slot := 1) -> Node3D:
+	return _palms[slot]
 
 # Apply after animate(). Derive the gesture from replicated elapsed time so
 # the first-person view and a teammate's view agree even on a late join.
@@ -406,12 +443,7 @@ func _view_emote(kind: String, sip: float, spread: float, lift: float, bob: floa
 			_body.position = _body.position.lerp(Vector3(0.25, 0.126, -0.255) * VIEW_SCALE, lift)
 			_body.rotation = Vector3(-0.33 + 0.79 * lift, 0.12, 0)
 	if kind in ["jacks", "paper"]:
-		if not _offhand:
-			# Mirror only the arm mesh, never its held prop.
-			_offhand = _body.get_node("Facets").duplicate()
-			add_child(_offhand)
 		_offhand.transform = _body.transform.scaled(Vector3(-1,1,1))
-		_offhand.show()
 
 func climb_pose(progress: float, up: bool) -> void:
 	if _kind == "pow":

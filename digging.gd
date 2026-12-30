@@ -1,25 +1,11 @@
 extends RefCounted
 ## The host owns each hold. Only the start and release are player commands.
-## Attention is rolled once per completed voxel, independent of frame rate.
 const TOOLS := ["spoon","shovel","pick"]
-const STATS := {
-	"spoon":{"seconds":4.0, "attention":0, "radius":0.0},
-	"shovel":{"seconds":1.4, "attention":35, "radius":8.0},
-	"pick":{"seconds":0.55, "attention":75, "radius":14.0}
-}
+const STATS := {"spoon":{"seconds":4.0}, "shovel":{"seconds":1.4}, "pick":{"seconds":0.55}}
 var game
-var rng := RandomNumberGenerator.new()
 
 func _init(camp):
 	game = camp
-
-func cycle(id:int,p):
-	var count := TOOLS.find(game.stock.tool)+1
-	if count==1:
-		game.tell("Craft a shovel at a workbench or buy one in town.","ping",id)
-		return
-	p.state.tool = TOOLS[(TOOLS.find(p.state.tool)+1)%count]
-	game.tell(p.state.tool.capitalize()+" equipped.","wood",id)
 
 func _problem(p,here:Vector3i,target:Vector3i,above:bool) -> String:
 	var terrain = game.terrain
@@ -38,7 +24,7 @@ func _problem(p,here:Vector3i,target:Vector3i,above:bool) -> String:
 		return "Pockets full. G to scatter soil outside or feed a press."
 	return ""
 
-func start(id:int,p):
+func start(id:int,p,slot:int):
 	var here:Vector3i = game.terrain.cell_at(p.position)
 	var target:Vector3i = game.dig_target(p)
 	var above:bool = p.position.y > -0.65
@@ -46,18 +32,17 @@ func start(id:int,p):
 	if error!="":
 		game.tell(error,"error",id)
 		return
-	p.state.hand = p.state.tool
-	p.state.excavation = {"here":here,"target":target,"above":above,"elapsed":0.0}
+	p.state.excavation = {"slot":slot,"tool":p.state.hands[slot],"here":here,"target":target,"above":above,"elapsed":0.0}
 
 func tick(p,dt:float):
 	var s = p.state
 	var dig = s.excavation
 	if dig.is_empty():
 		return
-	if s.capture>0 or s.jail>0 or p.ladder.active() or (p.position.y > -0.65)!=dig.above or game.terrain.cell_at(p.position)!=dig.here or game.dig_target(p)!=dig.target:
+	if s.hands[dig.slot]!=dig.tool or s.capture>0 or s.jail>0 or p.ladder.active() or (p.position.y > -0.65)!=dig.above or game.terrain.cell_at(p.position)!=dig.here or game.dig_target(p)!=dig.target:
 		s.excavation = {}
 		return
-	var stats = STATS[s.tool]
+	var stats = STATS[dig.tool]
 	dig.elapsed += dt
 	if dig.elapsed+0.00001<stats.seconds:
 		return
@@ -68,9 +53,6 @@ func tick(p,dt:float):
 	if error!="":
 		game.tell(error,"error",id)
 		return
-	if stats.attention>0 and rng.randi_range(1,100)<=stats.attention:
-		game.patrol.crime(p,48)
-		game.patrol.noise(p.position,stats.radius)
 	if dig.target.y>dig.here.y:
 		if dig.target.y<0:
 			game.terrain.dig(dig.target,false)
@@ -80,4 +62,4 @@ func tick(p,dt:float):
 	s.dirt += 1
 	game.stock.dug += 1
 	game.dirty = true
-	game.tell("Fresh excavation   /   Right click to shore with one plank","dig",id)
+	game.tell("Fresh excavation   /   T to shore with one plank","dig",id)

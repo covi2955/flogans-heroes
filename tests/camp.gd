@@ -18,7 +18,7 @@ func act(key):
 	g.act(1,key)
 
 func dig():
-	act("dig")
+	act("left")
 	g.digging.tick(p,4.1)
 
 func trade_at(counter):
@@ -50,10 +50,10 @@ func run():
 	await physics_frame
 	var cell = Vector3i(-4,-1,3)
 	check(g.stock.cash==0 and g.stock.wood==0,"fresh camp starts broke")
-	check(g.stock.tool=="spoon" and p.state.hand=="spoon","only spoons available at spawn")
+	check(g.stock.start_tool=="spoon" and p.state.hands==["spoon",""],"only spoons available at spawn")
 	g._prop(1,p,"stash")
 	check(g.stock.wood==3,"daily supply")
-	act("dig")
+	act("left")
 	g.digging.tick(p,3.9)
 	check(not g.terrain.cells.has(cell) and p.state.dirt==0,"spoon must be held for four seconds")
 	g.digging.tick(p,0.1)
@@ -102,9 +102,9 @@ func run():
 	act("brace")
 	act("press")
 	check(not g.machines.has(room) and g.stock.wood==5,"planks alone cannot make a press")
-	p.state.cargo="press"
-	act("press")
-	check(g.machines.has(room) and p.state.cargo=="" and g.stock.wood==5,"assemble press from its kit")
+	g.inventory.give(p,"press")
+	act("right")
+	check(g.machines.has(room) and p.state.hands[1]=="" and g.stock.wood==5,"assemble press from its kit")
 	act("use")
 	check(g.machines[room].remaining>0,"press running")
 	g.machines[room].remaining=0.01
@@ -119,11 +119,13 @@ func run():
 	g._prop(1,p,"rescue")
 	g._prop(1,p,"escape")
 	check(g.stock.rescues==1 and g.stock.cash==27,"rescue")
-	act("drink")
+	act("draw_bottle")
+	act("right")
 	check(p.state.drunk>0,"drink")
 	var dog = g.patrol.guards[2]
 	dog.bribe = 0
-	g._bribe(1,p,dog)
+	act("draw_bone")
+	g._bribe(1,p,dog,1)
 	check(g.stock.bones==0 and dog.bribe>0,"bribe dog")
 	for id in g.world.props:
 		if g.world.props[id].kind=="bed":

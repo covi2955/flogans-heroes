@@ -15,10 +15,10 @@ var correction := Vector3.ZERO
 var local := false
 var state := {
 	"name":"", "drunk":0.0, "jail":0.0, "duty":0.0, "present":false,
-	"busy":0.0, "hand":"spoon", "alarm":0.0, "talk":0.0, "seen":false,
-	"brace":0.0, "heat":0.0, "rescued":false, "dirt":0, "tool":"spoon", "cargo":"", "excavation":{},
+	"busy":0.0, "hands":["spoon",""], "alarm":0.0, "talk":0.0, "seen":false,
+	"brace":0.0, "heat":0.0, "rescued":false, "dirt":0, "excavation":{},
 	"ladder":Vector3i.ZERO, "ladder_exit":Vector3.ZERO, "ladder_hold":false, "peeking":false,
-	"exposure":0.0, "packet":"", "task":"", "finish":0.0,
+	"exposure":0.0, "task":"", "finish":0.0,
 	"emote":"", "emote_time":0.0, "noticed":false,
 	"capture":0.0, "fade":0.0, "wanted":false
 }
@@ -107,7 +107,10 @@ func render(dt:float,interpolate:bool):
 	var facing = -PI/2 if ladder.active() and not state.peeking else yaw
 	model.rotation.y = lerp_angle(model.rotation.y,facing,minf(dt * 20,1))
 	model.scale.y = 0.77 if sneak and state.emote=="" and not ladder.active() else 1.0
-	model.animate(dt,velocity.length(),false,state.drunk / 45.0,state.busy > 0 or not state.excavation.is_empty(),"" if ladder.active() else state.hand)
+	if ladder.active():
+		model.animate(dt,velocity.length(),false,state.drunk/45.0,false,"")
+	else:
+		model.animate_hands(dt,velocity.length(),state.drunk/45.0,state.hands,state.excavation.get("slot",-1),state.emote)
 	if state.emote!="":
 		model.emote_pose(state.emote,state.emote_time)
 	ladder.pose(dt)

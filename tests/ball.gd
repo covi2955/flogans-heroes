@@ -40,9 +40,9 @@ func run():
 	advance(1)
 	game.balls.render(DT)
 	var ball = p.state.ball
-	check(ball.held and p.state.hand=="ball", "sentence starts with ball")
-	game.link.act("drink")
-	game.link.act("dig")
+	check(ball.held and p.state.hands==["ball",""], "sentence starts with ball")
+	game.link.act("draw_bottle")
+	game.link.act("left")
 	check(p.state.drunk==0 and game.stock.dug==0 and p.state.busy==0, "normal tools unavailable in jail")
 	game.link.act("ball")
 	game.balls.render(DT)

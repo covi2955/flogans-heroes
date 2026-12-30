@@ -1,6 +1,6 @@
 extends RefCounted
-## Prices, recipes and one-slot cargo are shared by the prompts and host rules.
-## A sale or assembled kit always consumes the particular courier's cargo.
+## Prices, recipes and hand requirements are shared by the prompts and host rules.
+## A sale or assembled kit always consumes the particular courier’s held item.
 const BENCH_WOOD := 3
 const SCRAP_PER_BIN := 3
 const SOURCES := {
@@ -15,7 +15,7 @@ const GOODS := {
 	"shovel":{"key":4,"title":"Shovel","cash":18,"wood":1,"scrap":2},
 	"pick":{"key":8,"title":"Pick","cash":40,"wood":2,"scrap":4},
 	"bottle":{"key":5,"title":"Bottle","cash":3},
-	"wood":{"key":"E","title":"5 planks","cash":6}
+	"wood":{"key":"F","title":"5 planks","cash":6}
 }
 
 var game
@@ -33,16 +33,16 @@ func source_hint(item:String,p) -> String:
 	if left>0:
 		return "%s   /   Restocks in %ds" % [cargo_title(item),ceili(left)]
 	if item=="scrap":
-		return "E   Salvage %d scrap metal   /   For the workbench" % SCRAP_PER_BIN
+		return "F   Salvage %d scrap metal   /   For the workbench" % SCRAP_PER_BIN
 	if item=="ammo" and not game.world.in_bunker(p.position):
 		return "Step inside the bunker to steal ammo"
-	if p.state.cargo!="":
-		return "Already carrying "+cargo_title(p.state.cargo).to_lower()
-	return "E   Steal %s   /   Worth $%d at the general store" % [cargo_title(item).to_lower(),SOURCES[item].price]
+	if game.inventory.free_slot(p)<0:
+		return game.inventory.FULL
+	return "F   Steal %s   /   Worth $%d at the general store" % [cargo_title(item).to_lower(),SOURCES[item].price]
 
 func take(id:int,p,item:String):
 	var stock = game.stock
-	if stock.loot_at[item]>game.clock.elapsed or (item=="ammo" and not game.world.in_bunker(p.position)) or (item!="scrap" and p.state.cargo!=""):
+	if stock.loot_at[item]>game.clock.elapsed or (item=="ammo" and not game.world.in_bunker(p.position)) or (item!="scrap" and game.inventory.free_slot(p)<0):
 		game.tell(source_hint(item,p),"error",id)
 		return
 	if game.patrol.stop_theft(p):
@@ -52,24 +52,26 @@ func take(id:int,p,item:String):
 		stock.scrap += SCRAP_PER_BIN
 		game.tell("Salvaged %d scrap metal for the camp." % SCRAP_PER_BIN,"wood")
 	else:
-		p.state.cargo = item
-		p.state.hand = item
+		game.inventory.give(p,item)
 		game.tell(cargo_title(item)+" secured. Sell it at the west store in the village.","wood",id)
 
 func shop_hint(p) -> String:
-	var item:String = p.state.cargo
-	if item in SOURCES:
-		return "E   Sell %s   /   +$%d" % [cargo_title(item).to_lower(),SOURCES[item].price]
-	return "E   Buy five planks   /   $%d" % GOODS.wood.cash
+	var options := PackedStringArray()
+	for slot in 2:
+		var item:String = p.state.hands[slot]
+		if item in SOURCES:
+			options.append("%s   Sell %s   +$%d" % [game.inventory.button(slot),cargo_title(item).to_lower(),SOURCES[item].price])
+	if not options.is_empty():
+		return "    /    ".join(options)
+	return "F   Buy five planks   /   $%d" % GOODS.wood.cash
 
-func trade(id:int,p):
-	var item:String = p.state.cargo
-	if item not in SOURCES:
-		order(id,p,"shop","wood")
+func sell(id:int,p,slot:int):
+	var item:String = p.state.hands[slot]
+	if item not in SOURCES or game.focus(p)!="shop":
+		game.tell("Sell stolen goods at the west store.","ping",id)
 		return
 	var price:int = SOURCES[item].price
-	p.state.cargo = ""
-	p.state.hand = p.state.tool
+	game.inventory.take(p,slot)
 	game.stock.cash += price
 	game.stock.sales += price
 	game.tell("%s sold a %s   /   +$%d" % [p.state.name,cargo_title(item).to_lower(),price],"coin")
@@ -84,13 +86,10 @@ func station(p,focus:String) -> String:
 	return "bench" if at_bench(p) else ""
 
 func blocked(p,item:String) -> String:
-	if item in game.RECIPES and p.state.cargo!="":
-		return "Cargo full"
-	if item in game.digging.TOOLS:
-		if game.digging.TOOLS.find(game.stock.tool)>=game.digging.TOOLS.find(item):
-			return "Owned"
-		if item=="pick" and game.stock.tool!="shovel":
-			return "Shovel first"
+	if item!="wood" and game.inventory.free_slot(p)<0:
+		return "Hands full"
+	if item=="pick" and not game.stock.pick_ready:
+		return "Shovel first"
 	return ""
 
 func affordable(item:String,shop:bool) -> bool:
@@ -120,23 +119,20 @@ func order(id:int,p,source:String,item:String):
 		stock.wood -= cost.wood
 		stock.scrap -= cost.scrap
 	var sound := "coin" if shop else "hammer"
-	match item:
-		"wood": stock.wood += 5
-		"bottle": stock.booze += 1
-		"shovel","pick":
-			stock.tool = item
-			p.state.tool = item
-			p.state.hand = item
-			game.tell(cost.title+" unlocked for camp. T to switch tools.",sound)
-			return
-		_:
-			p.state.cargo = item
-			p.state.hand = "kit"
-			game.tell("%s packed. Press %d in a braced room under camp." % [cost.title,cost.key],sound,id)
-			return
-	game.tell(cost.title+" added to shared stock.",sound)
+	if item=="wood":
+		stock.wood += 5
+		game.tell(cost.title+" added to shared stock.",sound)
+		return
+	var slot:int = game.inventory.free_slot(p)
+	game.inventory.give(p,item,slot)
+	if item=="shovel":
+		stock.pick_ready = true
+	var hint:String = "Use "+game.inventory.button(slot)
+	if item in game.RECIPES:
+		hint += " in a braced room under camp"
+	game.tell(cost.title+" ready. "+hint+".",sound,id)
 
-func assemble(id:int,p,kind:String):
+func assemble(id:int,p,kind:String,slot:int=-1):
 	var cell:Vector3i = game.terrain.cell_at(p.position)
 	if not game.inside(game.center(cell)) or not game.room_free(p,cell):
 		game.tell("Use an empty, braced room under camp without a ladder.","error",id)
@@ -148,10 +144,9 @@ func assemble(id:int,p,kind:String):
 		game.stock.wood -= BENCH_WOOD
 		game.tell("Workbench ready. Use the number keys to craft.","hammer")
 	else:
-		if p.state.cargo!=kind:
+		if slot not in [0,1] or p.state.hands[slot]!=kind:
 			game.tell("Make a %s at a workbench or buy one in town." % cargo_title(kind).to_lower(),"error",id)
 			return
-		p.state.cargo = ""
-		p.state.hand = p.state.tool
-		game.tell(game.RECIPES[kind].title+" assembled. E starts a batch.","hammer")
+		game.inventory.take(p,slot)
+		game.tell(game.RECIPES[kind].title+" assembled. F starts a batch.","hammer")
 	game.machines[cell] = {"kind":kind,"remaining":0.0}

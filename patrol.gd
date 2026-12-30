@@ -1,6 +1,8 @@
 extends RefCounted
 ## Patrols run on the host. Routes share the camp collision layout, but
 ## each guard remembers his own bribe, current investigation and search path.
+const Perception = preload("res://perception.gd")
+var perception = Perception.new()
 const Disguises = preload("res://disguises.gd")
 const STARTLE_TIME := 0.55
 const WARNING_TIME := 0.90
@@ -38,6 +40,7 @@ static func level(g) -> int:
 
 func setup(owner):
 	game = owner
+	perception.setup(owner)
 	for i in routes.size():
 		var p = routes[i][0]
 		guards.append({"pos":Vector3(p.x,0,p.y),"yaw":0.0,"shock":0.0,"bribe":0.0,
@@ -45,7 +48,7 @@ func setup(owner):
 			"village":i==3,"survey":false,"checking":false,"label":["Otto","Fritz","Pickles","Bruno"][i],"pause":0.0,"target":Vector3.ZERO,
 			"repath":0.0,"sniff":0.0,"bounce":0.0,
 			"phase":"","progress":0.0,"shaft":Vector3i.ZERO,
-			"chase":"","chase_time":0.0,"suspect":""})
+			"inspection":"","chase":"","chase_time":0.0,"suspect":""})
 		paths.append([])
 
 func restore(saved:Array):
@@ -59,6 +62,8 @@ func restore(saved:Array):
 		guards[i].checking = false
 		if i<saved.size():
 			guards[i].merge(saved[i],true)
+		guards[i].inspection = ""
+	perception.reset()
 	inspections.clear()
 	wear_seen.clear()
 	invalidate_grid()
@@ -103,6 +108,7 @@ func on_beat(g,pos:Vector3) -> bool:
 	return game.inside(pos)
 
 func dismiss(g):
+	g.inspection = ""
 	g.survey = false
 	g.checking = false
 	g.alert = 0.0
@@ -113,6 +119,7 @@ func dismiss(g):
 func investigate(g,pos:Vector3,serious:=false):
 	if g.chase!="" or g.phase!="" or g.bribe>0:
 		return
+	g.inspection = ""
 	g.checking = serious
 	g.alert = 14.0
 	g.interest = Vector3(pos.x,0,pos.z)
@@ -157,6 +164,7 @@ func _accuse(g,p):
 	p.state.wanted = true
 	if g.chase!="" or g.phase!="":
 		return
+	g.inspection = ""
 	g.chase = "startle"
 	g.suspect = p.state.name
 	g.chase_time = 0.0
@@ -293,6 +301,11 @@ func _advance(i:int,dt:float):
 	g.speed = 0.0
 	if g.pause > 0 or (g.dog and g.bribe > 0):
 		return
+	if g.inspection!="" and g.pos.distance_to(dest)<1.3:
+		var look:Vector3 = dest-g.pos
+		if look.length_squared()>0.001:
+			g.yaw = atan2(-look.x,-look.z)
+		return
 	if path.is_empty() or g.pos.distance_to(dest) < 0.43:
 		if g.survey and g.alert>0 and g.phase=="" and not running:
 			g.alert = minf(3.5,g.alert)
@@ -387,6 +400,7 @@ func _inspect_shafts(g):
 		game.terrain.cover(nearest,false)
 		game.dirty = true
 	game.sound_alarm()
+	g.inspection = ""
 	g.shaft = nearest
 	g.phase = "approach"
 	g.pause = 0.0
@@ -496,6 +510,31 @@ func _check_damage(g):
 			game.raise_alarm(4)
 			return
 
+func _check_hands(g,p):
+	var result := perception.observe(g,p,level(g))
+	if g.inspection==p.state.name and perception.inspecting(g):
+		g.interest = Vector3(p.position.x,0,p.position.z)
+		g.alert = maxf(g.alert,3.5)
+	if result==Perception.Result.NONE:
+		return
+	if g.dog:
+		if g.sniff<=0:
+			g.sniff = 4.0
+			game.tell("Pickles smells trouble.","bark")
+			game.raise_alarm(4)
+			investigate(g,p.position)
+	elif result==Perception.Result.RECOGNIZED:
+		_accuse(g,p)
+	elif result==Perception.Result.HALT and g.inspection=="":
+		investigate(g,p.position,true)
+		g.inspection = p.state.name
+		game.raise_alarm(8)
+		game.tell("%s calls out to %s! Halt! Show your hands!" % [g.label,p.state.name],"boing")
+	elif level(g)==Level.CASUAL:
+		investigate(g,p.position)
+		game.raise_alarm(3)
+		game.tell(g.label+" caught a glimpse of something.","ping",game.players.find_key(p))
+
 func _observe(g,p):
 	var s = p.state
 	s.seen = true
@@ -513,19 +552,20 @@ func _observe(g,p):
 			return
 		if s.emote=="" and not g.checking:
 			investigate(g,p.position,true)
-	var contraband:bool = (s.packet!="" or s.cargo!="") and not casual
-	if not (contraband or (s.heat>50 and not casual) or obvious):
+	if not casual:
+		_check_hands(g,p)
+	if g.chase!="" or not ((s.heat>50 and not casual) or obvious):
 		return
 	if not g.checking:
 		investigate(g,p.position,true)
 	g.alert = maxf(g.alert,3.0)
 	g.interest = p.position
 	game.raise_alarm(1.6)
-	s.heat += 4.0 if contraband else 1.3
+	s.heat += 1.3
 	if g.dog and g.sniff<=0:
 		g.sniff = 4.0
 		game.tell("Pickles smells trouble.","bark")
-	if not g.dog and distance<2 and (s.heat>60 or contraband):
+	if not g.dog and distance<2 and s.heat>60:
 		_accuse(g,p)
 
 func tick(dt:float):
@@ -533,6 +573,7 @@ func tick(dt:float):
 		build_grid()
 	sight_clock -= dt
 	var inspect = sight_clock <= 0
+	perception.tick(dt,inspect)
 	if inspect:
 		sight_clock = 0.2
 		for p in game.players.values():
@@ -542,6 +583,7 @@ func tick(dt:float):
 		for key in ["shock","alert","bribe","pause","repath","sniff","bounce"]:
 			g[key] = maxf(0,g[key] - dt)
 		if g.alert<=0 or g.bribe>0:
+			g.inspection = ""
 			g.survey = false
 			g.checking = false
 		if g.chase!="":
@@ -562,6 +604,12 @@ func tick(dt:float):
 			_observe(g,p)
 			if g.chase!="":
 				break
+		if g.inspection!="" and not perception.inspecting(g):
+			# The prisoner stepped behind cover or dropped the item. Check
+			# the last sighting briefly instead of tracking through walls.
+			g.inspection = ""
+			g.checking = false
+			g.alert = minf(g.alert,3.5)
 		if g.phase=="" and g.chase=="":
 			_check_damage(g)
 			game.intel.inspect_mast(g)
