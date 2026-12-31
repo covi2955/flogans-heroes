@@ -1,6 +1,6 @@
 # Flogan’s Heroes
 
-Fox Hearth Games • Camp 47 • 0.1.12 playtest • 1–6 players
+Fox Hearth Games • Camp 47 • 0.1.13 playtest • 1–6 players
 
 You’re an Allied prisoner in a fictional wartime camp. Keep your cover, run a basement business, and smuggle secrets to the Allies. This is a persistent sandbox. There are no story episodes or final victory screen in this build.
 
@@ -221,7 +221,22 @@ During a search, camp patrols look farther and are more likely to notice disguis
 - Once spotted, the guard heads down the ladder and blows a whistle twice. Watch the countdown. You have until the guard climbs out to get clear or close off the rest of your base. Covering that entrance or bribing the guard is too late.
 - Face an adjacent tunnel and press B to fit a closed camouflaged bulkhead for two planks. Press B from either side to open or close it for free. Keep the doorway clear. A closed hatch protects a vertical connection.
 - Demolition follows every connected passage and open ladder. A closed bulkhead or covered hatch blocks that route, but a loop around it can still expose your workshop. Braces protect against foot traffic only. Every reachable cell, loose item, machine, unfinished batch and adjoining door is lost. Anyone caught inside faces punishment. Shared inventory and rooms isolated from the raid survive.
-- Earlier camp saves still load. Old plank covers become the first disguise tier. Everyone in a co-op session needs 0.1.12.
+- Earlier camp saves still load. Old plank covers become the first disguise tier. Everyone in a co-op session needs 0.1.13.
+
+## Camp hijinks
+
+**L** at either laundry rack north of the yard steals a guard uniform. Be sure nobody is watching. An intact rack gets a new uniform every 90 seconds. Click the hand holding it to dress up, then click a fake mustache for extra cover. **P** returns the top layer to a free hand. A uniform limits routine recognition to 5.5 m and the mustache cuts it to 3 m. Dogs, guards already chasing you and witnesses to theft can still catch you. The Klink confiscates worn disguises.
+
+The starter workbench makes all four props. Hold **Tab** and scroll to Camp Hijinks for a reminder.
+
+| Recipe | Ingredients | How to play |
+| --- | --- | --- |
+| Fake mustache | 1 wood | Wear it over a stolen uniform. |
+| General’s greatcoat | 1 stolen uniform, 2 scrap | Click the folded coat in the open. A friend faces you and presses **F** within 12 seconds. The bottom player steers. On top, face a challenging guard and click within 3 seconds to salute. Both hold **Ctrl** at doors. **F** splits up. |
+| Flowerpot periscope | 1 wood, 2 scrap | Click in an empty tunnel just under intact ground. **F** looks through the daisy or steps away. **Ctrl + F** packs it. **F** above ground waters it and fogs the lens for 4 seconds. |
+| Roll-call dummy | 2 wood, 1 scrap | Click inside the chalk circle to plant it. During roll call, hold **F** and release once the arm is up, between 0.8 and 2 seconds. Each dummy answers for one missing friend per call. Pull too hard and the arm snaps. **F** repairs it for 1 scrap or packs an intact dummy outside roll call. |
+
+**Laundry cart derby** starts at the barracks and mess hall. Face a parked cart and click a held item to stow it or an empty hand to retrieve the last item. Each cart holds six items and a passenger. **L** hides you in the sheets. **A/D** leans to steer and **F** jumps out. A friend with a free hand can press **F** to push or let go, steer with the mouse or **A/D**, drive with **W**, sprint with **Shift**, and brake or reverse with **S**. Crashes at speed throw passengers, scatter their belongings and the cargo, and draw patrols. A hidden rider needs a stand-in at roll call.
 
 ## Camp band
 
@@ -257,7 +272,7 @@ Use an isolated data directory to keep playtest saves separate from personal cam
 ```bash
 export XDG_DATA_HOME="$(mktemp -d)"
 godot --headless --editor --import
-for test in terrain_test tests/{band,instrument_pose,instrument_shop,fence,new_camp,digging,economy,hands,perception,harvest_map,workshops,dizzy,drive,automation,factory_view,factory_ui,security,kennel,watchlight,camp,escape,bulkhead,raids,ladder,disguises,concealment,ball,intelligence,stealth,search_party,opportunities}
+for test in terrain_test tests/{hijinks,flowerscope,greatcoat,laundry,band,instrument_pose,instrument_shop,fence,new_camp,digging,economy,hands,perception,harvest_map,workshops,dizzy,drive,automation,factory_view,factory_ui,security,kennel,watchlight,camp,escape,bulkhead,raids,ladder,disguises,concealment,ball,intelligence,stealth,search_party,opportunities}
 do
     godot --headless -s "$test.gd" || exit 1
 done
@@ -270,6 +285,7 @@ bash tests/network_intel.sh economy
 bash tests/network_intel.sh workshops
 bash tests/network_intel.sh band
 bash tests/network_security.sh
+for mode in hijinks greatcoat laundry; do bash tests/network_intel.sh "$mode"; done
 ```
 
 Use the Windows and Linux export presets with matching templates for release builds.

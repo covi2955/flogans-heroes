@@ -3,6 +3,8 @@ extends RefCounted
 ## wire format. Empty strings mean an empty hand, never an implicit tool.
 const Gear = preload("res://gear.gd")
 const NAMES := {
+	"uniform":"Guard uniform", "mustache":"Fake mustache", "greatcoat":"General’s coat",
+	"periscope":"Flower scope", "dummy":"Roll-call dummy",
 	"wrench":"Wrench", "boiler":"Boiler kit",
 	"musicbench":"Music bench kit", "harmonica":"Harmonica", "guitar":"Guitar",
 	"violin":"Violin", "accordion":"Accordion", "snare":"Snare drum",
@@ -15,6 +17,7 @@ const NAMES := {
 	"nutjuice":"Nut juice", "moonshine":"Moonshine", "beer":"Prison beer", "wine":"Prison wine", "rum":"Rum"
 }
 const RISK := {
+	"uniform":45, "mustache":0, "greatcoat":55, "periscope":15, "dummy":45,
 	"wrench":30, "boiler":80,
 	"musicbench":50, "harmonica":0, "guitar":0, "violin":0, "accordion":0, "snare":0,
 	"spoon":0, "shovel":35, "pick":75, "bone":0, "bottle":15,
@@ -96,10 +99,14 @@ func restore(p,record:Dictionary):
 	for field in ["hand","tool","packet","cargo","dig"]:
 		s.erase(field)
 
-func _place(item:String,pos:Vector3,yaw:float):
+func _place(item:String,pos:Vector3,yaw:float) -> int:
 	drops[_next] = {"item":item,"pos":pos,"yaw":yaw}
 	_next += 1
 	game.dirty = true
+	return _next-1
+
+func drop_model(key:int):
+	return _models.get(key)
 
 func sync(data:Dictionary):
 	drops = data

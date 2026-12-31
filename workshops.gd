@@ -40,6 +40,10 @@ func _init(camp):
 		if spec.has("components"):
 			cost.component = spec.components
 		_add("bench",item,cost,item)
+	_add("bench","greatcoat",{"uniform":1,"scrap":2},"greatcoat")
+	_add("bench","mustache",{"wood":1},"mustache")
+	_add("bench","periscope",{"wood":1,"scrap":2},"periscope")
+	_add("bench","dummy",{"wood":2,"scrap":1},"dummy")
 	_add("press","goods",{"dirt":1},"goods",2)
 	_add("mill","toys",{"wood":1},"toys")
 	_add("gunpress","gun",{"scrap":STATIONS.gunpress.scrap},"gun")

@@ -3,6 +3,7 @@ extends CharacterBody3D
 const Actor = preload("res://actor.gd")
 var ladder = preload("res://ladder.gd").new(self)
 var model
+var costume_id := 0
 var tag:Label3D
 var axis := Vector2.ZERO
 var yaw := 0.0
@@ -27,7 +28,7 @@ func build(id:int, label:String, mine:bool):
 	state.name = label
 	local = mine
 	collision_layer = 2
-	collision_mask = 1
+	collision_mask = 1|4
 	var shape = CollisionShape3D.new()
 	shape.shape = CapsuleShape3D.new()
 	shape.shape.radius = 0.32
@@ -37,7 +38,8 @@ func build(id:int, label:String, mine:bool):
 	if not local:
 		model = Actor.new()
 		add_child(model)
-		model.build("pow",id % 6)
+		costume_id = id % 6
+		model.build("pow",costume_id)
 		tag = Label3D.new()
 		tag.position.y = 2.32
 		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -59,6 +61,10 @@ func warp(pos:Vector3,keep_state:=false):
 
 func walk(dt:float,predict:bool=false):
 	input_age += dt
+	if state.has("trick"):
+		if predict:
+			position = position.lerp(target,minf(dt*24.0,1.0))
+		return
 	if not state.fence.is_empty():
 		# Local prediction must not collide with the closed fence while the
 		# host is carrying the pawn through it.
@@ -94,7 +100,7 @@ func sync_pose(pos:Vector3,angle:float,v:Vector3):
 		warp(pos,true)
 	if local:
 		correction = pos - position
-		if not ladder.active() and state.fence.is_empty():
+		if not ladder.active() and state.fence.is_empty() and not state.has("trick"):
 			correction.y = 0
 			if absf(pos.y-position.y) > 0.45:
 				position.y = pos.y
@@ -108,6 +114,14 @@ func sync_pose(pos:Vector3,angle:float,v:Vector3):
 func render(dt:float,interpolate:bool,beat:=0.0):
 	if local:
 		return
+	if model.uniform!=state.get("uniform",false) or model.mustache!=state.get("mustache",false):
+		var facing_before:float = model.rotation.y
+		model.free()
+		model = Actor.new()
+		add_child(model)
+		model.build("pow",costume_id,state.get("uniform",false),state.get("mustache",false))
+		model.rotation.y = facing_before
+	model.visible = state.fade<1.0
 	if interpolate:
 		position = position.lerp(target, minf(dt * 17,1))
 	var facing = -PI/2 if ladder.active() and not state.peeking else yaw

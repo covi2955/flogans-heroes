@@ -786,6 +786,13 @@ func _check_hands(g,p):
 
 func _observe(g,p):
 	var s = p.state
+	var kind:String = s.get("trick",{}).get("kind","")
+	if kind=="cart" and game.carts.concealed(p,g):
+		return
+	if kind=="coat" and game.coat.concealed(p,g):
+		return
+	if game.Wardrobe.blends(self,g,p):
+		return
 	s.seen = true
 	var distance:float = p.position.distance_to(g.pos)
 	var restricted:bool = game.office_restricted(p.position) or game.world.in_bunker(p.position)

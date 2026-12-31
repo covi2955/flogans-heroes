@@ -94,6 +94,8 @@ func equipment(holder: Node3D, what: String) -> void:
 	const IRON := Color("8692a4")
 	const BONE := Color("fff0c6")
 	match what:
+		"greatcoat","periscope","dummy","uniform","mustache":
+			preload("res://props_kit.gd").equipment(self,holder,what)
 		"harmonica", "guitar", "violin", "accordion", "snare":
 			Instruments.build(self,holder,what,false,_first_person)
 		"musicbench":

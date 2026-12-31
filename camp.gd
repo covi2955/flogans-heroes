@@ -3,7 +3,7 @@ extends "res://actions.gd"
 const Actor = preload("res://actor.gd")
 const Machine = preload("res://machine.gd")
 const KEYS = {
-	KEY_N:"next_tune",KEY_Q:"drop_left",KEY_E:"drop_right",KEY_F:"use",KEY_X:"whistle",KEY_G:"scatter",
+	KEY_L:"ride",KEY_P:"undress",KEY_N:"next_tune",KEY_Q:"drop_left",KEY_E:"drop_right",KEY_F:"use",KEY_X:"whistle",KEY_G:"scatter",
 	KEY_U:"cover",KEY_C:"cycle_cover",KEY_9:"draw_bone",KEY_0:"draw_bottle",
 	KEY_R:"climb",KEY_SPACE:"jump",KEY_1:"press",KEY_2:"still",KEY_3:"mill",
 	KEY_J:"bin",KEY_Y:"wire_kind",KEY_K:"wire_cancel",
@@ -44,6 +44,8 @@ func _ready():
 	world = preload("res://world.gd").new()
 	add_child(world)
 	world.build()
+	for system in tricks.values():
+		add_child(system)
 	patrol.setup(self)
 	add_child(intel)
 	add_child(search)
@@ -286,7 +288,7 @@ func _input(event):
 			comms.talk(event.pressed)
 		if not me.state.fence.is_empty():
 			return
-		if event.pressed and event.physical_keycode==KEY_Z and me.state.jail<=0:
+		if event.pressed and event.physical_keycode==KEY_Z and me.state.jail<=0 and not me.state.has("trick"):
 			if me.state.emote!="":
 				link.act("emote_stop")
 			else:
@@ -308,7 +310,7 @@ func _input(event):
 			var number:int = event.physical_keycode-KEY_0
 			if (number in range(1,10) or key in ["use","bench","bin","wire_kind","wire_cancel"]) and (ui.book.visible or ui.intel_ui.brief.visible):
 				return
-			if key=="use" and ui.factory_ui.open(me):
+			if key=="use" and not me.state.has("trick") and ui.factory_ui.open(me):
 				return
 			if number in range(1,10):
 				var what := focus(me)
@@ -397,7 +399,10 @@ func _process(dt):
 	world.update_harvest(stock.loot_at,clock.elapsed)
 	intel.update_view(dt)
 	search.update_view(dt)
+	cam.fov = 73.0
 	_view(dt)
+	for system in tricks.values():
+		system.render(dt)
 	balls.render(dt)
 	ui.update(dt,me)
 
@@ -441,6 +446,11 @@ func _view(dt):
 	lantern.light_energy = 1.45 if me.position.y< -0.8 else (0.42 if night() else 0.0)
 	if s.peeking:
 		lantern.light_energy = 0.0
+	if hands.uniform!=s.get("uniform",false):
+		hands.free()
+		hands = Actor.new()
+		cam.add_child(hands)
+		hands.build("hands",0,s.get("uniform",false))
 	hands.visible = s.jail<=0 and not me.ladder.active()
 	if not s.fence.is_empty():
 		hands.animate_hands(dt,0.0,0.0,["",""],-1,"")

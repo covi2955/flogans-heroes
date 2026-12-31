@@ -24,6 +24,12 @@ var security = preload("res://security.gd").new(self)
 var inventory = preload("res://inventory.gd").new(self)
 var economy = preload("res://economy.gd").new(self)
 var band = preload("res://band.gd").new(self)
+var carts = preload("res://laundry.gd").new(self)
+var coat = preload("res://greatcoat.gd").new(self)
+var scope = preload("res://flowerscope.gd").new(self)
+var dummies = preload("res://roll_dummy.gd").new(self)
+const Wardrobe = preload("res://wardrobe.gd")
+var tricks := {"coat":coat,"cart":carts,"scope":scope,"dummy":dummies}
 var fence = preload("res://fence.gd").new(self)
 var digging = preload("res://digging.gd").new(self)
 var tunnels = preload("res://tunnels.gd").new()
@@ -45,6 +51,22 @@ var wear_timer := 0.0
 var resume_state := {}
 var machine_views := {}
 var host_save := true
+
+# A player can control only one shared prop. Persistent items and objects
+# survive a save, but seats, invitations and held controls are session-only.
+func begin_trick(p,data:Dictionary):
+	workshops.stop(players.find_key(p))
+	band.stop(p)
+	Casual.stop(p)
+	intel.cancel(p)
+	p.state.excavation = {}
+	p.state.erase("wiring")
+	p.state.trick = data
+
+func leave_trick(p):
+	if p.state.has("trick"):
+		tricks[p.state.trick.kind].leave(p)
+		p.state.erase("trick")
 
 func add_pow(id:int,label:String):
 	if link.host:
@@ -76,6 +98,7 @@ func remove_pow(id:int):
 	if players.has(id):
 		var p = players[id]
 		if link.host:
+			leave_trick(p)
 			workshops.stop(id)
 			band.stop(p)
 			# Even empty hands must remain empty on reconnect.
@@ -125,12 +148,12 @@ func receive_state(data:Dictionary):
 		if not players.has(id):
 			add_pow(id,a[4].name)
 		var p = players[id]
-		var was_lifting:bool = not p.state.fence.is_empty()
+		var was_attached:bool = p.state.has("trick") or not p.state.fence.is_empty()
 		p.state = a[4]
 		p.sneak = a[3]
 		# Ordinary small prediction errors can be smoothed by walking. The
 		# last crossing packet might be lost with a solid wall in the way.
-		if was_lifting and p.state.fence.is_empty():
+		if was_attached and p.state.fence.is_empty() and not p.state.has("trick"):
 			p.warp(a[0],true)
 		p.sync_pose(a[0],a[1],a[2])
 
@@ -193,6 +216,10 @@ func load_game():
 	patrol.restore(saved.guards)
 	drive.refresh()
 	resume_state = saved.players
+	for system in tricks.values():
+		system.restore()
+	for record in resume_state.values():
+		record.s.erase("trick")
 	return true
 
 func tell(line:String,sound:String="ping",id:int=0):
@@ -239,6 +266,7 @@ func roll_call():
 	for g in patrol.guards:
 		band.leave(g)
 	clock.wait = 40.0
+	dummies.new_call()
 	for p in players.values():
 		p.state.present = false
 	tell("Roll call! Get to the painted circle in the yard.","alarm")
@@ -247,6 +275,9 @@ func punish(p,reason:String):
 	var s = p.state
 	if s.jail>0 or s.capture>0:
 		return
+	leave_trick(p)
+	s.erase("uniform")
+	s.erase("mustache")
 	stock.caught += 1
 	band.stop(p)
 	workshops.stop(players.find_key(p))
@@ -290,6 +321,15 @@ func assign_duty(p):
 	raise_alarm(32)
 	tell(p.state.name+" broke the last support! Report to the duty office.","alarm")
 
+func at_roll_call(p) -> bool:
+	if p.position.y<=-0.4 or p.position.length()>=4.2:
+		return false
+	var trick:Dictionary = p.state.get("trick",{})
+	match trick.get("kind",""):
+		"cart": return trick.role=="pusher"
+		"coat": return trick.has("offer")
+	return true
+
 func _schedule(dt:float):
 	var before = clock.time
 	clock.time += dt
@@ -309,7 +349,7 @@ func _schedule(dt:float):
 		clock.wait -= dt
 		var missing = 0
 		for p in players.values():
-			if p.state.jail>0 or p.state.capture>0 or (p.position.y > -0.4 and p.position.length()<4.2):
+			if p.state.jail>0 or p.state.capture>0 or at_roll_call(p):
 				p.state.present = true
 			if not p.state.present:
 				missing += 1
@@ -353,6 +393,7 @@ func _tick_pow(p,dt:float):
 func _destroy(removed:Dictionary, raid:bool):
 	inventory.discard(removed)
 	intel.discard(removed)
+	scope.discard(removed)
 	tunnels.discard(removed)
 	terrain.collapse_many(removed.keys())
 	for id in workshops.workers.keys():
@@ -417,6 +458,9 @@ func simulate(dt:float):
 	var feet = []
 	for p in players.values():
 		_tick_pow(p,dt)
+	for system in tricks.values():
+		system.tick(dt)
+	for p in players.values():
 		feet.append(p.position)
 	band.trim()
 	balls.tick(dt)

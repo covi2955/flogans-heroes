@@ -17,6 +17,8 @@ var book
 var controls_page:Control
 var recipes_page:Control
 var factory_page:Control
+var tricks_page
+var disguise_label
 var band_page
 var security_page:Control
 var security_title: Label
@@ -289,7 +291,9 @@ void fragment() {
 	dot = label(hud,"+",-12,-14,24,28,22,PAPER,true,1,0.5,0.5)
 	prompt = label(hud,"",-450,-134,900,43,21,GOLD,true,1,0.5,1)
 	hint = label(hud,"",-580,-79,1160,59,17,PAPER,true,1,0.5,1)
-	for l in [dot,compass,feed,prompt,hint,event]:
+	disguise_label = label(hud,"",22,111,345,29,15,GOLD,true)
+	disguise_label.hide()
+	for l in [dot,compass,feed,prompt,hint,event,disguise_label]:
 		l.add_theme_color_override("font_outline_color",Color("14232de8"))
 		l.add_theme_constant_override("outline_size",6)
 	emote_menu = panel(hud,21,-124,288,248,Color("102a35f5"),0,0.5)
@@ -314,7 +318,9 @@ void fragment() {
 	recipes_page = _book_page("RECIPES & SUPPLIES","Mouse wheel    /    Automation    ›",_recipes())
 	factory_page = _book_page("AUTOMATION","Mouse wheel    /    Camp band    ›",_factory_guide())
 	security_page = _book_page("CAMP SECURITY","Mouse wheel    /    Controls    ›",_security_guide())
-	band_page = _book_page("CAMP BAND","Mouse wheel    /    Camp security    ›",_band_guide())
+	band_page = _book_page("CAMP BAND","Mouse wheel    /    Hijinks    ›",_band_guide())
+	tricks_page = _book_page("CAMP HIJINKS","Mouse wheel    /    Camp security    ›",_tricks_guide())
+	tricks_page.hide()
 	band_page.hide()
 	security_page.hide()
 	factory_page.hide()
@@ -337,6 +343,15 @@ func _book_page(title:String,next:String,entries:Array) -> Control:
 		label(page,entries[i][0],x,y,484,25,17,MINT,true)
 		label(page,entries[i][1],x,y+28,485,80,16)
 	return page
+
+func _tricks_guide() -> Array:
+	return [
+		["01   /   BORROW A UNIFORM","L at either laundry rack north of the yard steals a suit.\nClick to wear it. P returns it to a free hand.\nAt a workbench, make a fake mustache for 1 wood."],
+		["02   /   FOOL A PATROL","Click the mustache while in uniform. Guards need\nto get within 3 m instead of 5.5 m to suspect you.\nDogs and witnesses to a theft can still catch you."],
+		["03   /   TWO-MAN GENERAL","Tailor a stolen uniform with 2 scrap at a workbench.\nClick the coat. A friend faces you and presses F.\nSteer below, salute above. Both hold Ctrl at doors."],
+		["04   /   LAUNDRY DERBY","F pushes a cart. W drives. Shift sprints. S brakes.\nL hides a rider. A / D leans. F jumps out.\nClick a hand to load or take cargo. Crashes spill it!"],
+		["05   /   FLOWERPOT PERISCOPE","Workbench • 1 wood + 2 scrap. Plant below intact\nground in an empty first room. F to look or exit.\nCtrl + F packs it. F waters it from above."],
+		["06   /   ROLL-CALL DUMMY","Workbench • 2 wood + 1 scrap. Click in the circle.\nHold F during roll call to cover an absent friend.\nRelease when the hand goes up or the arm snaps!"]]
 
 func _band_guide() -> Array:
 	return [
@@ -386,7 +401,7 @@ func _watch_status(p):
 	spotlight.visible = mode=="game" and p.state.jail<=0 and p.state.capture<=0 and game.night() and game.world.in_spotlight(p.position+Vector3.UP*(0.74 if p.sneak else 0.96))
 
 func turn_page(direction:=1):
-	var pages := [controls_page,recipes_page,factory_page,band_page,security_page]
+	var pages := [controls_page,recipes_page,factory_page,band_page,tricks_page,security_page]
 	var current := pages.find_custom(func(page): return page.visible)
 	pages[current].hide()
 	pages[posmod(current+direction,pages.size())].show()
@@ -442,6 +457,7 @@ func update(dt,p):
 		factory_page.hide()
 		security_page.hide()
 		band_page.hide()
+		tricks_page.hide()
 	_watch_status(p)
 	feed_timer -= dt
 	feed.visible = feed_timer>0
@@ -539,9 +555,33 @@ func update(dt,p):
 	if not show_hatch and not station and job.get("kind","")!="bin":
 		_music_hint(p)
 	economy_ui.update(p,focus,show_hatch)
+	_trick_hint(p,focus)
 	factory_ui.update(p)
 	feed.offset_top = 665 if mode=="station" else 125
 	feed.offset_bottom = feed.offset_top+34
+
+func _trick_hint(p,focus:String):
+	var s = p.state
+	disguise_label.visible = s.get("uniform",false) and mode=="game" and not book.visible and not intel_ui.brief.visible
+	if disguise_label.visible:
+		disguise_label.text = "UNIFORM + MUSTACHE    /    P   Remove" if s.get("mustache",false) else "GUARD UNIFORM    /    P   Remove"
+	if mode!="game" or book.visible or intel_ui.brief.visible or emote_menu.visible or s.jail>0 or s.capture>0:
+		return
+	var line := ""
+	if s.has("trick"):
+		line = game.tricks[s.trick.kind].hint(p)
+	elif s.task=="" and s.emote=="" and s.excavation.is_empty() and s.fence.is_empty() and not p.ladder.active() and not game.inventory.target(p):
+		line = game.Wardrobe.rack_hint(game,focus)
+		if line=="":
+			for system in game.tricks.values():
+				if system==game.coat and s.get("uniform",false):
+					continue
+				line = system.hint(p)
+				if line!="":
+					break
+	if line!="":
+		prompt.text = line.get_slice("\n",0)
+		hint.text = line.get_slice("\n",1) if line.contains("\n") else ""
 
 func _music_hint(p):
 	var s = p.state

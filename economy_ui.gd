@@ -66,6 +66,14 @@ func _slot(slot:int,p,focus:String,kind:String):
 		action = "Connect" if p.state.has("wiring") else "Fit / link"
 	elif ui.game.workshops.accepts(kind,item):
 		action = "Store" if kind=="bin" else "Load"
+	elif item in ["uniform","mustache"]:
+		action = "Put on"
+	elif item=="greatcoat":
+		action = "Team up"
+	elif item=="dummy":
+		action = "Set in yard"
+	elif item=="periscope":
+		action = "Plant below"
 	elif item in economy.INSTRUMENTS:
 		action = "Hold to play"
 	elif item in ui.game.digging.TOOLS:
@@ -98,7 +106,7 @@ func update(p,focus:String,show_hatch:bool):
 	var s = p.state
 	var job:Dictionary = ui.game.workshops.current(p)
 	var kind:String = job.get("kind","")
-	var active:bool = ui.mode!="station" and s.capture<=0 and s.jail<=0 and not ui.book.visible and not ui.intel_ui.brief.visible and not ui.emote_menu.visible
+	var active:bool = ui.mode!="station" and not s.has("trick") and s.capture<=0 and s.jail<=0 and not ui.book.visible and not ui.intel_ui.brief.visible and not ui.emote_menu.visible
 	for slot in 2:
 		slots[slot].panel.visible = active
 		if active:

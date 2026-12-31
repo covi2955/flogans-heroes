@@ -2,7 +2,7 @@ extends Node
 ## ENet transport. Only the host can send simulation state. Never accept a player ID
 ## or a world position as part of a client's control command.
 const PORT = 27145
-const VERSION = 12
+const VERSION = 13
 
 # Leave space for the RPC and ENet headers. Larger camps can exceed one
 # datagram even after separating machinery from players and patrols.
@@ -217,7 +217,7 @@ func move(axis:Vector2,yaw:float,tilt:float,run:bool,sneak:bool):
 func act(key:String):
 	# Bind a pickup to the object in the crosshair. If a friend takes it
 	# first, the delayed click must not buy planks or open a nearby hatch.
-	if key in ["use","left","right"] and game.me!=null and game.me.state.task=="" and game.me.state.jail<=0:
+	if key in ["use","left","right"] and game.me!=null and game.me.state.task=="" and game.me.state.jail<=0 and not game.me.state.has("trick"):
 		if key=="use" or game.me.state.hands[0 if key=="left" else 1]=="":
 			var drop:int = game.inventory.target(game.me)
 			if drop:

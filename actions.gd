@@ -101,6 +101,8 @@ func dig_target(p) -> Vector3i:
 	return here+Vector3i(0,0,int(sign(f.z)))
 
 func can_open(cell:Vector3i) -> bool:
+	if scope.installed(cell) or dummies.occupies(center(cell)):
+		return false
 	var spot = center(cell)
 	if absf(spot.x-12)<6.5 and absf(spot.z-9)<5:
 		return false
@@ -231,7 +233,7 @@ func _bulkhead(id,p):
 	tell("Bulkhead disguised. Check for other routes!" if close else "Bulkhead open. Raids can pass through.","hammer" if build else "wood",id)
 
 func room_free(p,cell:Vector3i) -> bool:
-	if not terrain.cells.has(cell) or machines.has(cell) or drive.crossing(cell) or cell==intel.data.radio:
+	if not terrain.cells.has(cell) or machines.has(cell) or drive.crossing(cell) or cell==intel.data.radio or scope.installed(cell):
 		return false
 	var room = terrain.cells[cell]
 	return absf(p.position.y-cell.y*3)<0.45 and room.braced and not room.open
@@ -381,11 +383,50 @@ func _hand(id:int,p,slot:int):
 	elif item=="":
 		inventory.pickup(id,p,inventory.target(p),slot)
 
+func _prop_controls(id:int,p,key:String) -> bool:
+	if key=="undress":
+		Wardrobe.remove(self,id,p)
+		return true
+	if key not in ["use","ride","left","right"]:
+		return false
+	if key=="ride" and Wardrobe.steal(self,id,p):
+		return true
+	if key in ["left","right"]:
+		var slot := 0 if key=="left" else 1
+		var item:String = p.state.hands[slot]
+		if workshops.accepts(workshops.current(p).get("kind",""),item):
+			return false
+		if carts.action(id,p,key):
+			return true
+		match item:
+			"uniform","mustache":
+				Wardrobe.wear(self,id,p,slot)
+				return true
+			"greatcoat":
+				if p.state.get("uniform",false):
+					tell("P   Take off the uniform first.","error",id)
+					return true
+				return coat.action(id,p,key)
+			"dummy": return dummies.action(id,p,key)
+			"periscope": return scope.action(id,p,key)
+		return false
+	if key=="use" and inventory.target(p):
+		return false
+	for system in tricks.values():
+		if system==coat and p.state.get("uniform",false):
+			continue
+		if system.action(id,p,key):
+			return true
+	return false
+
 func act(id:int,key:String):
 	if not players.has(id):
 		return
 	var p = players[id]
 	var s = p.state
+	if s.has("trick") and key!="surrender":
+		tricks[s.trick.kind].action(id,p,key)
+		return
 	if key=="fence_stop":
 		fence.release(p)
 		return
@@ -441,6 +482,8 @@ func act(id:int,key:String):
 			tell("Stopped.","ping",id)
 		return
 	Casual.stop(p)
+	if not p.ladder.active() and _prop_controls(id,p,key):
+		return
 	s.busy = 0.23
 	if key.begins_with("pickup_"):
 		var slot := ["left","right","use"].find(key.get_slice("_",1))

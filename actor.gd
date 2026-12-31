@@ -20,6 +20,8 @@ const JACKETS := ["417ac0","498d88","5776ac","4882a2","568cb1","3c699d"]
 
 var _kind := ""
 var _variant := 0
+var uniform := false
+var mustache := false
 var _skin: Color
 var _hair: Color
 var _shirt: Color
@@ -56,12 +58,14 @@ var _offhand: Node3D
 var _emoting := false
 var _instrument: InstrumentPose
 
-func build(kind: String, variant: int) -> void:
+func build(kind: String, variant: int, wearing:=false, whiskers:=false) -> void:
+	uniform = wearing
+	mustache = whiskers
 	_kind = kind
 	_variant = posmod(variant, SKINS.size())
 	_skin = Color(SKINS[_variant])
 	_hair = Color(HAIR[_variant])
-	_shirt = Color(JACKETS[_variant])
+	_shirt = Color("696c64") if uniform else Color(JACKETS[_variant])
 	_clock = _variant * 1.18
 	_mesh = Gear.new(kind == "hands")
 	_body = _pivot(self, "Root", Vector3.ZERO)
@@ -97,7 +101,7 @@ func _box(parent: Node3D, at: Vector3, size: Vector3, color: Color, tilt := Vect
 	_mesh.block(parent, at, size, color, tilt)
 
 func _person() -> void:
-	var guard := _kind == "guard"
+	var guard := _kind == "guard" or uniform
 	var pants := _shirt.darkened(0.15) if guard else Color("34445b")
 	var buckle := Color("c0b49a") if guard else GOLD
 	_body.position.y = 0.66
@@ -180,7 +184,9 @@ func _face() -> void:
 		_box(_mouth,Vector3.ZERO,Vector3(0.091,0.017,0.018),INK)
 		for side in [-1,1]:
 			_box(_mouth,Vector3(side*0.056,0.014,0.002),Vector3(0.049,0.017,0.016),INK,Vector3(0,0,side*0.662))
-	if guard:
+	if mustache:
+		preload("res://props_kit.gd").moustache(_mesh,_head,Vector3(0,-.079,-.275))
+	if guard or uniform:
 		var cap := _pivot(_head,"Cap",Vector3(0,0.24,0))
 		cap.rotation.z = 0.082
 		_mesh.loft(cap,Vector3.ZERO,[Vector4(-0.038,0.527,0.545,0),Vector4(0.062,0.553,0.576,0)], BOOT)

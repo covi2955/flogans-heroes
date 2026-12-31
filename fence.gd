@@ -16,7 +16,10 @@ func _init(camp):
 	game = camp
 
 func target(p) -> Dictionary:
-	if absf(p.position.y)>0.12 or absf(p.velocity.y)>0.5 or p.ladder.active() or p.tilt>0.65:
+	# A remote request can arrive on the last step of a landing, before
+	# move_and_slide has cleared the small residual downward velocity.
+	var landing:bool = p.position.y<=0.03 and p.velocity.y>=-1.2 and p.velocity.y<0
+	if absf(p.position.y)>0.12 or (absf(p.velocity.y)>0.5 and not landing) or p.ladder.active() or p.tilt>0.65:
 		return {}
 	var front := Vector3.FORWARD.rotated(Vector3.UP,p.yaw)
 	for side in SIDES:

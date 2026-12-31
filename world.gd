@@ -935,7 +935,15 @@ func _yard() -> void:
 		_box(rack, UP * 1.9, Vector3(2.32, 0.16, 0.16), PLANK)
 		for i in 3:
 			var p := Vector3((i - 1) * 0.58, 1.89, 0)
-			_box(rack, p - UP * 0.44, Vector3(0.49, 0.87, 0.2), BLUE if i == 1 else CANVAS)
+			if i==1:
+				var hanger := _group(rack,p-UP*0.452)
+				_loot[rack_id] = hanger
+				var jacket := preload("res://gear.gd").new()
+				preload("res://props_kit.gd").shirt(jacket,hanger,Vector3.ZERO,false)
+				jacket.finish()
+				hanger.scale = Vector3(1.52,2.48,1.5)
+				continue
+			_box(rack, p - UP * 0.44, Vector3(0.49, 0.87, 0.2), CANVAS)
 			_box(rack, p - UP * 0.74, Vector3(0.5, 0.07, 0.21), RED)
 			for s in [-1, 1]:
 				_box(rack, p + RIGHT * 0.16 * s, Vector3(0.047, 0.21, 0.24), LIGHT)
