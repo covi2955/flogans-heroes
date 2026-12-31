@@ -793,7 +793,7 @@ func _observe(g,p):
 		_accuse(g,p,s.get("fence_wanted",false) and not restricted)
 		return
 	var curfew:bool = not g.village and game.night() and not game.in_barracks(p.position) and game.clock.phase=="FREE" and s.duty<=0
-	var obvious:bool = s.rescued or s.dirt>=5 or s.drunk>30 or curfew
+	var obvious:bool = s.dirt>=5 or s.drunk>30 or curfew
 	var casual:bool = not obvious and game.Casual.observe(self,g,p)
 	# A distant silhouette can blend in. Close inspection reveals the uniform.
 	if g.village:

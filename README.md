@@ -2,7 +2,7 @@
 
 Fox Hearth Games • Camp 47 • 0.1.12 playtest • 1–6 players
 
-You’re an Allied prisoner in a fictional wartime camp. Keep your cover, run a basement business, rescue airmen and smuggle secrets to the Allies. This is a persistent sandbox. There are no story episodes or final victory screen in this build.
+You’re an Allied prisoner in a fictional wartime camp. Keep your cover, run a basement business, and smuggle secrets to the Allies. This is a persistent sandbox. There are no story episodes or final victory screen in this build.
 
 ## Start here
 
@@ -131,10 +131,6 @@ Click the bottle away from the trade counter, a bin and the chemist to drink. Th
 - **Distraction charge** — Click to throw the wind-up clock. It drops when it hits a wall and bursts after 2.5 seconds, drawing nearby patrols toward the noise. Each charge works once. This is a nonlethal distraction. Bridge missions are planned for a later build.
 - **Bones** — Feed the bone press a ration pack or any still ingredient. Alternatively, search hollow stumps in the woods or rubbish bins behind the mess hall. Each spot has a 50% chance of yielding a bone and resets in 40 seconds. Offer one to a dog to stop it following trails and checking entrances for 70 seconds. Once a guard has begun a raid, distracting the dog won't call the guard back.
 
-## Rescue
-
-With a route ready, use F beside the cot east of your barracks. Carry the airman through the tunnel and press F at Safe Passage beyond the shops to earn $25. A new airman arrives a minute later. Watch the clock on the way back.
-
 ## Camp events
 
 A short dispatch sound and a gold banner announce scoring opportunities to the whole team. The banner shows the objective, location, potential reward and time remaining. You can keep moving and interacting while it’s up. Ordinary messages and roll call stay visible.
@@ -151,7 +147,7 @@ Hold **I** for the live briefing, bearings, antenna visibility and team score. O
 
 ### Two ways to score
 
-- **Courier** — Tunnel beyond the wire, head north through or around the village and turn west at Safe Passage. The American spy waits by a blue mailbox near the northwest tree line. Face him and click the hand holding the packet.
+- **Courier** — Tunnel beyond the wire, head north through or around the village and turn west beyond the shops. The American spy waits by a blue mailbox near the northwest tree line. Face him and click the hand holding the packet.
 - **Radio** — Press 6 in an unoccupied, braced underground room without a ladder. Hold a town component in each hand and have six scrap in camp stock. Press 7 on a clear patch of yard within 18 m of the set to put up a mast for two scrap. Cable length includes depth. Hide it behind buildings, check the sightline in the briefing and watch where guards walk. Press 7 at its base to recover the parts.
 - Take a packet into the radio room, click its hand and stay there for five seconds. Patrols can spot and confiscate the antenna even while the set is idle. Losing the signal interrupts transmission and leaves you with the packet. A tunnel raid can destroy the radio. Both routes pay the same intel points. Only hand delivery earns cash.
 

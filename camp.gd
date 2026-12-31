@@ -21,7 +21,6 @@ var env = Environment.new()
 var lantern = OmniLight3D.new()
 var hands
 var me
-var airman
 var guard_models = []
 var guard_labels := []
 var backdrop = []
@@ -65,8 +64,6 @@ func _ready():
 	hands = character(cam,"hands",0,Vector3.ZERO)
 	hands.hide()
 	_sync_guard_models()
-	airman = character(self,"pow",4,Vector3(-3.37,0,8))
-	airman.rotation.y = PI*0.48
 	for side in [-1,1]:
 		var merchant = character(self,"civilian",side+1,Vector3(9*side+1.65,0,-34))
 		merchant.rotation.y = PI*0.83
@@ -400,21 +397,9 @@ func _process(dt):
 	world.update_harvest(stock.loot_at,clock.elapsed)
 	intel.update_view(dt)
 	search.update_view(dt)
-	_show_rescue(dt)
 	_view(dt)
 	balls.render(dt)
 	ui.update(dt,me)
-
-func _show_rescue(dt):
-	airman.visible = can_rescue()
-	airman.position = Vector3(-3.37,0,8)
-	airman.rotation.y = PI*0.48
-	for p in players.values():
-		if p.state.rescued:
-			airman.visible = not p.local
-			airman.position = p.position+Vector3(0,0.43,0.47).rotated(Vector3.UP,p.yaw)
-			airman.rotation.y = p.yaw+PI
-	airman.animate(dt,0,false,0,false,"")
 
 func _show_machines(dt):
 	for cell in machine_views.keys():

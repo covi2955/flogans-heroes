@@ -56,8 +56,6 @@ func describe(id:String,p) -> String:
 		"sign": return "TAB   Read the field book"
 		"buyer": return "F   Sell all bricks ($4) and toys ($12)"
 		"shop": return economy.shop_hint(p)
-		"rescue": return "F   Carry the airman to safety"
-		"escape": return "F   Hand over airman   +$25"
 	return ""
 
 func bone_hint(p) -> String:
@@ -322,25 +320,7 @@ func _prop(id,p,what):
 			stock.sales += money
 			stock.cash += money
 			tell("Export receipts   +$%d"%money,"coin")
-		"rescue":
-			if can_rescue():
-				p.state.rescued = true
-				tell("Airman aboard! Take him north to the resistance.","ping")
-			else:
-				tell("No one waiting for extraction.","error",id)
-		"escape":
-			if p.state.rescued:
-				stock.cash += 25
-				stock.rescues += 1
-				p.state.rescued = false
-				stock.next_pow = clock.elapsed+60
-				tell("Airman safe! The resistance paid $25.","coin")
-			else:
-				tell("Pick up an airman beside the barracks.","ping",id)
 		"sign": tell("Hold Tab for your field book.","ping",id)
-
-func can_rescue():
-	return clock.elapsed>=stock.next_pow and not players.values().any(func(p): return p.state.rescued)
 
 func _spoon(id:int,p):
 	if focus(p)!="mess" or stock.spoon_at>clock.elapsed:

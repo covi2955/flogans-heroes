@@ -72,6 +72,8 @@ func run():
 	await physics_frame
 	var cell = Vector3i(-4,-1,3)
 	check(g.stock.cash==0 and g.stock.wood==0,"fresh camp starts broke")
+	check(not g.world.props.has("rescue") and not g.world.props.has("escape"),"no pickup or handoff in the sandbox")
+	check(g.world.props.has("spy"),"intel contact remains available")
 	check(g.stock.start_tool=="spoon" and p.state.hands==["spoon",""],"only spoons available at spawn")
 	g._prop(1,p,"stash")
 	check(g.stock.wood==3,"daily supply")
@@ -150,9 +152,6 @@ func run():
 	check(g.stock.cash==8 and g.stock.wood==5,"reject a store order from the export office")
 	trade_at("shop")
 	check(g.stock.wood==10 and g.stock.cash==2,"buy five planks with empty hands")
-	g._prop(1,p,"rescue")
-	g._prop(1,p,"escape")
-	check(g.stock.rescues==1 and g.stock.cash==27,"rescue")
 	act("draw_bottle")
 	act("right")
 	check(p.state.drunk>0,"drink")
@@ -198,9 +197,18 @@ func run():
 	p.warp(Vector3.ZERO)
 	g._schedule(0.2)
 	check(g.clock.phase=="FREE","check in")
+	# A camp saved while carrying an NPC may also contain disconnected players.
+	g.stock.rescues = 1
+	g.stock.next_pow = g.clock.elapsed+60
+	g.stock.cash = 27
+	p.state.rescued = true
+	g.resume_state["Away"] = {"s":{"rescued":false},"pos":Vector3.ZERO}
 	g.save_game()
+	p.state.erase("rescued")
 	g.stock.wood=200
 	check(g.load_game() and g.stock.wood!=200 and g.machines.has(room),"save restore")
+	check(g.stock.cash==27 and not g.stock.has("rescues") and not g.stock.has("next_pow"),"keep old earnings without respawning the escort")
+	check(not g.resume_state[p.state.name].s.has("rescued") and not g.resume_state.Away.s.has("rescued"),"clear old escort state for every player")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(g.save_path))
 	await create_timer(1.4).timeout
 	print("%d camp checks, %d failures"%[checked,failures])

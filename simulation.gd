@@ -32,7 +32,7 @@ var terrain
 var players := {}
 const DEFAULT_STOCK := {"cash":0,"wood":0,"scrap":0,"bones":1,"booze":2,"goods":0,"toys":0,"start_tool":"spoon","pick_ready":false,
 	"loot_at":{"rations":0.0,"ammo":0.0,"scrap":0.0},
-	"rescues":0,"sales":0,"caught":0,"dug":0,"stash":true,"bones_at":0.0,"spoon_at":0.0,"next_pow":0.0}
+	"sales":0,"caught":0,"dug":0,"stash":true,"bones_at":0.0,"spoon_at":0.0}
 var stock := DEFAULT_STOCK.duplicate(true)
 var clock := {"day":1,"time":420.0,"phase":"FREE","wait":0.0,"alarm":0.0,"grace":0.0,"elapsed":0.0}
 var damage := {}
@@ -171,6 +171,11 @@ func load_game():
 	klink_seconds = maxi(1,saved.get("klink_seconds",klink_seconds))
 	stock = DEFAULT_STOCK.duplicate(true)
 	stock.merge(saved.stock,true)
+	# Retire the old escort state even for offline players. Keep earned cash.
+	stock.erase("rescues")
+	stock.erase("next_pow")
+	for record in saved.players.values():
+		record.s.erase("rescued")
 	# Convert legacy team unlocks to each returning prisoner's starting item.
 	if stock.has("tool") or stock.has("shovel"):
 		stock.start_tool = stock.get("tool","shovel" if stock.get("shovel",false) else "spoon")
@@ -255,7 +260,6 @@ func punish(p,reason:String):
 	s.wanted = false
 	s.erase("fence_wanted")
 	s.fence = {}
-	s.rescued = false
 	s.heat = 0.0
 	s.dirt = 0
 	s.drunk = 0.0

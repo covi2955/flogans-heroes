@@ -16,7 +16,7 @@ var local := false
 var state := {
 	"name":"", "drunk":0.0, "jail":0.0, "duty":0.0, "present":false,
 	"busy":0.0, "hands":["spoon",""], "alarm":0.0, "talk":0.0, "seen":false,
-	"play_slot":-1, "tune":0, "fence":{}, "brace":0.0, "heat":0.0, "rescued":false, "dirt":0, "excavation":{},
+	"play_slot":-1, "tune":0, "fence":{}, "brace":0.0, "heat":0.0, "dirt":0, "excavation":{},
 	"ladder":Vector3i.ZERO, "ladder_exit":Vector3.ZERO, "ladder_hold":false, "peeking":false,
 	"exposure":0.0, "task":"", "finish":0.0,
 	"emote":"", "emote_time":0.0, "noticed":false,
@@ -77,8 +77,6 @@ func walk(dt:float,predict:bool=false):
 	var wobble = state.drunk / 45.0
 	wish = wish.rotated(Vector3.UP,wobble * sin(Time.get_ticks_msec() * 0.004) * 0.72)
 	var speed = 2.1 if sneak else (6.5 if run else 4.25)
-	if state.rescued:
-		speed *= 0.78
 	if state.dirt >= 5:
 		speed *= 0.8
 	velocity.x = wish.x * speed
@@ -135,4 +133,4 @@ func render(dt:float,interpolate:bool,beat:=0.0):
 	tag.modulate.a = 1.0-state.fade
 	tag.outline_modulate.a = 1.0-state.fade
 	tag.visible = not state.peeking
-	tag.text = ("♪ " if state.talk > 0 or state.play_slot>=0 else "") + state.name + ("  + POW" if state.rescued else "")
+	tag.text = ("♪ " if state.talk > 0 or state.play_slot>=0 else "") + state.name

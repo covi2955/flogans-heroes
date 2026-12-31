@@ -307,7 +307,7 @@ void fragment() {
 		["01   /   TWO HANDS","LMB uses the left item. RMB uses the right.\nQ drops left. E drops right. F picks up or interacts.\nWASD moves. Shift runs. Ctrl sneaks. Space jumps."],
 		["02   /   DIG & HIDE","Hold the tool button to dig. T braces. B fits a door.\nR grabs a ladder. W / S climbs. F peeks or opens.\nC picks a disguise. U fits it. F closes the hatch."],
 		["03   /   WORK UNDERGROUND","F for planks at bunks and scrap outside barracks.\nH builds a bench for 3 wood in a braced room.\nClick kits to install. F opens the station."],
-		["04   /   GO NORTH","F takes rations in the mess or ammo in the bunker.\nClick loot at the west store. 6 buys a component.\nCarry the airman past town. The spy buys intel."],
+		["04   /   GO NORTH","F takes rations in the mess or ammo in the bunker.\nClick loot at the west store. 6 buys a component.\nThe spy buys intel at the blue mailbox northwest."],
 		["05   /   STAY IN LINE","Roll call at 09:00 and 18:00 or on high suspicion.\nReach the yard circle or patrols hunt for tunnels.\nKeep out of sight. Drop suspect items if challenged."],
 		["06   /   PLAY INNOCENT","9 draws a bone. 0 draws a drink. Click to use.\nZ acts casual. X whistles. F bribes guards.\nG scatters soil. Hold V for voice. Esc if trapped."]]
 	controls_page = _book_page("THE FIELD BOOK","Mouse wheel    /    Recipes & supplies    ›",entries)
@@ -460,8 +460,6 @@ func update(dt,p):
 	items.add_theme_font_size_override("font_size",clampi(605/widest,12,16))
 	var heading = ["N","NE","E","SE","S","SW","W","NW"][posmod(roundi(-p.yaw/(PI/4)),8)]
 	compass.text = "%s   /   %s   /   %s"%[heading,"%.0f m down"%(-p.position.y) if p.position.y < -1 else ("Camp" if game.inside(p.position) else "Country"),"MIC" if game.comms.speaking else str(game.players.size())+" POW"]
-	if b.rescues>0:
-		compass.text += "   /   %d safe" % b.rescues
 	event.text = ""
 	if s.jail>0:
 		var seconds = ceili(s.jail)
@@ -470,8 +468,6 @@ func update(dt,p):
 		event.text = "%s   %s\n%s"%[c.phase,str(ceili(c.wait))+"s" if c.wait>0 else "", "Accounted for" if s.present else "Yard circle   •   %dm"%p.position.length()]
 	elif s.duty>0:
 		event.text = "EXTRA DUTY   /   Office NE   •   %ds"%ceili(s.duty)
-	elif s.rescued:
-		event.text = "AIRMAN ABOARD   /   Head north   •   %dm"%p.position.distance_to(Vector3(0,0,-48))
 	elif s.drunk>0:
 		event.text = "HICCUPS   /   %ds"%ceili(s.drunk)
 	var warning = game.search.raid_warning()

@@ -914,17 +914,6 @@ func _yard() -> void:
 	_box(signpost, UP * 0.77, Vector3(0.16, 1.62, 0.16), BEAM)
 	_plaque(signpost, UP * 1.45 + OUT * 0.1, "ROLL CALL", 0.229, RED)
 	_solid(signpost, UP * 0.77, Vector3(0.19, 1.53, 0.19))
-	var cot := _group(self, Vector3(-4.63, 0, 8), PI * 0.5)
-	_table(cot, Vector3.ZERO, 2.28, 1.16)
-	_box(cot, UP * 1.01, Vector3(2.17, 0.18, 1.1), CANVAS)
-	_box(cot, Vector3(0.38, 1.09, 0), Vector3(1.42, 0.18, 1.13), RED)
-	_box(cot, Vector3(-0.79, 1.16, 0), Vector3(0.47, 0.23, 0.87), Color.WHITE)
-	_box(cot, UP * 2.63, Vector3(2.89, 0.12, 2.05), GREEN)
-	for dx in [-1.25, 1.25]:
-		for dz in [-0.86, 0.86]:
-			_box(cot, Vector3(dx, 1.31, dz), Vector3(0.09, 2.62, 0.09), BEAM)
-	_plaque(cot, Vector3(0, 2.4, 1), "EVACUATION", 0.28, RED)
-	_register("rescue", "rescue", Vector3(-4.5, 1.2, 8), "Stranded airman")
 	for side in [-1, 1]:
 		var bench_id := "bench_%d" % side
 		var bench := _destructible(bench_id, "bench", "Yard bench", Vector3(8.34 * side, 0, -3.48), Vector3(2.46, 1, 0.69), 3)
@@ -1075,17 +1064,3 @@ func _village() -> void:
 		_fir(house, Vector3(side * 7.6, 0, 2.14), 9.6)
 		_fir(house, Vector3(side * 8.9, 0, -2.36), 6.6)
 	_flags(Vector3(-3.06, 3.4, -31.5), Vector3(3.06, 3.4, -31.5))
-	_register("escape", "escape", Vector3(0, 1, -48), "Resistance pickup")
-	var gate := _group(self, Vector3(0, 0, -48))
-	_plaque(gate, UP * 3.05, "SAFE PASSAGE", 0.41, GREEN)
-	for side in [-1, 1]:
-		_box(gate, Vector3(1.94 * side, 1.64, 0), Vector3(0.29, 3.28, 0.29), BEAM)
-		_solid(gate, Vector3(1.94 * side, 1.64, 0), Vector3(0.29, 3.28, 0.29))
-		_lamp(gate, Vector3(1.94 * side, 3.41, 0))
-		for i in 4:
-			var x: float = side * (i * 2.17 + 2.02)
-			_box(gate, Vector3(x, 0.58, 0), Vector3(0.2, 1.16, 0.2), PLANK)
-			for y in [0.38, 0.87]:
-				_box(gate, Vector3(x + side * 1.08, y, 0), Vector3(2.18, 0.19, 0.18), LIGHT)
-		_solid(gate, Vector3(side * 6.28, 0.55, 0), Vector3(8.58, 1.1, 0.23))
-		_crate(gate, Vector3(side * 3.1, 0, 0.76), GREEN)

@@ -21,7 +21,7 @@ func build(camp: Node3D) -> void:
 	_trash()
 	for side in [-1, 1]:
 		var suffix := "_west" if side < 0 else ""
-		# Raised beds behind the shops leave the road to Safe Passage clear.
+		# Raised beds behind the shops leave the north road clear.
 		_field(Vector3(6 * side, 0, -45), "wheat", suffix)
 		_field(Vector3(10.5 * side, 0, -45), "potatoes", suffix)
 		_tree(Vector3(15 * side, 0, -45), "fruit_farm" + suffix)
