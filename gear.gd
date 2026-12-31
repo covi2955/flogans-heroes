@@ -2,6 +2,8 @@ extends RefCounted
 ## Flat-shaded models batched to one mesh per moving joint.
 ## Units are meters. Front is -Z. Loft sections are (elevation, width, depth, z shift).
 
+const Instruments = preload("res://instrument_models.gd")
+
 var _parts := {}
 var _first_person := false
 static var _paint: StandardMaterial3D
@@ -83,11 +85,19 @@ func parcel(holder: Node3D, center: Vector3) -> void:
 		block(holder,tag+Vector3(0.014,0.011,0.004*side),Vector3(0.031,0.029,0.005),Color("b9352c"))
 
 
+func perform(holder: Node3D, item: String) -> void:
+	Instruments.build(self,holder,item,true,_first_person)
+
+
 func equipment(holder: Node3D, what: String) -> void:
 	const WOOD := Color("ad6034")
 	const IRON := Color("8692a4")
 	const BONE := Color("fff0c6")
 	match what:
+		"harmonica", "guitar", "violin", "accordion", "snare":
+			Instruments.build(self,holder,what,false,_first_person)
+		"musicbench":
+			_workshop_kit(holder,Color("b44261"),Vector3(0.36,0.185,0.174))
 		"file","dossier":
 			var large := what=="dossier"
 			var tint := Color("ba422f") if large else Color("dfa457")

@@ -1,6 +1,6 @@
 # Flogan’s Heroes
 
-Fox Hearth Games • Camp 47 • 0.1.10 playtest • 1–6 players
+Fox Hearth Games • Camp 47 • 0.1.11 playtest • 1–6 players
 
 You’re an Allied prisoner in a fictional wartime camp. Keep your cover, run a basement business, rescue airmen and smuggle secrets to the Allies. This is a persistent sandbox. There are no story episodes or final victory screen in this build.
 
@@ -89,6 +89,7 @@ Each production station starts manual. Press **H** for a workbench or **J** for 
 | Brick press | 2 wood + 2 scrap | 1 · $20 | 1 soil → 2 bricks in 12 seconds |
 | Still | 3 wood + 3 scrap | 2 · $26 | 1 ingredient → 1 drink in 25 seconds |
 | Toy workshop | 4 wood + 4 scrap | 3 · $32 | 1 wood → 1 toy in 20 seconds |
+| Instrument workshop | 3 wood + 2 scrap | — | One instrument in 12 seconds |
 | Gun press | 8 scrap | — | 4 scrap → 1 pop gun in 18 seconds |
 | Spa | 4 wood + 1 scrap | — | F starts a 10-second soak |
 | Bone press | 2 wood + 2 scrap | — | 1 food → 1 bone in 6 seconds |
@@ -224,9 +225,28 @@ During a search, camp patrols look farther and are more likely to notice disguis
 - Once spotted, the guard heads down the ladder and blows a whistle twice. Watch the countdown. You have until the guard climbs out to get clear or close off the rest of your base. Covering that entrance or bribing the guard is too late.
 - Face an adjacent tunnel and press B to fit a closed camouflaged bulkhead for two planks. Press B from either side to open or close it for free. Keep the doorway clear. A closed hatch protects a vertical connection.
 - Demolition follows every connected passage and open ladder. A closed bulkhead or covered hatch blocks that route, but a loop around it can still expose your workshop. Braces protect against foot traffic only. Every reachable cell, loose item, machine, unfinished batch and adjoining door is lost. Anyone caught inside faces punishment. Shared inventory and rooms isolated from the raid survive.
-- Earlier camp saves still load. Old plank covers become the first disguise tier. Everyone in a co-op session needs 0.1.10.
+- Earlier camp saves still load. Old plank covers become the first disguise tier. Everyone in a co-op session needs 0.1.11.
 
-## Music
+## Camp band
+
+Face the general store counter in the west of the village. **M** toggles the instrument catalogue. Use **1–5** with a free hand to buy an instrument. To build your own, make a music bench kit at the workbench and assemble it in a braced room. The instrument workshop uses the same input, output, manual work and gear upgrade controls as other workshops.
+
+| Key | Instrument | Price | Workshop recipe |
+| --- | --- | --- | --- |
+| 1 | Harmonica | $10 | 1 scrap |
+| 2 | Guitar | $20 | 2 wood + 1 scrap |
+| 3 | Violin | $24 | 2 wood + 2 scrap |
+| 4 | Accordion | $32 | 1 wood + 3 scrap |
+| 5 | Snare drum | $16 | 1 wood + 1 scrap |
+
+- Hold **LMB** or **RMB** for the hand carrying the instrument. Release to stop. Move around with friends or drop the instrument with Q or E to share it. At a bin the same click stores it.
+- When nobody is playing, **N** cycles through *Boots on Backwards* (march), *Seconds for Soup* (waltz) and *The Missing Sock* (two-step). Whoever plays first sets the tune for the whole session. The other parts join in time and keep going until the last musician stops. Two players on the same instrument share an audio part.
+- Instruments have **0% base suspicion**. A guard can still spot contraband in your other hand or recognize a prisoner in a restricted area. Playing is fine even when there’s nobody around to listen.
+- A casual patrol within 13 m on the same beat with a clear view will walk over, face the nearest musician and clap. Each nearby musician narrows the guard’s view and reduces sight range and hand recognition by a little more. With one to six performers, the total reduction is 10%, 17%, 23%, 28%, 32% or 35%. Try playing on one side of the yard while a friend lifts the fence behind the guard.
+- Guards can still catch you up close. Dogs, alerted guards, searches and roll call take priority. Playing underground won’t draw guards through the ceiling.
+- Music fades with distance. The Esc music slider adjusts the band and background music locally. Lowering your volume has no effect on the guard simulation.
+
+## Background music
 
 Click Load Music at the title screen to choose a local MP3 up to 48 MB. The game stores the selected music locally between launches. It does not upload it or share it with peers. Alternatively place Mind-the-Floor.mp3 beside the executable. Music plays more quietly underground and during speech. Use the Esc slider to adjust it.
 
@@ -234,12 +254,14 @@ Click Load Music at the title screen to choose a local MP3 up to 48 MB. The game
 
 Open project.godot in Godot 4.8 with the Compatibility renderer. Simulation, terrain edits, time, patrols, purchases and enforcement run on the host. Clients predict local walking and interpolate remote poses. ENet uses reliable control and terrain data plus separate compressed snapshots for the camp and factory, input and proximity voice channels. This is a friends-only playtest.
 
+The host sends just the tune, its starting time and the performing hands. Each client plays the original arrangements from the bundled Ogg Vorbis tracks. To rebuild these loops, run `python3 tools/arrange.py` with NumPy, SciPy, FFmpeg, libfluidsynth and the TimGM6mb General MIDI soundfont installed. Set `GM_BANK` to override its path. The instrument bank is used only during rendering. Players need no audio tools or downloads.
+
 Use an isolated data directory to keep playtest saves separate from personal camps. On Linux run the following checks from the project folder.
 
 ```bash
 export XDG_DATA_HOME="$(mktemp -d)"
 godot --headless --editor --import
-for test in terrain_test tests/{fence,new_camp,digging,economy,hands,perception,harvest_map,workshops,dizzy,drive,automation,factory_view,factory_ui,security,kennel,watchlight,camp,escape,bulkhead,raids,ladder,disguises,concealment,ball,intelligence,stealth,search_party,opportunities}
+for test in terrain_test tests/{band,instrument_pose,instrument_shop,fence,new_camp,digging,economy,hands,perception,harvest_map,workshops,dizzy,drive,automation,factory_view,factory_ui,security,kennel,watchlight,camp,escape,bulkhead,raids,ladder,disguises,concealment,ball,intelligence,stealth,search_party,opportunities}
 do
     godot --headless -s "$test.gd" || exit 1
 done
@@ -250,6 +272,7 @@ bash tests/network_fence.sh
 bash tests/network_intel.sh
 bash tests/network_intel.sh economy
 bash tests/network_intel.sh workshops
+bash tests/network_intel.sh band
 bash tests/network_security.sh
 ```
 

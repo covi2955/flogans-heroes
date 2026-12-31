@@ -15,6 +15,8 @@ var remaining: Label
 var slots := []
 var card: Panel
 var heading: Label
+var page_hint: Label
+var music_page := false
 var balance: Label
 var rows := []
 var footer: Label
@@ -34,10 +36,11 @@ func setup(owner):
 	var caption = ui.panel(ring,-42,84,164,31,ui.SLATE)
 	remaining = ui.label(caption,"",0,0,164,31,16,ui.PAPER,true,1)
 	card = ui.panel(ui.hud,21,155,438,300,Color("102a35f5"))
-	heading = ui.label(card,"",17,9,408,34,20,ui.GOLD,true)
+	heading = ui.label(card,"",17,9,218,34,20,ui.GOLD,true)
+	page_hint = ui.label(card,"",238,9,182,34,16,ui.MINT,true,2)
 	balance = ui.label(card,"",18,42,408,24,15,ui.PAPER)
 	ui.panel(card,17,75,404,2,Color("42616b"))
-	for i in economy.GOODS.size():
+	for i in maxi(economy.GOODS.size(),economy.INSTRUMENTS.size()):
 		var y:int = 83+30*i
 		rows.append({
 			"key":ui.label(card,"",18,y,26,27,16,ui.MINT,true),
@@ -63,6 +66,8 @@ func _slot(slot:int,p,focus:String,kind:String):
 		action = "Connect" if p.state.has("wiring") else "Fit / link"
 	elif ui.game.workshops.accepts(kind,item):
 		action = "Store" if kind=="bin" else "Load"
+	elif item in economy.INSTRUMENTS:
+		action = "Hold to play"
 	elif item in ui.game.digging.TOOLS:
 		action = "Hold %ss" % str(ui.game.digging.STATS[item].seconds)
 	elif item in inv.PACKETS:
@@ -100,8 +105,11 @@ func update(p,focus:String,show_hatch:bool):
 			_slot(slot,p,focus,kind)
 	var digging:bool = not s.excavation.is_empty()
 	var lifting:bool = not s.fence.is_empty()
+	if focus!="shop":
+		music_page = false
 	ring.visible = active and (digging or lifting)
 	if ring.visible and lifting:
+		card.hide()
 		var move:Dictionary = s.fence
 		ring.fraction = move.lift
 		ring.queue_redraw()
@@ -128,9 +136,11 @@ func update(p,focus:String,show_hatch:bool):
 	var shop := focus=="shop"
 	card.visible = active and not digging and not pickup and not show_hatch and shop and s.task=="" and s.emote==""
 	if card.visible:
-		for row in rows:
-			for node in row.values():
-				node.hide()
+		_catalogue(p)
+
+func toggle_catalogue(p):
+	if card.visible:
+		music_page = not music_page
 		_catalogue(p)
 
 func _row(i:int,key:String,title:String,cost:String,tint:Color):
@@ -143,19 +153,25 @@ func _row(i:int,key:String,title:String,cost:String,tint:Color):
 		node.show()
 
 func _finish(count:int,line:String):
+	for i in range(count,rows.size()):
+		for node in rows[i].values():
+			node.hide()
 	footer.position.y = 89+30*count
 	footer.text = line
 	card.size.y = footer.position.y+38
 
 func _catalogue(p):
 	var b = ui.game.stock
-	heading.text = "GENERAL STORE"
-	balance.text = ("Buy   /   $%d available" % b.cash)
+	heading.text = "INSTRUMENTS" if music_page else "GENERAL STORE"
+	page_hint.text = "M   General store" if music_page else "M   Instruments"
+	var buy := "Buy with 1–%d"%economy.INSTRUMENTS.size() if music_page else "Buy"
+	balance.text = "%s   /   $%d available"%[buy,b.cash]
 	var count := 0
-	for item in economy.GOODS:
-		if not economy.GOODS[item].has("cash"):
+	var page:Dictionary = economy.INSTRUMENTS if music_page else economy.GOODS
+	for item in page:
+		var spec:Dictionary = page[item]
+		if not spec.has("cash"):
 			continue
-		var spec = economy.GOODS[item]
 		var cost:String = "$%d" % spec.cash
 		var blocked:String = economy.blocked(p,item)
 		var tint:Color = ui.MINT if b.cash>=spec.cash else ui.HOT
@@ -163,9 +179,9 @@ func _catalogue(p):
 			if blocked=="Shovel first":
 				cost = blocked
 			tint = ui.GOLD
-		_row(count,str(spec.key),spec.title,cost,tint)
+		_row(count,str(spec.key),spec.get("title",economy.cargo_title(item)),cost,tint)
 		count += 1
-	var message := "Click a held item to sell it here."
+	var message := "Hold LMB or RMB to play   /   0% base risk" if music_page else "Click trade goods in hand to sell them here."
 	if ui.game.inventory.free_slot(p)<0:
-		message = "Hands full   /   Click to sell or Q and E to drop."
+		message = "Hands full   /   Q drops left, E drops right."
 	_finish(count,message)

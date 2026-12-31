@@ -4,6 +4,7 @@ extends RefCounted
 const CARD := Color("203e49")
 const ROW := Color("315563")
 const BLUE := Color("99dcff")
+const HEADING_SIZE := 29
 var ui
 var game
 var shop
@@ -32,7 +33,7 @@ func setup(owner):
 	layer = ui.layer()
 	layer.hide()
 	panel = ui.panel(layer,-541,-230,1082,536,Color("102a35fc"),0.5,0.5)
-	heading = ui.label(panel,"",24,11,362,45,29,ui.PAPER,true)
+	heading = ui.label(panel,"",24,11,362,45,HEADING_SIZE,ui.PAPER,true)
 	badge = ui.label(panel,"",395,13,518,40,18,ui.MINT,true,2)
 	_button(panel,"F   Close",932,15,126,36,close,ui.PAPER)
 	subtitle = ui.label(panel,"",26,54,1030,26,16,ui.GOLD)
@@ -328,7 +329,12 @@ func update(p):
 	ui.dot.hide()
 	ui.prompt.text = ""
 	ui.hint.text = ""
-	heading.text = shop.STATIONS[job.kind].title.to_upper()
+	var title:String = shop.STATIONS[job.kind].title.to_upper()
+	if title!=heading.text:
+		heading.text = title
+		var font := heading.get_theme_font("font")
+		var width := font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,HEADING_SIZE).x
+		heading.add_theme_font_size_override("font_size",floori(HEADING_SIZE*minf(1.0,heading.size.x/width)))
 	var tint:Color = ui.HOT if job.get("overloaded",false) else ui.MINT
 	badge.add_theme_color_override("font_color",tint)
 	power.add_theme_color_override("font_color",tint)

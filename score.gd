@@ -41,7 +41,7 @@ func _process(dt):
 		return
 	var target = linear_to_db(maxf(0.0001,gain))-5
 	if game.active:
-		target -= 6
+		target -= 6+game.band_audio.audible*22.0
 		if game.me.position.y < -1:
 			target -= 3
 		if game.comms.speaking or game.players.values().any(func(p): return p.state.talk>0):

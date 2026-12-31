@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 suite=${1:-intel}
-case "$suite" in intel|economy|workshops) ;; *) exit 2 ;; esac
+case "$suite" in intel|economy|workshops|band) ;; *) exit 2 ;; esac
 port=$((30000 + RANDOM))
 pids=()
 

@@ -4,6 +4,8 @@ extends RefCounted
 const Gear = preload("res://gear.gd")
 const NAMES := {
 	"wrench":"Wrench", "boiler":"Boiler kit",
+	"musicbench":"Music bench kit", "harmonica":"Harmonica", "guitar":"Guitar",
+	"violin":"Violin", "accordion":"Accordion", "snare":"Snare drum",
 	"spoon":"Spoon", "shovel":"Shovel", "pick":"Pick", "bone":"Bone", "bottle":"Bottle",
 	"file":"Office packet", "dossier":"Large packet", "rations":"Ration pack", "ammo":"Ammo box",
 	"press":"Brick press kit", "still":"Still kit", "mill":"Toy workshop kit",
@@ -14,6 +16,7 @@ const NAMES := {
 }
 const RISK := {
 	"wrench":30, "boiler":80,
+	"musicbench":50, "harmonica":0, "guitar":0, "violin":0, "accordion":0, "snare":0,
 	"spoon":0, "shovel":35, "pick":75, "bone":0, "bottle":15,
 	"file":15, "dossier":40, "rations":5, "ammo":50, "press":45, "still":60, "mill":85,
 	"gunpress":90, "bonepress":55, "chemist":70, "spa":80, "gun":95, "charge":85,
@@ -63,6 +66,8 @@ static func take(p,slot:int) -> String:
 		p.state.erase("wiring")
 	if p.state.excavation.get("slot",-1)==slot:
 		p.state.excavation = {}
+	if p.state.get("play_slot",-1)==slot:
+		p.state.play_slot = -1
 	return item
 
 func draw(id:int,p,item:String):
@@ -79,6 +84,7 @@ func restore(p,record:Dictionary):
 	s.merge(record.s,true)
 	s.fence = {}
 	s.excavation = {}
+	s.play_slot = -1
 	# Legacy camps could hold a packet AND cargo on top of a shared tool.
 	# Keep the two valuables on the courier and set overflow at their feet.
 	if not record.s.has("hands"):
@@ -188,12 +194,15 @@ func update_view():
 		gear.finish()
 		if entry.item=="gun":
 			holder.rotation.z = PI*0.5
+		elif entry.item in ["guitar","violin"]:
+			holder.rotation.x = PI*0.5
 		elif entry.item in ["wrench","pick","shovel","spoon","bone","file","dossier","wheat"]:
 			holder.rotation.x = -PI*0.5
 		# Align even asymmetric held meshes with the floor after laying them down.
 		var bounds := AABB()
 		for part in holder.get_children():
 			if part is MeshInstance3D:
-				bounds = bounds.merge((holder.transform*part.transform)*part.get_aabb())
+				var piece:AABB = (holder.transform*part.transform)*part.get_aabb()
+				bounds = bounds.merge(piece) if bounds.has_volume() else piece
 		holder.position = Vector3(-bounds.get_center().x,0.015-bounds.position.y,-bounds.get_center().z)
 		_models[key] = model

@@ -23,6 +23,7 @@ var patrol = Patrol.new()
 var security = preload("res://security.gd").new(self)
 var inventory = preload("res://inventory.gd").new(self)
 var economy = preload("res://economy.gd").new(self)
+var band = preload("res://band.gd").new(self)
 var fence = preload("res://fence.gd").new(self)
 var digging = preload("res://digging.gd").new(self)
 var tunnels = preload("res://tunnels.gd").new()
@@ -76,6 +77,7 @@ func remove_pow(id:int):
 		var p = players[id]
 		if link.host:
 			workshops.stop(id)
+			band.stop(p)
 			# Even empty hands must remain empty on reconnect.
 			resume_state[p.state.name] = {"s":p.state,"pos":p.position}
 			tell.call_deferred(p.state.name + " clocked out.","ping")
@@ -176,6 +178,7 @@ func load_game():
 		stock.erase("tool")
 		stock.erase("shovel")
 	clock = saved.clock
+	clock.erase("band")
 	machines = saved.jobs
 	workshops.restore()
 	drive.links = saved.get("links",[])
@@ -228,6 +231,8 @@ func sound_alarm():
 
 func roll_call():
 	clock.phase = "ROLL CALL"
+	for g in patrol.guards:
+		band.leave(g)
 	clock.wait = 40.0
 	for p in players.values():
 		p.state.present = false
@@ -238,6 +243,7 @@ func punish(p,reason:String):
 	if s.jail>0 or s.capture>0:
 		return
 	stock.caught += 1
+	band.stop(p)
 	workshops.stop(players.find_key(p))
 	s.erase("wiring")
 	intel.cancel(p)
@@ -408,6 +414,7 @@ func simulate(dt:float):
 	for p in players.values():
 		_tick_pow(p,dt)
 		feet.append(p.position)
+	band.trim()
 	balls.tick(dt)
 	patrol.tick(dt)
 	search.tick(dt)

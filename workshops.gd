@@ -9,6 +9,7 @@ const STATIONS := {
 	"still":{"title":"Still","time":25},
 	"gunpress":{"title":"Gun press","time":18,"scrap":4},
 	"bonepress":{"title":"Bone press","time":6},
+	"musicbench":{"title":"Instrument workshop","time":12},
 	"chemist":{"title":"Chemist station","time":12},
 	"spa":{"title":"Spa","time":10},
 	"bin":{"title":"Storage bin"},
@@ -42,6 +43,8 @@ func _init(camp):
 	_add("press","goods",{"dirt":1},"goods",2)
 	_add("mill","toys",{"wood":1},"toys")
 	_add("gunpress","gun",{"scrap":STATIONS.gunpress.scrap},"gun")
+	for instrument in Catalog.INSTRUMENTS:
+		_add("musicbench",instrument,Catalog.INSTRUMENTS[instrument].cost,instrument)
 	for ingredient in BREWS:
 		_add("still",ingredient,{ingredient:1},BREWS[ingredient])
 	for food in FOOD:

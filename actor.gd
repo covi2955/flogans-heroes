@@ -3,6 +3,7 @@ extends Node3D
 ## Each wrist has an independent prop and animation. Only changed props rebuild.
 
 const Gear = preload("res://gear.gd")
+const InstrumentPose = preload("res://instrument_pose.gd")
 ## Compress the view model around the optical center to fit within the player capsule.
 const VIEW_SCALE := 0.4
 const THIGH := 0.315
@@ -53,6 +54,7 @@ var _fade_paint: StandardMaterial3D
 var _fade_amount := 0.0
 var _offhand: Node3D
 var _emoting := false
+var _instrument: InstrumentPose
 
 func build(kind: String, variant: int) -> void:
 	_kind = kind
@@ -305,6 +307,10 @@ func _view_hand(slot: int, swing: float, step: float, sway: float) -> void:
 	grip.rotation = Vector3(pitch-swing*0.52, 0, -swing*0.27)
 
 func _animate(dt: float, speed: float, shocked: bool, drunk: float, left: String, right: String, active: int) -> void:
+	if _instrument and _instrument.visible:
+		_instrument.hide()
+		_left_grip.show()
+		_grip.show()
 	if _emoting:
 		# Normal locomotion only drives the hinge axes of these joints.
 		_emoting = false
@@ -373,6 +379,58 @@ func _animate(dt: float, speed: float, shocked: bool, drunk: float, left: String
 
 func carry_palm(slot := 1) -> Node3D:
 	return _palms[slot]
+
+## Override both wrists after normal locomotion. The instrument is attached
+## to the torso, so neither the bow nor a strum can drag it out of place.
+func play_pose(item: String, beat: float) -> void:
+	if item == "" or _kind not in ["pow", "hands"]:
+		return
+	var view := _kind == "hands"
+	if not _instrument or _instrument.item != item:
+		if _instrument:
+			_instrument.free()
+		_instrument = InstrumentPose.new()
+		var mount := self if view else _body
+		mount.add_child(_instrument)
+		_instrument.build(_mesh, item, view)
+		if _fade_amount > 0:
+			for part in _instrument.find_children("Facets","MeshInstance3D",true,false):
+				part.material_override = _fade_paint
+	_instrument.show()
+	_left_grip.hide()
+	_grip.hide()
+	if view:
+		_instrument.play(beat, Vector3.ZERO)
+		_instrument.transform = _instrument.transform.scaled(Vector3.ONE * VIEW_SCALE)
+		for i in 2:
+			var hand := _body if i else _offhand
+			var side := 2*i-1
+			hand.position = _instrument.transform * _instrument.wrists[i]
+			hand.basis = Basis.from_euler(Vector3(-0.14,side * 0.34,0.08*side)).scaled_local(
+				Vector3(side,1,1) * 0.46 * VIEW_SCALE)
+	else:
+		_emoting = true
+		_body.rotation.z += sin(PI * beat) * 0.047
+		_head.rotation = Vector3(-0.11 - cos(TAU * beat)*0.06,0.0,-0.052*sin(PI * beat))
+		_instrument.play(beat, _head.transform * _mouth.position)
+		for i in 2:
+			_reach(i, _instrument.transform * _instrument.wrists[i], Vector3(2*i-1,-1,0.25))
+			_palms[i].basis *= _instrument.palms[i]
+
+## Touch palms exactly on the shared beat and spread the fingers between hits.
+func clap_pose(beat: float) -> void:
+	if _kind != "guard":
+		return
+	_emoting = true
+	var open := absf(sin(PI * beat))
+	_body.rotation.z += sin(PI * beat) * 0.075
+	_head.rotation.x += 0.05 - cos(TAU * beat) * 0.12
+	_mouth.scale.y = 0.18 + 0.16 * open
+	for i in 2:
+		var side := 2*i-1
+		var point := Vector3(side * (0.065 + 0.285 * open),0.435 - 0.072*open,-0.347)
+		_reach(i, point, Vector3(side,-1,0.3))
+		_palms[i].basis *= Basis.from_euler(Vector3(PI+0.30,-side * PI/2,0.0))
 
 # Apply after animate(). Derive the gesture from replicated elapsed time so
 # the first-person view and a teammate's view agree even on a late join.

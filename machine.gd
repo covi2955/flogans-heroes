@@ -12,6 +12,7 @@ const RED := Color("ce4930")
 const GREEN := Color("358878")
 const BLUE := Color("377cbe")
 const BRASS := Color("ffc151")
+const BURGUNDY := Color("b44261")
 const COPPER := Color("d67632")
 const PLANK := Color("bd713b")
 const WALNUT := Color("744539")
@@ -54,6 +55,7 @@ func build(station: String) -> void:
 		"press": _press()
 		"still": _still()
 		"mill": _mill()
+		"musicbench": _musicbench()
 		"gunpress": _gunpress()
 		"spa": _spa()
 		"bonepress": _bonepress()
@@ -120,6 +122,9 @@ func animate(dt: float, working: bool) -> void:
 			_wheel.rotation.z = 0.84 - (1.37 + sin(3.0 * _phase) * 0.24 if working else 0.0)
 			_tool.visible = working
 			_tool.position.y = 0.992 - 0.219 * pow(_phase / TAU, 2)
+		"musicbench":
+			_tool.rotation.z = 0.57 * sin(_phase)
+			_wheel.rotation.z = _phase
 		"mill":
 			_wheel.rotation.z = -_phase
 			_tool.position.x = sin(_phase) * 0.182
@@ -165,7 +170,7 @@ func _pipe(start: Vector3, end: Vector3, width: float, color: Color) -> void:
 
 func _stand() -> void:
 	var color := {"press": GREEN, "mill": WALNUT, "chemist": Color("765394"),
-		"gunpress": RED, "bonepress": COPPER}.get(kind, STEEL) as Color
+		"gunpress": RED, "bonepress": COPPER, "musicbench": BURGUNDY}.get(kind, STEEL) as Color
 	for x in [-0.49, 0.49]:
 		for z in [-0.223, 0.223]:
 			_mesh.block(self, Vector3(x, 0.19, z), Vector3(0.109, 0.38, 0.108), color)
@@ -292,6 +297,41 @@ func _still() -> void:
 	_mesh.loft(self, Vector3(0.336, 0.47, 0), [Vector4(0, 0.18, 0.18, 0), Vector4(0.18, 0.18, 0.18, 0),
 		Vector4(0.22, 0.087, 0.087, 0), Vector4(0.31, 0.087, 0.087, 0)], GREEN, 12)
 	_drum(self, Vector3(0.336, 0.567, 0), 0.186, 0.097, CREAM)
+
+
+func _musicbench() -> void:
+	# A sample guitar hangs beside a winding reel and a ticking metronome.
+	_mesh.block(self,Vector3(0,0.938,-0.177),Vector3(1.104,0.937,0.079),WALNUT)
+	_mesh.block(self,Vector3(0,0.938,-0.132),Vector3(1.048,0.881,0.021),BURGUNDY)
+	for x in [-0.537,0.537]:
+		_mesh.block(self,Vector3(x,0.941,-0.153),Vector3(0.078,0.942,0.112),PLANK)
+	_mesh.block(self,Vector3(0,1.414,-0.149),Vector3(1.202,0.068,0.129),PLANK)
+	var guitar := _joint("Guitar",Vector3(-0.292,0.737,0.018))
+	guitar.rotation = Vector3(0,PI,-PI/2)
+	_mesh.perform(guitar,"guitar")
+	for x in [-0.342,-0.242]:
+		_drum(self,Vector3(x,1.331,-0.042),0.035,0.196,BRASS,FRONT)
+	# Spool of wire with a crank and contrasting rim.
+	_wheel = _joint("Winder",Vector3(0.304,1.17,-0.032))
+	_drum(_wheel,Vector3.ZERO,0.25,0.164,COPPER,FRONT)
+	for z in [-0.077,0.077]:
+		_drum(_wheel,FRONT*z,0.31,0.022,INK,FRONT)
+	for i in 6:
+		_drum(_wheel,Vector3(0,0.097,0.09).rotated(FRONT,i*TAU/6),0.046,0.017,PLANK,FRONT)
+	_drum(_wheel,FRONT*0.102,0.084,0.044,BRASS,FRONT)
+	_mesh.block(_wheel,Vector3(0.062,0,0.119),Vector3(0.152,0.034,0.026),BRASS)
+	_drum(_wheel,Vector3(0.12,0,0.172),0.054,0.099,CREAM,FRONT)
+	var base := Vector3(0.293,0.47,0.147)
+	_mesh.loft(self,base,[Vector4(0,0.366,0.211,0),Vector4(0.073,0.366,0.211,0),
+		Vector4(0.467,0.102,0.211,0)],WALNUT,4)
+	_mesh.block(self,base+UP*0.03,Vector3(0.379,0.044,0.216),BRASS)
+	_mesh.block(self,base+Vector3(0,0.285,0.11),Vector3(0.081,0.332,0.012),CREAM)
+	for i in 9:
+		_mesh.block(self,base+Vector3(0,0.143+i*0.035,0.12),Vector3(0.068,0.011,0.009),INK)
+	_tool = _joint("Metronome",base+Vector3(0,0.095,0.127))
+	_mesh.block(_tool,UP*0.205,Vector3(0.022,0.41,0.017),BRASS)
+	_mesh.block(_tool,UP*0.282,Vector3(0.076,0.067,0.042),RED)
+	_drum(_tool,Vector3.ZERO,0.064,0.034,INK,FRONT)
 
 
 func _mill() -> void:

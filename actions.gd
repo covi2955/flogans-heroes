@@ -362,6 +362,8 @@ func _hand(id:int,p,slot:int):
 		workshops.wrench(id,p)
 	elif workshops.accepts(job.get("kind",""),item):
 		workshops.use(id,p,job,slot)
+	elif item in economy.INSTRUMENTS:
+		band.play(p,slot)
 	elif item in digging.TOOLS:
 		digging.start(id,p,slot)
 	elif item in RECIPES:
@@ -413,7 +415,10 @@ func act(id:int,key:String):
 		workshops.stop(id)
 		return
 	if key in ["left_stop","right_stop","dig_stop"]:
-		if key=="dig_stop" or s.excavation.get("slot",-1)==(0 if key=="left_stop" else 1):
+		var slot := 0 if key=="left_stop" else 1
+		if key=="dig_stop" or s.play_slot==slot:
+			band.stop(p)
+		if key=="dig_stop" or s.excavation.get("slot",-1)==slot:
 			s.excavation = {}
 		return
 	if s.capture>0:
@@ -422,6 +427,11 @@ func act(id:int,key:String):
 		if key in ["left","ball"]:
 			balls.act(p)
 		return
+	if key=="next_tune":
+		band.select(p)
+		return
+	if key not in ["jump","drop_left","drop_right"]:
+		band.stop(p)
 	if workshops.handles(key):
 		if not p.ladder.active() and s.task=="" and s.excavation.is_empty():
 			Casual.stop(p)
@@ -431,6 +441,7 @@ func act(id:int,key:String):
 	if key in ["drop_left","drop_right"]:
 		Casual.stop(p)
 		inventory.drop(id,p,0 if key=="drop_left" else 1)
+		band.trim()
 		return
 	if s.busy>0:
 		return

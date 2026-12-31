@@ -2,6 +2,7 @@ extends RefCounted
 ## Host-only hand recognition. First sight earns one glance, then an independent
 ## glance per interval while the guard still sees the same prisoner. Breaking
 ## line of sight resets scrutiny. Never use the local player's camera or lamp.
+const Band = preload("res://band.gd")
 enum Result { NONE, GLIMPSE, HALT, RECOGNIZED }
 const GLANCE_SECONDS := 1.25
 const HALT_SECONDS := 1.8
@@ -88,7 +89,7 @@ func observe(g,p,level:int) -> int:
 		return Result.NONE
 	memory.next = elapsed+GLANCE_SECONDS
 	var watch:float = elapsed-memory.first
-	var view := clarity(g,p)
+	var view := clarity(g,p)*Band.attention(g)
 	var probability := chance(risk,view,level,watch)
 	var distance:float = g.pos.distance_to(p.position)
 	var close_check:bool = g.inspection==p.state.name and distance<=2.5

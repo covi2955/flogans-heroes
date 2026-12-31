@@ -13,6 +13,15 @@ const PRICES := {
 	"rations":10,"ammo":20,"gun":55,"sugar":35,
 	"nutjuice":8,"beer":14,"wine":20,"moonshine":26,"rum":80
 }
+# The shop and instrument workshop share a catalogue. Only the kit is made
+# at an ordinary workbench.
+const INSTRUMENTS := {
+	"harmonica":{"key":1,"cash":10,"cost":{"scrap":1}},
+	"guitar":{"key":2,"cash":20,"cost":{"wood":2,"scrap":1}},
+	"violin":{"key":3,"cash":24,"cost":{"wood":2,"scrap":2}},
+	"accordion":{"key":4,"cash":32,"cost":{"wood":1,"scrap":3}},
+	"snare":{"key":5,"cash":16,"cost":{"wood":1,"scrap":1}}
+}
 const GOODS := {
 	"wrench":{"title":"Wrench","wood":0,"scrap":2},
 	"press":{"key":1,"title":"Brick press kit","cash":20,"wood":2,"scrap":2},
@@ -24,6 +33,7 @@ const GOODS := {
 	"gunpress":{"title":"Gun press kit","wood":0,"scrap":8},
 	"spa":{"title":"Spa kit","wood":4,"scrap":1},
 	"bonepress":{"title":"Bone press kit","wood":2,"scrap":2},
+	"musicbench":{"title":"Music bench kit","wood":3,"scrap":2},
 	"pick":{"key":8,"title":"Pick","cash":40,"wood":2,"scrap":4},
 	"chemist":{"title":"Chemist kit","wood":2,"scrap":2,"components":1},
 	"boiler":{"title":"Boiler kit","wood":0,"scrap":6,"components":2},
@@ -112,10 +122,11 @@ func sell(id:int,p,slot:int):
 func at_bench(p) -> bool:
 	return game.workshops.current(p).get("kind","")=="bench"
 
-static func shortcut(focus:String,number:int) -> String:
+static func shortcut(focus:String,number:int,music_page:=false) -> String:
 	if focus=="shop":
-		for item in GOODS:
-			if GOODS[item].has("cash") and str(GOODS[item].key)==str(number):
+		var page:Dictionary = INSTRUMENTS if music_page else GOODS
+		for item in page:
+			if page[item].has("cash") and str(page[item].key)==str(number):
 				return "shop_"+item
 	return ""
 
@@ -127,12 +138,13 @@ func blocked(p,item:String) -> String:
 	return ""
 
 func order(id:int,p,source:String,item:String):
-	if source!="shop" or game.focus(p)!="shop" or not GOODS.get(item,{}).has("cash"):
+	var cost:Dictionary = INSTRUMENTS.get(item,GOODS.get(item,{}))
+	if source!="shop" or game.focus(p)!="shop" or not cost.has("cash"):
 		return
-	var cost = GOODS[item]
+	var title:String = cost.get("title",cargo_title(item))
 	var problem := blocked(p,item)
 	if problem!="":
-		game.tell("%s   /   %s" % [cost.title,problem],"error",id)
+		game.tell("%s   /   %s" % [title,problem],"error",id)
 		return
 	var stock = game.stock
 	if stock.cash<cost.cash:
@@ -141,7 +153,7 @@ func order(id:int,p,source:String,item:String):
 	stock.cash -= cost.cash
 	if item=="wood":
 		stock.wood += 5
-		game.tell(cost.title+" added to shared stock.","coin")
+		game.tell(title+" added to shared stock.","coin")
 		return
 	var slot:int = game.inventory.free_slot(p)
 	game.inventory.give(p,item,slot)
@@ -152,7 +164,9 @@ func order(id:int,p,source:String,item:String):
 		hint += " in a braced room under camp"
 	if item=="component":
 		hint = "Bring 2 for a boiler or radio, 1 for a chemist kit"
-	game.tell(cost.title+" ready. "+hint+".","coin",id)
+	if item in INSTRUMENTS:
+		hint = "Hold "+game.inventory.button(slot)+" to play along"
+	game.tell(title+" ready. "+hint+".","coin",id)
 
 func assemble(id:int,p,kind:String,slot:int=-1):
 	var cell:Vector3i = game.terrain.cell_at(p.position)

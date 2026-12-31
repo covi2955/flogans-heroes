@@ -1,6 +1,7 @@
 extends RefCounted
 ## Patrols run on the host. Routes share the camp collision layout, but
 ## each guard remembers his own bribe, current investigation and search path.
+const Band = preload("res://band.gd")
 const FX = preload("res://guard_effects.gd")
 const STUN_TIME := 12.0
 const GUN_RANGE := 13.0
@@ -91,6 +92,7 @@ func restore(saved:Array):
 			if entry.dog and not saved[i].has("duty"):
 				# Older saves had one free-roaming dog. Keep any bone timer.
 				Kennel.settle(entry,Kennel.DOG_SLOTS.find(i))
+		Band.leave(entry)
 		entry.inspection = ""
 		guards[i].clear()
 		guards[i].merge(entry)
@@ -128,6 +130,7 @@ static func unconscious(g) -> bool:
 	return g.get("dizzy",0.0)>0.0
 
 func _knock_down(g):
+	Band.leave(g)
 	_end_chase(g)
 	dismiss(g)
 	g.bribe = 0.0
@@ -269,15 +272,24 @@ func render_effects(dt:float):
 		fx.pose(game.guard_models[i],guards[i],dt,STUN_TIME)
 	fx.render(game,dt)
 
+# Music narrows the same field of view for prisoners, theft, damage and shafts.
+# Close witnesses can still see someone beside them, even outside the cone.
+func _in_view(g,delta:Vector3,distance:float,check_close:bool) -> bool:
+	var focus := Band.attention(g)
+	var reach := minf(distance,maxf(2.0,distance*focus))
+	if delta.length()>reach:
+		return false
+	if g.dog or (check_close and delta.length()<=2.0):
+		return true
+	var facing := Vector3.FORWARD.rotated(Vector3.UP,g.yaw)
+	return delta.normalized().dot(facing)>=0.43+0.5*(1.0-focus)
+
 func visible(g, pos:Vector3, distance:float, on_ground:=false) -> bool:
 	if g.get("duty","escort")!="escort":
 		return false
 	if unconscious(g) or g.bribe > 0 or pos.y < -0.7 or g.pos.y < -0.1:
 		return false
-	var diff = pos - g.pos
-	if diff.length() > distance:
-		return false
-	if not g.dog and diff.length() > 2.0 and diff.normalized().dot(Vector3.FORWARD.rotated(Vector3.UP,g.yaw)) < 0.43:
+	if not _in_view(g,pos-g.pos,distance,true):
 		return false
 	var up = Vector3.UP * (0.58 if g.dog else 1.48)
 	return game.clear_line(g.pos + up,pos + (Vector3.UP*0.12 if on_ground else up))
@@ -301,6 +313,7 @@ func investigate(g,pos:Vector3,serious:=false):
 		return
 	if serious and not g.dog and level(g)<Level.ALERT:
 		game.security.alert()
+	Band.leave(g)
 	g.inspection = ""
 	g.checking = serious
 	g.alert = 14.0
@@ -373,6 +386,7 @@ func _accuse(g,p,fence_alert:=false):
 	if g.chase!="" or g.phase!="":
 		return
 	g.inspection = ""
+	Band.leave(g)
 	g.fence_chase = p.state.get("fence_wanted",false)
 	g.chase = "startle"
 	g.suspect = p.state.name
@@ -453,6 +467,7 @@ func crime(p, amount:float):
 		if g.chase=="" and visible(g,p.position,7 if g.dog else 12):
 			if not g.dog and level(g)<Level.ALERT:
 				game.security.alert()
+			Band.leave(g)
 			g.shock = 2.2
 			g.checking = true
 			g.interest = p.position
@@ -633,6 +648,7 @@ func _inspect_shafts(g):
 	game.sound_alarm()
 	g.inspection = ""
 	g.shaft = nearest
+	Band.leave(g)
 	g.phase = "approach"
 	g.pause = 0.0
 	g.repath = 0.0
@@ -734,7 +750,7 @@ func _check_damage(g):
 			continue
 		var pos:Vector3 = game.world.props[id].pos
 		var delta:Vector3 = pos-g.pos
-		if delta.length()>7 or delta.normalized().dot(Vector3.FORWARD.rotated(Vector3.UP,g.yaw))<0.43:
+		if not _in_view(g,delta,7.0,false):
 			continue
 		if game.world.can_reach(id,g.pos+Vector3.UP*1.48):
 			seen[id] = game.damage[id]
@@ -818,6 +834,9 @@ func tick(dt:float):
 		var g = guards[i]
 		for key in ["shock","alert","bribe","pause","repath","sniff","bounce"]:
 			g[key] = maxf(0,g[key] - dt)
+		var listening := false
+		if not g.dog:
+			listening = game.band.listen(i,dt)
 		if recovering(g,dt):
 			continue
 		if g.dog and g.bribe>0:
@@ -843,7 +862,7 @@ func tick(dt:float):
 				continue
 		elif g.fetching:
 			Kennel.fetch(self,i,dt)
-		else:
+		elif not listening:
 			_advance(i,dt)
 		if not inspect or g.bribe > 0:
 			continue

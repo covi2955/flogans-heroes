@@ -17,6 +17,7 @@ var book
 var controls_page:Control
 var recipes_page:Control
 var factory_page:Control
+var band_page
 var security_page:Control
 var security_title: Label
 var security_marks := []
@@ -311,8 +312,10 @@ void fragment() {
 		["06   /   PLAY INNOCENT","9 draws a bone. 0 draws a drink. Click to use.\nZ acts casual. X whistles. F bribes guards.\nG scatters soil. Hold V for voice. Esc if trapped."]]
 	controls_page = _book_page("THE FIELD BOOK","Mouse wheel    /    Recipes & supplies    ›",entries)
 	recipes_page = _book_page("RECIPES & SUPPLIES","Mouse wheel    /    Automation    ›",_recipes())
-	factory_page = _book_page("AUTOMATION","Mouse wheel    /    Camp security    ›",_factory_guide())
+	factory_page = _book_page("AUTOMATION","Mouse wheel    /    Camp band    ›",_factory_guide())
 	security_page = _book_page("CAMP SECURITY","Mouse wheel    /    Controls    ›",_security_guide())
+	band_page = _book_page("CAMP BAND","Mouse wheel    /    Camp security    ›",_band_guide())
+	band_page.hide()
 	security_page.hide()
 	factory_page.hide()
 	recipes_page.hide()
@@ -334,6 +337,15 @@ func _book_page(title:String,next:String,entries:Array) -> Control:
 		label(page,entries[i][0],x,y,484,25,17,MINT,true)
 		label(page,entries[i][1],x,y+28,485,80,16)
 	return page
+
+func _band_guide() -> Array:
+	return [
+		["01   /   SHOP IN TOWN","Face the west store counter. M opens instruments.\nUse 1–5 to buy. Leave one hand free.\nAll five instruments have zero base risk."],
+		["02   /   MAKE YOUR OWN","Make a music bench kit at a workbench.\nInstall it in a braced tunnel. F opens the recipes.\nLoad materials and hold Space or hook up power."],
+		["03   /   STRIKE UP","N picks a tune while the camp is quiet. Hold the\nmouse button for the hand with your instrument.\nRelease to stop. Q or E drops it for a friend."],
+		["04   /   PLAY TOGETHER","The first musician sets the tune for the whole camp.\nJoin at any time. Your part comes in on the beat.\nThe last player to stop ends the tune."],
+		["05   /   DRAW A CROWD","Play where a passing guard can hear and see you.\nHe walks over and claps. More players nearby\nmake it easier for a friend to slip past."],
+		["06   /   KEEP A LOOKOUT","Music narrows a guard’s view. He can still catch\nyou up close. Dogs and guards already on alert\nwon’t join in. Roll call ends the distraction."]]
 
 func _recipes() -> Array:
 	var prices = game.economy.PRICES
@@ -374,7 +386,7 @@ func _watch_status(p):
 	spotlight.visible = mode=="game" and p.state.jail<=0 and p.state.capture<=0 and game.night() and game.world.in_spotlight(p.position+Vector3.UP*(0.74 if p.sneak else 0.96))
 
 func turn_page(direction:=1):
-	var pages := [controls_page,recipes_page,factory_page,security_page]
+	var pages := [controls_page,recipes_page,factory_page,band_page,security_page]
 	var current := pages.find_custom(func(page): return page.visible)
 	pages[current].hide()
 	pages[posmod(current+direction,pages.size())].show()
@@ -429,6 +441,7 @@ func update(dt,p):
 		recipes_page.hide()
 		factory_page.hide()
 		security_page.hide()
+		band_page.hide()
 	_watch_status(p)
 	feed_timer -= dt
 	feed.visible = feed_timer>0
@@ -482,7 +495,7 @@ func update(dt,p):
 		var panel:Dictionary = game.fence.target(p)
 		if not panel.is_empty():
 			prompt.text = panel.get("problem","Hold F   Lift fence and slip under")
-	if prompt.text=="" and b.dug==0 and not s.wanted and game.inventory.packet(p)=="" and s.emote=="":
+	if prompt.text=="" and b.dug==0 and not game.band.has_instrument(p) and not s.wanted and game.inventory.packet(p)=="" and s.emote=="":
 		prompt.text = "Find planks in the supply chest or take one from a bed."
 	if below and not cell.is_empty():
 		var dest = game.dig_target(p)
@@ -527,7 +540,26 @@ func update(dt,p):
 	if book.visible:
 		prompt.text = ""
 		hint.text = "Release Tab to close   •   The camp clock keeps running"
+	if not show_hatch and not station and job.get("kind","")!="bin":
+		_music_hint(p)
 	economy_ui.update(p,focus,show_hatch)
 	factory_ui.update(p)
 	feed.offset_top = 665 if mode=="station" else 125
 	feed.offset_bottom = feed.offset_top+34
+
+func _music_hint(p):
+	var s = p.state
+	if mode!="game" or book.visible or intel_ui.brief.visible or emote_menu.visible:
+		return
+	if s.task!="" or s.emote!="" or not s.excavation.is_empty() or not s.fence.is_empty():
+		return
+	if not p.ladder.active() and game.band.has_instrument(p):
+		var song:Dictionary = game.band.song(p)
+		var button:String = game.inventory.button(0 if s.hands[0] in game.economy.INSTRUMENTS else 1)
+		if s.play_slot>=0:
+			prompt.text = "♪    %s    /    %s" % [song.title,game.inventory.NAMES[s.hands[s.play_slot]]]
+			hint.text = "Release %s to stop    •    Friends can join in" % game.inventory.button(s.play_slot)
+		elif game.clock.has("band"):
+			hint.text = "♪    %s     /     Hold %s to join" % [song.title,button]
+		else:
+			hint.text = "♪    %s     /     N   Change tune     •     Hold %s to play" % [song.title,button]

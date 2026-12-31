@@ -3,7 +3,7 @@ extends "res://actions.gd"
 const Actor = preload("res://actor.gd")
 const Machine = preload("res://machine.gd")
 const KEYS = {
-	KEY_Q:"drop_left",KEY_E:"drop_right",KEY_F:"use",KEY_X:"whistle",KEY_G:"scatter",
+	KEY_N:"next_tune",KEY_Q:"drop_left",KEY_E:"drop_right",KEY_F:"use",KEY_X:"whistle",KEY_G:"scatter",
 	KEY_U:"cover",KEY_C:"cycle_cover",KEY_9:"draw_bone",KEY_0:"draw_bottle",
 	KEY_R:"climb",KEY_SPACE:"jump",KEY_1:"press",KEY_2:"still",KEY_3:"mill",
 	KEY_J:"bin",KEY_Y:"wire_kind",KEY_K:"wire_cancel",
@@ -12,6 +12,7 @@ const KEYS = {
 var factory_view = preload("res://factory_view.gd").new(self)
 var ui = preload("res://ui.gd").new()
 var music = preload("res://score.gd").new()
+var band_audio = preload("res://band_audio.gd").new()
 var sounds = preload("res://sounds.gd").new()
 var comms = preload("res://comms.gd").new()
 var cam = Camera3D.new()
@@ -49,6 +50,7 @@ func _ready():
 	add_child(search)
 	add_child(sounds)
 	add_child(music)
+	add_child(band_audio)
 	add_child(comms)
 	_lighting()
 	add_child(cam)
@@ -299,6 +301,9 @@ func _input(event):
 			if index>=0 and index<Casual.OPTIONS.size():
 				link.act("emote_"+Casual.OPTIONS[index])
 			return
+		if event.pressed and event.physical_keycode==KEY_M and ui.economy_ui.card.visible:
+			ui.economy_ui.toggle_catalogue(me)
+			return
 		if event.pressed and KEYS.has(event.physical_keycode):
 			me.yaw = yaw
 			me.tilt = tilt
@@ -310,9 +315,11 @@ func _input(event):
 				return
 			if number in range(1,10):
 				var what := focus(me)
-				var order:String = economy.shortcut(what,number)
+				var order:String = economy.shortcut(what,number,ui.economy_ui.music_page)
 				if order!="":
 					key = order
+				elif ui.economy_ui.music_page and what=="shop":
+					return
 				elif key=="bottle" and what=="mess":
 					key = "spare_spoon"
 			link.act(key)
@@ -344,6 +351,7 @@ func _process(dt):
 			backdrop[1].animate(dt,0,false,0,false,"plank")
 			backdrop[2].animate(dt,0,false,0,false,"bone")
 		return
+	band_audio.update(dt)
 	if ui.mode=="pause" and not link.online:
 		return
 	_light_time(daylight())
@@ -351,7 +359,7 @@ func _process(dt):
 		world.update_lights(clock.elapsed,night())
 	_sync_guard_models()
 	for p in players.values():
-		p.render(dt,not link.host)
+		p.render(dt,not link.host,band_audio.beat)
 	for i in guard_models.size():
 		var g = patrol.guards[i]
 		var actor = guard_models[i]
@@ -367,6 +375,8 @@ func _process(dt):
 			var status:String = patrol.TITLES[level]
 			if g.dog:
 				status = {"kennel":"KENNEL","fetch":"WAITING","escort":"ON DUTY","return":"RETURNING"}.get(g.get("duty",""),status)
+			elif g.has("musicians"):
+				status = "DISTRACTED %d%%" % roundi(100*(1.0-band.attention(g)))
 			elif g.get("fetching",false):
 				status = "FETCHING DOG"
 			badge.text = g.label+"  /  "+("BRIBED" if g.bribe>0 else status)
@@ -379,6 +389,8 @@ func _process(dt):
 				actor.raid_pose("whistle",0.5*g.chase_time/patrol.WARNING_TIME)
 			else:
 				actor.raid_pose(g.phase,g.progress)
+				if g.get("clapping",false):
+					actor.clap_pose(band_audio.beat)
 	patrol.render_effects(dt)
 	tunnels.animate(dt)
 	fence.render(dt)
@@ -450,5 +462,7 @@ func _view(dt):
 		hands.fence_pose(s.fence.lift,s.fence.crossing)
 	else:
 		hands.animate_hands(dt,speed,wobble,s.hands,s.excavation.get("slot",-1),s.emote)
-	if s.emote!="":
+	if s.play_slot>=0:
+		hands.play_pose(s.hands[s.play_slot],band_audio.beat)
+	elif s.emote!="":
 		hands.emote_pose(s.emote,s.emote_time)
