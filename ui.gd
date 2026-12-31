@@ -237,6 +237,7 @@ func toggle_pause():
 	session_info()
 	if pause.visible:
 		game.link.act("dig_stop")
+		game.link.act("fence_stop")
 		game.comms.talk(false)
 
 func session_info():
@@ -358,7 +359,7 @@ func _security_guide() -> Array:
 	return [
 		["01   /   LOW PROFILE","Each camp starts with two guards, two towers and\none dog in the kennel. Bruno patrols the village.\nSuspicion fades. Security stays up across days."],
 		["02   /   RAISING SECURITY","An Alert adds one mark. A full alarm counts as two.\nSeveral witnesses to one incident count only once.\nRoutine roll calls are safe if everyone checks in."],
-		["03   /   REINFORCEMENTS","Medium at two marks. High at five. Each increase\nadds a guard, a watchtower and a kennel dog.\nTheir patrols cover more of the camp."],
+		["03   /   REINFORCEMENTS","Medium at two marks. High at five. Each increase\nadds a guard, a watchtower and a kennel dog.\nHold F between fence posts to slip under unseen."],
 		["04   /   NIGHT WATCH","Look for the sweeping light on the ground.\nA guard can recognize what you carry more easily\nin the beam. Use solid cover or wait for it to pass."],
 		["05   /   KENNEL","Alert guards call dogs out. At High security even a\nconcerned guard nearby can fetch one. Click a bone\nnear a dog to distract it and stop it sniffing."],
 		["06   /   MISSING AT ROLL CALL","If time runs out, add two marks for the first missing\nprisoner and one for each other no-show. The outside\nsearch party tracks escapees until all check in."]]
@@ -477,6 +478,10 @@ func update(dt,p):
 	var offer_bone:bool = game.search.nearby(p)
 	var station:bool = offer_bone or game.intel.at_radio(p)
 	var show_hatch = ladder!=Vector3i.ZERO and (game.use_hatch(p,ladder) or (prompt.text=="" and not station))
+	if focus=="" and not station and not show_hatch and s.task=="" and s.fence.is_empty():
+		var panel:Dictionary = game.fence.target(p)
+		if not panel.is_empty():
+			prompt.text = panel.get("problem","Hold F   Lift fence and slip under")
 	if prompt.text=="" and b.dug==0 and not s.wanted and game.inventory.packet(p)=="" and s.emote=="":
 		prompt.text = "Find planks in the supply chest or take one from a bed."
 	if below and not cell.is_empty():

@@ -308,6 +308,9 @@ func _animate(dt: float, speed: float, shocked: bool, drunk: float, left: String
 	if _emoting:
 		# Normal locomotion only drives the hinge axes of these joints.
 		_emoting = false
+		_body.position.z = 0.0
+		for leg in _legs:
+			leg.position.z = 0.0
 		for joints in [_legs, _boots, _elbows, _palms]:
 			for joint in joints:
 				joint.rotation = Vector3.ZERO
@@ -448,6 +451,50 @@ func _view_emote(kind: String, sip: float, spread: float, lift: float, bob: floa
 func climb_pose(progress: float, up: bool) -> void:
 	if _kind == "pow":
 		_climb(progress,up)
+
+## Apply after the empty-handed animation. Use traversal progress so the
+## hands follow the same rail on the host, on guests and after a late join.
+func fence_pose(lift: float, crossing: float) -> void:
+	var grip := smoothstep(0.0,0.18,lift)
+	var duck := smoothstep(0.82,1.0,lift)
+	var stand := smoothstep(0.77,1.0,crossing)
+	var effort := sin(lift*TAU*6.0)*grip*(1.0-duck)
+	var weight := grip*(1.0-stand)
+	var step := sin(crossing*TAU*2.0)
+	if _kind == "hands":
+		var under := duck*(1.0-stand)
+		var reach := Vector3(0.186,lerpf(-0.235,0.165,lift)+0.009*effort,-0.405)
+		reach = reach.lerp(Vector3(0.248,-0.184+0.018*step,-0.353),under)
+		_body.position = _body.position.lerp(reach*VIEW_SCALE,weight)
+		_body.rotation = _body.rotation.lerp(Vector3(0.67*lift-0.21,0.17,-0.37),weight)
+		_offhand.transform = _body.transform.scaled(Vector3(-1,1,1))
+		_offhand.position.y -= 0.036*VIEW_SCALE*under*step
+		return
+	if _kind != "pow":
+		return
+	_emoting = true
+	# Squat, push the timber up, then sit back to tuck the head underneath.
+	var height := lerpf(0.32,0.605,lift)+0.009*effort
+	var crouch := lerpf(height,0.31+0.022*step*step,smoothstep(0.82,0.92,lift))
+	_body.position.y = lerpf(_body.position.y,crouch,weight)
+	_body.position.z = (0.28*sin(duck*PI)+0.21*duck)*weight
+	var pitch := lerpf(-0.218,-0.94,duck)
+	_body.rotation = Vector3(pitch,0.0,0.035*step)*weight
+	_head.rotation = Vector3(-pitch-0.12,0.14*sin(PI*lift*2.0),-0.046*step)*weight
+	var to_torso := _body.transform.affine_inverse()
+	for i in 2:
+		var side := 2*i-1
+		_legs[i].position.z = _body.position.z
+		var stride := fposmod(crossing*2.0+0.5*i,1.0)
+		var planted := stride<=0.5
+		var forward := 0.2-0.8*stride if planted else 0.8*stride-0.6
+		var rise := 0.0 if planted else -0.09*sin(stride*TAU)
+		_pose_leg(i,_body.position.z+forward*duck,rise,-rise*2.0,weight)
+		var rail := Vector3(side*0.38,lerpf(0.45,1.34,lift),-0.537)
+		var tuck := Vector3(side*0.4,0.52+0.07*side*step,-0.52)
+		var rest := Vector3(side*0.37,0.16,0.0)
+		var target := to_torso*rail.lerp(tuck,duck)
+		_reach(i,rest.lerp(target,weight),Vector3(side,-1,0.4))
 
 # Compatibility mode does not support per-instance transparency. Give each
 # fading prisoner a temporary material, leaving every other actor opaque.

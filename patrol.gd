@@ -43,7 +43,7 @@ const TITLES := ["CASUAL","CONCERNED","ALERT","ALARM"]
 const COLORS := [Color("86ead4"),Color("ffda64"),Color("ff993f"),Color("ff6249")]
 
 static func level(g) -> int:
-	if g.phase=="recover":
+	if g.phase=="recover" or (g.chase!="" and g.get("fence_chase",false)):
 		return Level.ALERT
 	if g.chase!="" or g.phase!="":
 		return Level.ALARM
@@ -317,6 +317,7 @@ func noise(pos:Vector3, radius:float):
 
 func _end_chase(g):
 	g.chase = ""
+	g.erase("fence_chase")
 	g.suspect = ""
 	g.chase_time = 0.0
 	g.speed = 0.0
@@ -338,15 +339,41 @@ func report(p,reason:String):
 		_accuse(nearest,p)
 	game.tell(reason,"whistle")
 
-func _accuse(g,p):
+func spot_lift(p,point:Vector3) -> bool:
+	var seen := false
+	for watcher in guards:
+		# The sentry can see the outside face of the north fence from
+		# the road. Normal patrol boundaries must not hide that last metre.
+		if watcher.phase!="" or not visible(watcher,point,7.0 if watcher.dog else 12.0):
+			continue
+		var guard:Dictionary = watcher
+		if watcher.dog:
+			if watcher.handler<0:
+				continue
+			guard = guards[watcher.handler]
+			if guard.bribe>0 or unconscious(guard) or guard.phase!="":
+				continue
+			game.tell(watcher.label+" barked at the fence!","bark")
+		p.state.seen = true
+		seen = true
+		if guard.chase=="":
+			_accuse(guard,p,true)
+	return seen
+
+func _accuse(g,p,fence_alert:=false):
 	if unconscious(g) or p.state.jail>0 or p.state.capture>0 or g.dog or g.bribe>0:
 		return
-	if not p.state.wanted:
+	if fence_alert and not p.state.wanted:
+		game.security.alert()
+		p.state.fence_wanted = true
+	elif not fence_alert and (not p.state.wanted or p.state.has("fence_wanted")):
+		p.state.erase("fence_wanted")
 		game.sound_alarm()
 	p.state.wanted = true
 	if g.chase!="" or g.phase!="":
 		return
 	g.inspection = ""
+	g.fence_chase = p.state.get("fence_wanted",false)
 	g.chase = "startle"
 	g.suspect = p.state.name
 	g.chase_time = 0.0
@@ -355,7 +382,8 @@ func _accuse(g,p):
 	g.shock = STARTLE_TIME + WARNING_TIME
 	g.repath = 0.0
 	g.interest = p.position
-	game.tell("%s spotted %s!" % [g.label,g.suspect],"boing")
+	var line := "%s caught %s lifting the fence!" if g.fence_chase else "%s spotted %s!"
+	game.tell(line % [g.label,g.suspect],"boing")
 
 func _chase(i:int,dt:float,inspect:bool):
 	var g = guards[i]
@@ -384,7 +412,8 @@ func _chase(i:int,dt:float,inspect:bool):
 		return
 	# Follow the target across the yard. Below ground the last surface
 	# position is all a guard knows. Investigate an entrance by sight.
-	if p.position.y >= -0.55 and on_beat(g,p.position):
+	var same_side:bool = g.get("fence_chase",false) and game.inside(g.pos)==game.inside(p.position)
+	if p.position.y >= -0.55 and (on_beat(g,p.position) or same_side):
 		g.interest = Vector3(p.position.x,0,p.position.z)
 	elif inspect:
 		_inspect_shafts(g)
@@ -743,8 +772,9 @@ func _observe(g,p):
 	var s = p.state
 	s.seen = true
 	var distance:float = p.position.distance_to(g.pos)
-	if not g.dog and (s.wanted or game.office_restricted(p.position) or game.world.in_bunker(p.position)):
-		_accuse(g,p)
+	var restricted:bool = game.office_restricted(p.position) or game.world.in_bunker(p.position)
+	if not g.dog and (s.wanted or restricted):
+		_accuse(g,p,s.get("fence_wanted",false) and not restricted)
 		return
 	var curfew:bool = not g.village and game.night() and not game.in_barracks(p.position) and game.clock.phase=="FREE" and s.duty<=0
 	var obvious:bool = s.rescued or s.dirt>=5 or s.drunk>30 or curfew
@@ -818,7 +848,7 @@ func tick(dt:float):
 		if not inspect or g.bribe > 0:
 			continue
 		for p in game.players.values():
-			if p.state.jail>0 or p.state.capture>0 or p.state.peeking or not on_beat(g,p.position):
+			if p.state.jail>0 or p.state.capture>0 or p.state.peeking or not p.state.fence.is_empty() or not on_beat(g,p.position):
 				continue
 			var reach = (5.0 if g.dog else 11.0) * (0.65 if p.sneak else 1.0)
 			if not visible(g,p.position,reach):

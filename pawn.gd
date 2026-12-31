@@ -16,7 +16,7 @@ var local := false
 var state := {
 	"name":"", "drunk":0.0, "jail":0.0, "duty":0.0, "present":false,
 	"busy":0.0, "hands":["spoon",""], "alarm":0.0, "talk":0.0, "seen":false,
-	"brace":0.0, "heat":0.0, "rescued":false, "dirt":0, "excavation":{},
+	"fence":{}, "brace":0.0, "heat":0.0, "rescued":false, "dirt":0, "excavation":{},
 	"ladder":Vector3i.ZERO, "ladder_exit":Vector3.ZERO, "ladder_hold":false, "peeking":false,
 	"exposure":0.0, "task":"", "finish":0.0,
 	"emote":"", "emote_time":0.0, "noticed":false,
@@ -49,6 +49,7 @@ func build(id:int, label:String, mine:bool):
 
 func warp(pos:Vector3,keep_state:=false):
 	if not keep_state:
+		state.fence = {}
 		ladder.reset()
 	position = pos
 	target = pos
@@ -58,6 +59,13 @@ func warp(pos:Vector3,keep_state:=false):
 
 func walk(dt:float,predict:bool=false):
 	input_age += dt
+	if not state.fence.is_empty():
+		# Local prediction must not collide with the closed fence while the
+		# host is carrying the pawn through it.
+		if predict:
+			position = position.lerp(target,minf(dt*24.0,1.0))
+		velocity = Vector3.ZERO
+		return
 	if state.capture>0:
 		velocity = Vector3.ZERO
 		return
@@ -88,7 +96,7 @@ func sync_pose(pos:Vector3,angle:float,v:Vector3):
 		warp(pos,true)
 	if local:
 		correction = pos - position
-		if not ladder.active():
+		if not ladder.active() and state.fence.is_empty():
 			correction.y = 0
 			if absf(pos.y-position.y) > 0.45:
 				position.y = pos.y
@@ -105,9 +113,16 @@ func render(dt:float,interpolate:bool):
 	if interpolate:
 		position = position.lerp(target, minf(dt * 17,1))
 	var facing = -PI/2 if ladder.active() and not state.peeking else yaw
+	if not state.fence.is_empty():
+		var dir:Vector3 = state.fence.direction
+		facing = atan2(-dir.x,-dir.z)
 	model.rotation.y = lerp_angle(model.rotation.y,facing,minf(dt * 20,1))
 	model.scale.y = 0.77 if sneak and state.emote=="" and not ladder.active() else 1.0
-	if ladder.active():
+	if not state.fence.is_empty():
+		model.scale.y = 1.0
+		model.animate_hands(dt,0,0.0,["",""],-1,"")
+		model.fence_pose(state.fence.lift,state.fence.crossing)
+	elif ladder.active():
 		model.animate(dt,velocity.length(),false,state.drunk/45.0,false,"")
 	else:
 		model.animate_hands(dt,velocity.length(),state.drunk/45.0,state.hands,state.excavation.get("slot",-1),state.emote)

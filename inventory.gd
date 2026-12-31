@@ -77,6 +77,7 @@ func draw(id:int,p,item:String):
 func restore(p,record:Dictionary):
 	var s = p.state
 	s.merge(record.s,true)
+	s.fence = {}
 	s.excavation = {}
 	# Legacy camps could hold a packet AND cargo on top of a shared tool.
 	# Keep the two valuables on the courier and set overflow at their feet.

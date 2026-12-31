@@ -29,6 +29,7 @@ var jail := Vector3(12, 0.1, 9)
 var release_pos := Vector3(12, 0.1, 3)
 var _structures: Dictionary = {}
 var _towers: Dictionary = {}
+var _fence_panels: Dictionary = {}
 var _batches: Dictionary = {}
 var _meshes: Dictionary = {}
 var _random := RandomNumberGenerator.new()
@@ -119,21 +120,26 @@ func _line(n: Node3D, start: Vector3, end: Vector3, width: float, col: Color, de
 	_box(n, (start + end) * 0.5, Vector3(width, d.length(), depth if depth else width), col, Basis(Quaternion(UP, d.normalized())))
 
 
+func _make_batch(n: Node3D, kind: String) -> MultiMesh:
+	var records: Array = _batches[n][kind]
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = _meshes[kind]
+	mm.instance_count = records.size()
+	for i in records.size():
+		mm.set_instance_transform(i, records[i][0])
+		mm.set_instance_color(i, records[i][1])
+	var instance := MultiMeshInstance3D.new()
+	instance.multimesh = mm
+	n.add_child(instance)
+	return mm
+
+
 func _flush() -> void:
 	for n in _batches:
 		for kind in _batches[n]:
-			var records: Array = _batches[n][kind]
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.use_colors = true
-			mm.mesh = _meshes[kind]
-			mm.instance_count = records.size()
-			for i in records.size():
-				mm.set_instance_transform(i, records[i][0])
-				mm.set_instance_color(i, records[i][1])
-			var instance := MultiMeshInstance3D.new()
-			instance.multimesh = mm
-			n.add_child(instance)
+			_make_batch(n, kind)
 	_batches.clear()
 
 
@@ -237,17 +243,29 @@ func _fence() -> void:
 		var length := 48 if face % 2 == 0 else 36
 		var n := _group(self, Basis(UP, yaw) * OUT * (18 if length == 48 else 24), yaw)
 		_solid(n, UP * 1.45, Vector3(length + 0.2, 3.5, 0.3))
+		var panels: Dictionary[Vector3, int] = {}
 		for x in range(-length / 2, length / 2 + 1, 3):
 			_box(n, Vector3(x, 1.22, 0), Vector3(0.24, 2.52, 0.24), _shade(PLANK))
 			_box(n, Vector3(x, 2.5, 0), Vector3(0.28, 0.12, 0.28), BEAM)
 			if x == length / 2:
 				continue
+			var center := (n.transform * Vector3(x + 1.5, 0, 0)).snappedf(0.5)
+			if center.z != -18 or absf(center.x) >= 3.0:
+				panels[center] = _batches[n]["box"].size()
 			for y in [0.48, 1.16, 1.8]:
 				_box(n, Vector3(x + 1.5, y, 0.08), Vector3(3.01, 0.18, 0.12), _shade(LIGHT))
 			for y in [2.09, 2.3]:
 				_box(n, Vector3(x + 1.5, y, 0), Vector3(3, 0.031, 0.031), IRON)
 				for dx in [0.75, 2.25]:
 					_box(n, Vector3(x + dx, y, 0), Vector3(0.032, 0.18, 0.032), IRON, Basis(OUT, 0.48))
+		# Keep a single batch per wall. Remember the resting transforms so
+		# a late join, cancellation or repeated snapshot gives the same pose.
+		var mesh := _make_batch(n, "box")
+		var records: Array = _batches[n]["box"]
+		for center in panels:
+			var i := panels[center]
+			_fence_panels[center] = {"mesh":mesh, "first":i, "bottom":records[i][0], "middle":records[i+1][0]}
+		_batches.erase(n)
 	var gate := _group(self, Vector3(0, 0, -17.75))
 	for side in [-1, 1]:
 		for i in 8:
@@ -258,6 +276,21 @@ func _fence() -> void:
 	_box(gate, UP * 3.46, Vector3(7, 0.23, 0.23), BEAM)
 	_plaque(gate, Vector3(0, 3.46, 0.15), "CAMP   47", 0.55, GREEN)
 	_plaque(gate, Vector3(0, 1.31, 0.24), "NO EXIT", 0.27, RED)
+
+
+func set_fence_lift(center: Vector3, amount: float) -> void:
+	center.y = 0
+	var panel: Dictionary = _fence_panels.get(center.snappedf(0.5), {})
+	if panel.is_empty():
+		return
+	# The lower rail catches the middle one and stacks it under the fixed
+	# top rail. Collision stays solid for everyone outside the slip action.
+	var bottom: Transform3D = panel.bottom
+	var middle: Transform3D = panel.middle
+	bottom.origin.y = lerpf(bottom.origin.y, 1.37, clampf(amount, 0, 1))
+	middle.origin.y = maxf(middle.origin.y, bottom.origin.y + 0.215)
+	panel.mesh.set_instance_transform(panel.first, bottom)
+	panel.mesh.set_instance_transform(panel.first + 1, middle)
 
 
 func _lamp(n: Node3D, p: Vector3) -> void:

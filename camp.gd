@@ -280,8 +280,13 @@ func _input(event):
 			me.tilt = tilt
 			link.act(hand)
 	if event is InputEventKey and not event.echo:
+		if event.physical_keycode==KEY_F and not event.pressed:
+			link.act("fence_stop")
+			return
 		if event.physical_keycode==KEY_V and link.online:
 			comms.talk(event.pressed)
+		if not me.state.fence.is_empty():
+			return
 		if event.pressed and event.physical_keycode==KEY_Z and me.state.jail<=0:
 			if me.state.emote!="":
 				link.act("emote_stop")
@@ -376,6 +381,7 @@ func _process(dt):
 				actor.raid_pose(g.phase,g.progress)
 	patrol.render_effects(dt)
 	tunnels.animate(dt)
+	fence.render(dt)
 	_show_machines(dt)
 	factory_view.render(dt)
 	inventory.update_view()
@@ -431,11 +437,18 @@ func _view(dt):
 	var bob = -sin(PI*steps)*0.025 if speed>0.5 else 0.0
 	cam.position = me.position+Vector3.UP*((1.18 if me.sneak else 1.61)+bob+0.06*wobble*sin(t*4))
 	cam.position.y = me.ladder.camera_y(cam.position.y,dt)
+	if not s.fence.is_empty():
+		var crouch := smoothstep(0.0,0.32,s.fence.lift)*(1.0-smoothstep(0.78,1.0,s.fence.crossing))
+		cam.position.y = lerpf(cam.position.y,me.position.y+0.94,crouch)
 	cam.rotation = Vector3(tilt+0.07*wobble*sin(t*1.5),yaw+0.1*wobble*cos(t*1.7),0.15*wobble*sin(t*2.3))
 	lantern.light_energy = 1.45 if me.position.y< -0.8 else (0.42 if night() else 0.0)
 	if s.peeking:
 		lantern.light_energy = 0.0
 	hands.visible = s.jail<=0 and not me.ladder.active()
-	hands.animate_hands(dt,speed,wobble,s.hands,s.excavation.get("slot",-1),s.emote)
+	if not s.fence.is_empty():
+		hands.animate_hands(dt,0.0,0.0,["",""],-1,"")
+		hands.fence_pose(s.fence.lift,s.fence.crossing)
+	else:
+		hands.animate_hands(dt,speed,wobble,s.hands,s.excavation.get("slot",-1),s.emote)
 	if s.emote!="":
 		hands.emote_pose(s.emote,s.emote_time)

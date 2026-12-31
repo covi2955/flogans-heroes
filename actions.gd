@@ -404,6 +404,11 @@ func act(id:int,key:String):
 		return
 	var p = players[id]
 	var s = p.state
+	if key=="fence_stop":
+		fence.release(p)
+		return
+	if not s.fence.is_empty() and key!="surrender":
+		return
 	if key=="work_stop":
 		workshops.stop(id)
 		return
@@ -474,6 +479,8 @@ func act(id:int,key:String):
 				tell("Click the hand holding the packet to transmit.","ping",id)
 			elif not workshops.current(p).is_empty():
 				workshops.use(id,p,machines[here])
+			elif not fence.target(p).is_empty():
+				fence.start(id,p)
 			else:
 				_hatch(id,p,shaft(p),"use")
 		"left","right": _hand(id,p,0 if key=="left" else 1)

@@ -1,6 +1,6 @@
 # Flogan’s Heroes
 
-Fox Hearth Games • Camp 47 • 0.1.9 playtest • 1–6 players
+Fox Hearth Games • Camp 47 • 0.1.10 playtest • 1–6 players
 
 You’re an Allied prisoner in a fictional wartime camp. Keep your cover, run a basement business, rescue airmen and smuggle secrets to the Allies. This is a persistent sandbox. There are no story episodes or final victory screen in this build.
 
@@ -64,7 +64,13 @@ A glimpse makes the guard investigate. If they call **Halt! Show your hands!**, 
 
 Steal rations in the northwest mess hall ($10, restocks in 45 seconds) or ammunition inside the southern bunker ($20, restocks in 75 seconds). Guards who see you stealing give chase. Each package, kit or packet occupies a hand. Capture costs both held items.
 
-Tunnel north. The fence is at z = -18. Go at least one full voxel beyond it, aim up and dig an exit. A short route starting near the north side of camp leaves room in your pockets for the final shaft.
+**Slip under the fence.** Wait for the patrol to turn away. Stand close to the middle of a wooden panel, face it and hold **F** for 2.25 seconds. Release early to cancel. When the ring fills, you automatically duck and shuffle underneath for 1.2 seconds. You can look around while you lift. You keep both items and can come back the same way.
+
+The gate stays locked. Pick a panel with room on both sides. Friends can use adjacent panels at the same time. The rails drop back into place after each crossing. If you disconnect or reload during a lift, you resume on your starting side.
+
+Watch both sides until you're clear. A guard who spots the lift goes **Alert**, blows a whistle and gives chase. A dog on duty can tip off its handler. If a patrol catches you in the act from behind, you scramble back. A guard who spots you emerging can chase you on the far side. The lift alone costs one security mark when witnessed and doesn't call roll.
+
+**Dig a lasting route.** The north fence is at z = -18. Go at least one full voxel beyond it, aim up and dig an exit. A short route starting near the north side of camp leaves room in your pockets for the final shaft.
 
 - **West general store** — Look at the TRADE counter. Click the hand holding a sale item to sell it. The counter buys rations, ammunition, pop guns, raw sugar and all five still recipes. Selling takes priority over drinking or firing while the counter is targeted. F buys five planks for $6. Press 5 for a $3 drink or 6 for a $40 component. Each component takes one hand. This is the only place to get them.
 - **East export office** — F sells the camp’s bricks at $4 each and toys at $12 each.
@@ -218,7 +224,7 @@ During a search, camp patrols look farther and are more likely to notice disguis
 - Once spotted, the guard heads down the ladder and blows a whistle twice. Watch the countdown. You have until the guard climbs out to get clear or close off the rest of your base. Covering that entrance or bribing the guard is too late.
 - Face an adjacent tunnel and press B to fit a closed camouflaged bulkhead for two planks. Press B from either side to open or close it for free. Keep the doorway clear. A closed hatch protects a vertical connection.
 - Demolition follows every connected passage and open ladder. A closed bulkhead or covered hatch blocks that route, but a loop around it can still expose your workshop. Braces protect against foot traffic only. Every reachable cell, loose item, machine, unfinished batch and adjoining door is lost. Anyone caught inside faces punishment. Shared inventory and rooms isolated from the raid survive.
-- Earlier camp saves still load. Old plank covers become the first disguise tier. Everyone in a co-op session needs 0.1.9.
+- Earlier camp saves still load. Old plank covers become the first disguise tier. Everyone in a co-op session needs 0.1.10.
 
 ## Music
 
@@ -233,13 +239,14 @@ Use an isolated data directory to keep playtest saves separate from personal cam
 ```bash
 export XDG_DATA_HOME="$(mktemp -d)"
 godot --headless --editor --import
-for test in terrain_test tests/{new_camp,digging,economy,hands,perception,harvest_map,workshops,dizzy,drive,automation,factory_view,factory_ui,security,kennel,watchlight,camp,escape,bulkhead,raids,ladder,disguises,concealment,ball,intelligence,stealth,search_party,opportunities}
+for test in terrain_test tests/{fence,new_camp,digging,economy,hands,perception,harvest_map,workshops,dizzy,drive,automation,factory_view,factory_ui,security,kennel,watchlight,camp,escape,bulkhead,raids,ladder,disguises,concealment,ball,intelligence,stealth,search_party,opportunities}
 do
     godot --headless -s "$test.gd" || exit 1
 done
 bash tests/network.sh
 bash tests/network_raid.sh
 bash tests/network_chase.sh
+bash tests/network_fence.sh
 bash tests/network_intel.sh
 bash tests/network_intel.sh economy
 bash tests/network_intel.sh workshops

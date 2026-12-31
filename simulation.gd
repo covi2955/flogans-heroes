@@ -23,6 +23,7 @@ var patrol = Patrol.new()
 var security = preload("res://security.gd").new(self)
 var inventory = preload("res://inventory.gd").new(self)
 var economy = preload("res://economy.gd").new(self)
+var fence = preload("res://fence.gd").new(self)
 var digging = preload("res://digging.gd").new(self)
 var tunnels = preload("res://tunnels.gd").new()
 var world
@@ -59,7 +60,9 @@ func add_pow(id:int,label:String):
 	p.state.hands = [stock.start_tool,""]
 	if link.host and resume_state.has(label):
 		var record = resume_state[label]
-		p.warp(record.pos)
+		# A disconnected player cannot keep holding a panel or respawn
+		# inside its collider. Unfinished crossings resume on the approach.
+		p.warp(record.s.get("fence",{}).get("origin",record.pos))
 		inventory.restore(p,record)
 		p.state.erase("wiring")
 		intel.cancel(p)
@@ -120,8 +123,13 @@ func receive_state(data:Dictionary):
 		if not players.has(id):
 			add_pow(id,a[4].name)
 		var p = players[id]
+		var was_lifting:bool = not p.state.fence.is_empty()
 		p.state = a[4]
 		p.sneak = a[3]
+		# Ordinary small prediction errors can be smoothed by walking. The
+		# last crossing packet might be lost with a solid wall in the way.
+		if was_lifting and p.state.fence.is_empty():
+			p.warp(a[0],true)
 		p.sync_pose(a[0],a[1],a[2])
 
 func map_data():
@@ -239,6 +247,8 @@ func punish(p,reason:String):
 	s.excavation = {}
 	s.hands = ["",""]
 	s.wanted = false
+	s.erase("fence_wanted")
+	s.fence = {}
 	s.rescued = false
 	s.heat = 0.0
 	s.dirt = 0
@@ -324,6 +334,9 @@ func _tick_pow(p,dt:float):
 			sound_alarm()
 			s.heat = 80.0
 			tell("Someone skipped extra duty!","alarm")
+	if not s.fence.is_empty():
+		fence.tick(p,dt)
+		return
 	p.walk(dt)
 	digging.tick(p,dt)
 

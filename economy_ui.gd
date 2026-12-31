@@ -99,7 +99,19 @@ func update(p,focus:String,show_hatch:bool):
 		if active:
 			_slot(slot,p,focus,kind)
 	var digging:bool = not s.excavation.is_empty()
-	ring.visible = active and digging
+	var lifting:bool = not s.fence.is_empty()
+	ring.visible = active and (digging or lifting)
+	if ring.visible and lifting:
+		var move:Dictionary = s.fence
+		ring.fraction = move.lift
+		ring.queue_redraw()
+		remaining.text = "LIFT   /   %.1fs" % [(1.0-move.lift)*ui.game.fence.LIFT_SECONDS]
+		ui.prompt.text = "Hold F to lift   /   Release to cancel"
+		ui.hint.text = "Keep an eye on the patrols."
+		if move.lift>=1.0:
+			ring.hide()
+			ui.prompt.text = "Spotted! Back up!" if move.get("retreat",false) else "Slipping under…"
+		return
 	if ring.visible:
 		var dig = s.excavation
 		var seconds:float = ui.game.digging.STATS[dig.tool].seconds
