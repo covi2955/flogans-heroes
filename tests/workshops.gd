@@ -185,14 +185,30 @@ func production():
 	visit("chemist")
 	p.state.hands[0] = "nutjuice"
 	use("put_left")
-	check(p.state.hands==["nutjuice","bone"] and g.workshops.current(p).input.is_empty(),"soft drinks cannot make charges")
+	check(p.state.hands==["nutjuice","bone"] and g.workshops.current(p).input.is_empty(),"soft drinks cannot make clocks")
 	p.state.hands[0] = "wine"
 	use("left")
 	use("put_right")
 	use("recipe_wine")
 	check(p.state.hands==["",""] and p.state.drunk==0,"chemist loads both items without drinking")
 	finish("chemist","charge")
+	var lab:Dictionary = g.workshops.current(p)
+	use("recipe_demolition")
+	var scrap:int = g.stock.scrap
+	use("left")
+	use("load_scrap")
+	work(1)
+	check(lab.input=={"charge":1,"scrap":1} and lab.remaining==0,"load the clock instead of throwing it, then wait for enough scrap")
+	use("load_scrap")
+	finish("chemist","demolition")
+	check(lab.input.is_empty() and g.stock.scrap==scrap-2 and g.inventory.risk("demolition")>g.inventory.risk("charge"),"heavier bomb takes a clock and two scrap and attracts more attention")
+	g.inventory.give(p,"charge")
 	visit("gunpress")
+	var hud = g.ui.economy_ui.slots
+	check(hud[0].title.text=="Demo bomb" and hud[1].title.text=="Alarm clock" and hud[1].detail.text.begins_with("Throw"),"two distinct bomb types on the HUD")
+	use("left")
+	check(p.state.hands==["demolition","charge"] and g.clock.get("antics",[]).is_empty(),"clicking off target cannot throw the demo bomb")
+	g.inventory.take(p,1)
 	g.stock.scrap = 3
 	use("recipe_gun")
 	for i in 4:
@@ -204,7 +220,7 @@ func production():
 	use("load_scrap")
 	finish("gunpress","gun")
 	check(g.stock.scrap==4 and job.input.is_empty(),"four scrap once per gun")
-	check(p.state.hands==["charge","gun"],"collect both manufactured items")
+	check(p.state.hands==["demolition","gun"],"collect both manufactured items")
 	visit("spa")
 	p.state.heat = 70.0
 	p.state.drunk = 45.0
@@ -271,9 +287,19 @@ func persist():
 	check(g.machines[cells.still].remaining==15,"walking away pauses manual work")
 	visit("still")
 	use("work_start")
+	# A prior-version lab can have a paid clock batch still on the line.
+	var lab:Dictionary = g.machines[cells.chemist]
+	lab.recipe = "wine"
+	lab.product = "charge"
+	lab.amount = 1
+	lab.remaining = 3.0
+	lab.output = {"charge":1,"demolition":1}
 	g.save_game()
 	g.machines.clear()
 	check(g.load_game(),"resume batch from disk")
+	lab = g.machines[cells.chemist]
+	check(g.workshops.selected(lab).product=="charge" and lab.product=="charge" and lab.remaining==3.0,"old lab jobs remain alarm clocks")
+	check(lab.output=={"charge":1,"demolition":1},"clock and bomb stacks persist separately")
 	var still:Dictionary = g.workshops.current(p)
 	g.workshops.tick(1)
 	check(still.remaining==15 and still.product=="rum" and still.recipe=="sugar","timed recipe survived")

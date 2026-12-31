@@ -25,9 +25,10 @@ func _ready():
 		var alarm := Node3D.new()
 		add_child(alarm)
 		var art := Gear.new()
-		art.equipment(alarm,"charge")
+		art.equipment(alarm,"demolition")
 		art.finish()
-		alarm.position = data.pos
+		alarm.rotation.y = data.yaw
+		alarm.position = data.pos + alarm.basis.z * .24 - Vector3.UP * .21
 		alarm.scale = Vector3.ONE*1.65
 		alarm.hide()
 		label.hide()
@@ -80,16 +81,16 @@ func hint(p) -> String:
 	if game.clock.destroyed.has(id):
 		return "Already destroyed   •   Repairs at midnight"
 	if game.clock.charges.has(id):
-		return "Charge set   •   %.1fs"%maxf(0,game.clock.charges[id].at-game.clock.elapsed)
-	var slot:int = p.state.hands.find("charge")
+		return "Demo bomb set   •   %.1fs"%maxf(0,game.clock.charges[id].at-game.clock.elapsed)
+	var slot:int = p.state.hands.find("demolition")
 	var info:Dictionary = game.world.targets[id]
 	if slot<0:
-		return "%s   •   %d intel\nBring a charge from the chemist station."%[info.title,info.points]
-	return "%s   Place charge on %s\n[  ]   Set timer   %ds    •    Shift for 10s steps"%[game.inventory.button(slot),info.title,selected(p)]
+		return "%s   •   %d intel\nBring a Demo bomb from the chemist station."%[info.title,info.points]
+	return "%s   Place Demo bomb on %s\n[  ]   Set timer   %ds    •    Shift for 10s steps"%[game.inventory.button(slot),info.title,selected(p)]
 
 func action(id:int,p,key:String) -> bool:
 	var slot := ["left","right"].find(key)
-	if slot>=0 and p.state.hands[slot]!="charge":
+	if slot>=0 and p.state.hands[slot]!="demolition":
 		return false
 	var target := targeted(p)
 	if target=="":
@@ -97,19 +98,17 @@ func action(id:int,p,key:String) -> bool:
 	if slot<0:
 		return adjust(p,key)
 	if game.clock.destroyed.has(target) or game.clock.charges.has(target):
-		game.tell("Already hit or armed. Save your charge!","error",id)
+		game.tell("Already hit or armed. Save your bomb!","error",id)
 	elif not game.patrol.stop_theft(p):
 		game.inventory.take(p,slot)
 		game.clock.charges[target] = {"at":game.clock.elapsed+selected(p)}
 		game.tell("%s armed   /   %ds"%[game.world.targets[target].title,selected(p)],"ping")
 	return true
 
-func _puff(pos:Vector3):
-	game.patrol._event("charge",PackedVector3Array([pos,pos]))
-	game.clock.antics.back().age = game.patrol.FX.FUSE
-
+# One shared event at the actual detonation, even on a near miss. Never
+# use the thrown alarm clock's delayed lure or a second puff at the target.
 func blast(point:Vector3):
-	_puff(point)
+	game.patrol._event("demolition",PackedVector3Array([point]))
 	game.patrol.noise(point,32.0)
 	for id in game.world.targets:
 		var data:Dictionary = game.world.targets[id]
@@ -118,11 +117,10 @@ func blast(point:Vector3):
 		game.clock.destroyed[id] = true
 		game.clock.charges.erase(id)
 		game.intel.data.score += data.points
-		_puff(data.pos+Vector3.UP*.45)
-		game.tell("%s down! +%d team intel"%[data.title,data.points],"collapse")
+		game.tell("%s down! +%d team intel"%[data.title,data.points],"")
 		_sync()
 		return
-	game.tell("Off target! Patrols heard the blast.","collapse")
+	game.tell("Off target! Patrols heard the blast.","")
 
 func tick():
 	for id in game.clock.charges.keys():

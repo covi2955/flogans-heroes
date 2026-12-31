@@ -374,7 +374,7 @@ func _recipes() -> Array:
 		["03   /   THE GOOD STUFF","Steal raw sugar at the back right of the office.\nSell it for $%d or make rum worth $%d at the still.\nA hot soak or nut juice helps you sober up." % [prices.sugar,prices.rum]],
 		["04   /   TOWN TRADES","Click a bottle or gun at the west counter to sell it.\n6 buys a $%d component there. Carry two for a radio\nor one for a chemist kit. Hold I for radio details." % game.economy.GOODS.component.cash],
 		["05   /   DOG TREATS","Search the bins behind the mess hall or use the\nbone press with food. Click the bone near a dog.\nIt stops following trails and checking entrances."],
-		["06   /   MAKE SOME NOISE","Gun press   /   %d scrap to stun a guard or earn $%d.\nLoad a bone and an alcoholic drink at the chemist.\nMake a charge and throw it as a distraction." % [game.RECIPES.gunpress.scrap,prices.gun]]]
+		["06   /   MAKE SOME NOISE","Gun press   /   %d scrap to stun a guard or earn $%d.\nChemist   /   Bone + alcohol → throwable alarm clock.\nClock + %d scrap → demo bomb for targets or the bike." % [game.RECIPES.gunpress.scrap,prices.gun,game.workshops.recipes.chemist.demolition.cost.scrap]]]
 
 func _factory_guide() -> Array:
 	var boiler = game.economy.GOODS.boiler

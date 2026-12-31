@@ -114,6 +114,29 @@ const CUES := {
 		[0.24,0.143,0.41,1877,564,0.78],
 		[0.247,0.22,0.24,531,517,0.13],
 	],
+	"rumble": [
+		[0,0.125,0.28,258,52,0.53],
+		[0.004,0.36,0.40,89,32,-1.8],
+		[0.012,0.45,0.27,60,37,-1.1],
+		[0.021,1.95,1.35,282,41,1],
+		[0.10,0.63,0.18,113,45,-2.7],
+		[0.152,0.88,0.67,426,89,1],
+		[0.315,1.8,1.20,166,43,1],
+		[0.488,0.74,0.60,246,48,1],
+		[0.93,1.58,0.7,136,46,1],
+	],
+	"debris": [
+		[0,0.069,0.46,3880,476,1],
+		[0.018,0.245,0.29,2250,635,1],
+		[0.041,0.96,0.37,1075,127,1],
+		[0.114,0.131,0.25,1709,642,1],
+		[0.19,0.65,0.25,1360,466,1],
+		[0.347,0.14,0.21,1849,410,1],
+		[0.51,0.22,0.16,2657,680,1],
+		[0.672,0.18,0.108,3420,430,1],
+		[0.797,0.19,0.068,1426,580,1],
+		[1.035,0.22,0.066,2364,395,1],
+	],
 }
 
 var _players := {}
@@ -124,8 +147,8 @@ func _ready() -> void:
 	for key in CUES:
 		var voice := AudioStreamPlayer.new()
 		voice.name = key
-		voice.stream = _synthesize(CUES[key])
-		voice.max_polyphony = 3
+		voice.stream = _synthesize(CUES[key],key=="rumble")
+		voice.max_polyphony = 1 if key in ["rumble","debris"] else 3
 		add_child(voice)
 		_players[key] = voice
 	_rng.randomize()
@@ -137,7 +160,20 @@ func play(key: String) -> void:
 	voice.pitch_scale = _rng.randf_range(0.92,1.075)
 	voice.play()
 
-func _synthesize(layers: Array) -> AudioStreamWAV:
+# The crack and scattering debris drop off faster than the rolling boom.
+# Keep the nearer impact when two synchronized blasts arrive together.
+func detonate(distance: float) -> void:
+	var rumble: AudioStreamPlayer = _players.rumble
+	var debris: AudioStreamPlayer = _players.debris
+	var gain := 1.0 / sqrt(1.0 + pow(distance/54.0,2))
+	if rumble.playing and rumble.get_playback_position()<0.06 and rumble.volume_linear>=gain:
+		return
+	rumble.volume_linear = gain
+	debris.volume_linear = 1.0 / sqrt(1.0 + pow(distance/20.0,2))
+	rumble.play()
+	debris.play()
+
+func _synthesize(layers: Array, muffle := false) -> AudioStreamWAV:
 	var mix := PackedFloat32Array()
 	for layer in layers:
 		var first := int(layer[0] * HZ)
@@ -155,9 +191,18 @@ func _synthesize(layers: Array) -> AudioStreamWAV:
 			var hz := lerpf(low,high,progress)
 			var noise := _rng.randf_range(-1.0,1.0)
 			filtered = lerpf(filtered,noise,clampf(TAU*hz/HZ,0.035,1.0))
-			phase += TAU * hz * (1.0 + minf(texture,0)*noise) / HZ
 			var envelope := minf(i/44.0,1.0) * (1.0-progress) * (1.0-progress)
-			mix[first+i] += level * envelope * lerpf(sin(phase),filtered,maxf(0,texture))
+			var sample := filtered
+			if texture<1.0:
+				phase += TAU * hz * (1.0 + minf(texture,0)*noise) / HZ
+				sample = lerpf(sin(phase),filtered,maxf(0,texture))
+			mix[first+i] += level * envelope * sample
+	if muffle:
+		# Roll off more treble as the echoes recede.
+		var low := 0.0
+		for i in mix.size():
+			low = lerpf(low,mix[i],0.196 / (1.0 + 1.8*i/HZ))
+			mix[i] = low
 	var pcm := PackedByteArray()
 	pcm.resize(mix.size()*2)
 	for i in mix.size():

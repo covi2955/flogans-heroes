@@ -363,6 +363,8 @@ func _hand(id:int,p,slot:int):
 		patrol.fire(id,p,slot)
 	elif item=="charge":
 		patrol.distract(id,p,slot)
+	elif item=="demolition":
+		tell("Face a target or the courier’s parked bike. Hold O for the map.","ping",id)
 	elif item in workshops.DRINKS:
 		inventory.take(p,slot)
 		p.state.drunk = clampf(p.state.drunk+workshops.DRINKS[item],0,45)

@@ -12,7 +12,7 @@ const NAMES := {
 	"file":"Office packet", "dossier":"Large packet", "rations":"Ration pack", "ammo":"Ammo box",
 	"press":"Brick press kit", "still":"Still kit", "mill":"Toy workshop kit",
 	"gunpress":"Gun press kit", "bonepress":"Bone press kit", "chemist":"Chemist kit", "spa":"Spa kit",
-	"gun":"Pop gun", "charge":"Charge", "component":"Component", "sugar":"Raw sugar",
+	"gun":"Pop gun", "charge":"Alarm clock", "demolition":"Demo bomb", "component":"Component", "sugar":"Raw sugar",
 	"nuts":"Forest nuts", "potatoes":"Potatoes", "wheat":"Wheat", "fruit":"Fruit",
 	"nutjuice":"Nut juice", "moonshine":"Moonshine", "beer":"Prison beer", "wine":"Prison wine", "rum":"Rum"
 }
@@ -22,7 +22,7 @@ const RISK := {
 	"musicbench":50, "harmonica":0, "guitar":0, "violin":0, "accordion":0, "snare":0,
 	"spoon":0, "shovel":35, "pick":75, "bone":0, "bottle":15,
 	"file":15, "dossier":40, "rations":5, "ammo":50, "press":45, "still":60, "mill":85,
-	"gunpress":90, "bonepress":55, "chemist":70, "spa":80, "gun":95, "charge":85,
+	"gunpress":90, "bonepress":55, "chemist":70, "spa":80, "gun":95, "charge":85, "demolition":95,
 	"component":30, "sugar":20, "nuts":0, "potatoes":0, "wheat":0, "fruit":0,
 	"nutjuice":0, "moonshine":20, "beer":10, "wine":15, "rum":25
 }

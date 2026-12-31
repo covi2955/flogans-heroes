@@ -201,7 +201,19 @@ func save_and_resume():
 	g.drive.tick(T)
 	check(lab.output.is_empty() and g.machines[STORE].input=={"charge":1},"rebuilt conveyor feeds storage")
 	use("in_charge")
-	check(p.state.hands==["wrench","charge"] and g.machines[STORE].input.is_empty(),"collect final product")
+	check(p.state.hands==["wrench","charge"] and g.machines[STORE].input.is_empty(),"collect alarm clock")
+	visit(LAB)
+	use("recipe_demolition")
+	use("put_right")
+	g.stock.scrap = 2
+	use("load_scrap")
+	use("load_scrap")
+	g.workshops.tick(g.RECIPES.chemist.time)
+	g.drive.tick(T)
+	check(lab.input.is_empty() and lab.output.is_empty() and g.machines[STORE].input=={"demolition":1},"automatic lab converts clock and sends the demo bomb to storage")
+	visit(STORE)
+	use("in_demolition")
+	check(p.state.hands==["wrench","demolition"] and g.machines[STORE].input.is_empty(),"retrieve distinct demo bomb from storage")
 
 
 func raid():

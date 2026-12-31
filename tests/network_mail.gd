@@ -65,7 +65,7 @@ func advance() -> bool:
 				score = game.intel.data.score
 				if host:
 					courier.warp(START)
-					courier.state.hands = ["charge",""]
+					courier.state.hands = ["demolition",""]
 					mail.start()
 					mail.state().packet = true
 					# Skip the empty northern road, keeping the camp approach.
@@ -83,7 +83,7 @@ func advance() -> bool:
 	if stage==Stage.IMPACT:
 		var bridge_site:Dictionary = game.world.targets.bridge
 		return (m.is_empty() and car.is_empty() and hands==["","file"]
-			and bridge_site.ruins.visible and not bridge_site.intact.visible
+			and game.patrol.fx.has_blast() and bridge_site.ruins.visible and not bridge_site.intact.visible
 			and game.clock.get("destroyed",{})=={"bridge":true}
 			and game.intel.data.score==score+bridge_site.points)
 	if m.is_empty() or car.is_empty() or car.driver!="courier":
@@ -95,7 +95,7 @@ func advance() -> bool:
 				stage = Stage.POST
 		Stage.POST:
 			if (m.phase=="post" and m.packet and car.pos==Mail.POST and car.route.is_empty()
-					and courier.position.distance_to(START)<0.35 and hands==["charge",""]):
+					and courier.position.distance_to(START)<0.35 and hands==["demolition",""]):
 				var stops:Array = mail.schedule()
 				if stops.size()!=9 or stops[4].target!="bridge" or stops[4].points!=game.world.targets.bridge.points:
 					return false
@@ -103,7 +103,7 @@ func advance() -> bool:
 				press(KEY_F)
 				stage = Stage.PACKET
 		Stage.PACKET:
-			if not m.packet and hands==["charge","file"]:
+			if not m.packet and hands==["demolition","file"]:
 				press(KEY_BRACKETRIGHT)
 				stage = Stage.UP
 		Stage.UP:

@@ -169,6 +169,8 @@ func _recipes(job:Dictionary):
 		for item in spec.cost:
 			cost.append("%d × %s" % [spec.cost[item],shop.title(item).to_lower()])
 		var product:String = shop.title(spec.product)
+		if job.kind=="chemist":
+			product += "   /   Sabotage" if spec.product=="demolition" else "   /   Distraction"
 		if spec.amount>1:
 			product = str(spec.amount)+" × "+product
 		var text := product+"\n"+"  +  ".join(cost)

@@ -94,12 +94,42 @@ func edges() -> void:
 	check(hit(foot + Vector3.UP, foot + Vector3.DOWN * 4).is_equal_approx(foot), "Cover the new shaft")
 
 
+func wreckage() -> void:
+	var down := {}
+	for id in world.targets:
+		down[id] = true
+	check(world.update_targets(down),"Wreckage toggled")
+	await physics_frame
+	check(not world.update_targets(down),"No second transition")
+	for id in world.targets:
+		var site:Dictionary = world.targets[id]
+		var holder:Node3D = site.ruins
+		for group in [site.ruins,site.intact]:
+			for body:StaticBody3D in group.find_children("*","StaticBody3D",true,false):
+				check(body.collision_layer==(1 if group==site.ruins else 0),"Site cover "+id)
+		for emitter:CPUParticles3D in holder.find_children("*","CPUParticles3D",true,false):
+			check(emitter.emitting,"Active flames "+id)
+		if id!="bridge":
+			for step in 9:
+				check(clear(holder.to_global(Vector3(0,1.0,-4.0+step)),Vector3(1.03,1.9,1.03)),"Site approach "+id+str(step))
+		else:
+			check(clear(Vector3(63.28,1,0),Vector3(.75,1.9,.75)),"Escape after planting")
+			check(clear(Vector3(61,1,3.4),Vector3(4.3,1.9,6.5)),"Escape from bridge")
+			check(not clear(Vector3(61,1,-1.9),Vector3(1.0,1.9,1.0)),"Collapsed span")
+	check(world.update_targets({}),"Rebuilt")
+	await physics_frame
+	for site in world.targets.values():
+		for emitter:CPUParticles3D in site.ruins.find_children("*","CPUParticles3D",true,false):
+			check(not emitter.emitting,"Fire out")
+
+
 func run() -> void:
 	root.add_child(terrain)
 	root.add_child(world)
 	world.build()
 	await physics_frame
 	await physics_frame
+	await wreckage()
 	await roads()
 	landmarks()
 	await edges()

@@ -53,6 +53,9 @@ func _init(camp):
 		_add("still",ingredient,{ingredient:1},BREWS[ingredient])
 	for food in FOOD:
 		_add("bonepress",food,{food:1},"bone")
+	# The old charge is the throwable clock. Keep its item and recipe IDs
+	# so stocked bins, geared stations and paid batches still work on load.
+	_add("chemist","demolition",{"charge":1,"scrap":2},"demolition")
 	for drink in DRINKS:
 		if DRINKS[drink]>0:
 			_add("chemist",drink,{drink:1,"bone":1},"charge")

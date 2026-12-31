@@ -91,7 +91,9 @@ func _slot(slot:int,p,focus:String,kind:String):
 	elif item=="gun":
 		action = "Stun guard"
 	elif item=="charge":
-		action = "Plant" if ui.game.missions.mail.near(p) or ui.game.sabotage.targeted(p)!="" else "Throw"
+		action = "Throw"
+	elif item=="demolition":
+		action = "Plant" if ui.game.missions.mail.near(p) or ui.game.sabotage.targeted(p)!="" else "Find target"
 	elif item=="component":
 		action = "Craft"
 	elif item in economy.PRICES:

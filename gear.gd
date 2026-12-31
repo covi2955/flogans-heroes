@@ -176,6 +176,7 @@ func equipment(holder: Node3D, what: String) -> void:
 			_workshop_kit(holder, Color("b46535"), Vector3(0.46,0.251,0.216))
 		"gun": _popper(holder)
 		"charge": _noisemaker(holder)
+		"demolition": _demo_bomb(holder)
 		"component": _valve(holder)
 		"nuts", "potatoes", "wheat", "fruit", "sugar": _ingredient(holder, what)
 		"nutjuice", "moonshine", "beer", "wine", "rum": _drink(holder, what)
@@ -202,27 +203,57 @@ func _popper(holder: Node3D) -> void:
 	loft(holder, MUZZLE, [Vector4(0.216,0.094,0.094,0), Vector4(0.291,0.121,0.121,0)], Color("d78745"), 10, AXIS)
 
 
-func _noisemaker(holder: Node3D) -> void:
-	# Oversized wind-up alarm clock with bells and a lightning bolt.
+func _demo_bomb(holder: Node3D) -> void:
+	# Oversized cartoon sticks bundled behind the same twin-bell clock.
+	const STRAP := Color("252e42")
+	const BRASS := Color("ffbb42")
+	const PAPER := Color("ffda91")
+	const AT := Vector3(0,0.139,-0.05)
+	const AXIS := Vector3(0,0,-PI/2)
+	for row in [-1,0,1]:
+		for column in [-1,1]:
+			var stick := AT + Vector3(0,0.09*row,0.046*column)
+			var length := 0.232 if row==0 else 0.224
+			var red := Color("de3223") if row==0 else Color("f0472b")
+			loft(holder, stick, [Vector4(-length,0.084,0.084,0),Vector4(-length+0.008,0.09,0.09,0),
+				Vector4(length-0.008,0.09,0.09,0),Vector4(length,0.084,0.084,0)],red,10,AXIS)
+			for side in [-1,1]:
+				var tip: Vector3 = stick + Vector3.RIGHT*(length*side)
+				loft(holder, tip, [Vector4(-0.002,0.068,0.068,0),Vector4(0.002,0.068,0.068,0)],PAPER,10,AXIS)
+				loft(holder, tip, [Vector4(-0.004,0.033,0.033,0),Vector4(0.004,0.033,0.033,0)],STRAP,8,AXIS)
+	for side in [-1,1]:
+		var band := AT + Vector3(0.141*side,0,0)
+		block(holder, band, Vector3(0.04,0.277,0.196), STRAP)
+		block(holder, band + Vector3.BACK*0.099, Vector3(0.048,0.063,0.011), BRASS)
+		block(holder, band + Vector3.BACK*0.106, Vector3(0.034,0.036,0.007), STRAP)
+	_noisemaker(holder, AT + Vector3.BACK*0.145, true)
+
+
+func _noisemaker(holder: Node3D, at := Vector3(0,0.08,0), mounted := false) -> void:
 	const BRASS := Color("ffbb42")
 	const INK := Color("32394b")
 	const AXIS := Vector3(PI/2,0,0)
-	const AT := Vector3(0,0.08,0)
-	loft(holder, AT, [Vector4(-0.069,0.232,0.232,0), Vector4(0.069,0.232,0.232,0)], Color("cf4432"), 12, AXIS)
-	loft(holder, AT, [Vector4(-0.073,0.199,0.199,0), Vector4(0.073,0.199,0.199,0)], BRASS, 12, AXIS)
-	loft(holder, AT, [Vector4(-0.076,0.177,0.177,0), Vector4(0.076,0.177,0.177,0)], Color("fff1cf"), 12, AXIS)
+	loft(holder, at, [Vector4(-0.069,0.232,0.232,0), Vector4(0.069,0.232,0.232,0)], INK if mounted else Color("cf4432"), 12, AXIS)
+	loft(holder, at, [Vector4(-0.073,0.199,0.199,0), Vector4(0.073,0.199,0.199,0)], BRASS, 12, AXIS)
+	loft(holder, at, [Vector4(-0.076,0.177,0.177,0), Vector4(0.076,0.177,0.177,0)], Color("fff1cf"), 12, AXIS)
 	for side in [-1,1]:
 		var tilt := Vector3(0,0,-0.57*side)
-		var bell := Vector3(0.077*side,0.197,0)
+		var bell := at + Vector3(0.077*side,0.117,0)
 		loft(holder, bell, [Vector4(-0.014,0.111,0.111,0),Vector4(0.019,0.079,0.079,0),
 			Vector4(0.029,0.029,0.029,0)], BRASS, 10, tilt)
-		block(holder, Vector3(0.07*side,-0.027,0), Vector3(0.025,0.077,0.034), INK, -tilt)
-		var face: Vector3 = AT + Vector3.BACK * side * 0.079
+		if not mounted:
+			block(holder, at + Vector3(0.07*side,-0.107,0), Vector3(0.025,0.077,0.034), INK, -tilt)
+		elif side==-1:
+			continue
+		var face: Vector3 = at + Vector3.BACK * side * 0.079
+		for end in [-1,1]:
+			block(holder, face + Vector3(0.078*end,0,0), Vector3(0.012,0.006,0.006), INK)
+			block(holder, face + Vector3(0,0.078*end,0), Vector3(0.006,0.012,0.006), INK)
 		block(holder, face + Vector3(0.015,0.026,0), Vector3(0.012,0.074,0.006), INK, Vector3(0,0,-0.53))
 		block(holder, face + Vector3(-0.02,0.011,0), Vector3(0.051,0.012,0.006), INK, Vector3(0,0,-0.48))
 		bulb(holder, face, Vector3(0.029,0.029,0.012), INK)
-	block(holder, Vector3(0,0.213,0), Vector3(0.014,0.042,0.014), INK)
-	block(holder, Vector3(0,0.234,0), Vector3(0.057,0.026,0.026), INK)
+	block(holder, at + Vector3(0,0.133,0), Vector3(0.014,0.042,0.014), INK)
+	block(holder, at + Vector3(0,0.154,0), Vector3(0.057,0.026,0.026), INK)
 
 
 func _valve(holder: Node3D) -> void:

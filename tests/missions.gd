@@ -196,7 +196,7 @@ func run():
 	mail_and_pool()
 	diversion()
 	restoration()
-	await create_timer(1.15).timeout  # Let overlapping one-shot effects finish.
+	await create_timer(2.65).timeout  # Let overlapping one-shot effects finish.
 	g.queue_free()
 	await create_timer(.25).timeout
 	print("%d district mission checks, %d failures"%[checks,failures])

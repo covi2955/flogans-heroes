@@ -1,15 +1,21 @@
 extends RefCounted
 ## Peer-local presentation. No hit or distraction is decided by an animation.
 const Gear = preload("res://gear.gd")
+const Blast = preload("res://demolition_blast.gd")
 const STEP := 0.05
 const FUSE := 2.5
 var _star_mesh: ArrayMesh
 var _events := {}
+var tremor := Vector3.ZERO
 
 static func delay(event:Dictionary) -> float:
+	if event.kind=="demolition":
+		return 0.0
 	return FUSE if event.kind=="charge" else 0.10
 
 static func duration(event:Dictionary) -> float:
+	if event.kind=="demolition":
+		return Blast.LIFETIME
 	return 0.84 if event.kind=="charge" else 0.23
 
 func _star(parent:Node3D) -> MeshInstance3D:
@@ -92,6 +98,11 @@ func pose(model:Node3D,g:Dictionary,dt:float,total:float):
 		star.scale = Vector3.ONE*(0.81+0.2*cos(angle))*smoothstep(0,0.3,total-elapsed)
 
 func _spawn(game,event:Dictionary) -> Node3D:
+	if event.kind=="demolition":
+		var blast := Blast.new()
+		game.add_child(blast)
+		blast.position = event.path[0]
+		return blast
 	var effect := Node3D.new()
 	game.add_child(effect)
 	var prop := Node3D.new()
@@ -135,7 +146,11 @@ func _animate(effect:Node3D,event:Dictionary,age:float):
 		piece.position = Vector3(cos(angle)*spread,(0.36+0.09*(i%5))*sin(phase*PI)+1.2*phase,sin(angle)*spread)*size
 		piece.scale = Vector3.ONE*size*(1.0-smoothstep(0.45,1.0,phase))*(1.2 if i%2 else 1.65)
 
+func has_blast() -> bool:
+	return _events.values().any(func(effect):return effect is Blast)
+
 func render(game,dt:float):
+	tremor = Vector3.ZERO
 	var alive := {}
 	for event in game.clock.get("antics",[]):
 		var id:int = event.id
@@ -145,7 +160,13 @@ func render(game,dt:float):
 		var effect:Node3D = _events[id]
 		var age := clampf(effect.get_meta("age",event.age)+dt,event.age,event.age+0.075)
 		effect.set_meta("age",age)
-		_animate(effect,event,age)
+		if effect is Blast:
+			var impulse:Vector3 = effect.sample(age,game)
+			# Keep overlapping blasts bounded to the strongest local shake.
+			if impulse.length_squared()>tremor.length_squared():
+				tremor = impulse
+		else:
+			_animate(effect,event,age)
 	for id in _events.keys():
 		if not alive.has(id):
 			_events[id].queue_free()

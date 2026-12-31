@@ -94,7 +94,7 @@ func action(id:int,p,key:String) -> bool:
 	if game.sabotage.adjust(p,key):
 		return true
 	var slot := ["left","right"].find(key)
-	if slot<0 or p.state.hands[slot]!="charge":
+	if slot<0 or p.state.hands[slot]!="demolition":
 		return false
 	if m.fuse>0:
 		game.tell("There’s already a ticking parcel.","error",id)
@@ -111,8 +111,8 @@ func hint(p) -> String:
 	var line := "F   Steal packet" if m.packet else "No packet"
 	if m.fuse>0:
 		return line+"   •   Hold L   Schedule\nSpecial delivery in %.1fs"%maxf(0,m.fuse-game.clock.elapsed)
-	var slot:int = p.state.hands.find("charge")
-	var order:String = "Bring a charge" if slot<0 else game.inventory.button(slot)+"   Plant charge"
+	var slot:int = p.state.hands.find("demolition")
+	var order:String = "Bring a Demo bomb" if slot<0 else game.inventory.button(slot)+"   Plant Demo bomb"
 	return line+"   •   Hold L   Schedule   •   Leaves in %.1fs\n%s    /    [  ]   %ds    •    Shift for 10s steps"%[maxf(0,m.leave-game.clock.elapsed),order,game.sabotage.selected(p)]
 
 func _finish(m:Dictionary):

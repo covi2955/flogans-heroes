@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="432" height="432" viewBox="0 0 144 144">
+  <rect width="144" height="144" rx="28" fill="#10333e"/>
+  <circle cx="72" cy="72" r="64" fill="#1b5055"/>
+  <circle cx="72" cy="72" r="55" fill="#246566"/>
+  <g fill="#ffe194">
+    <path d="m30 58 3 6 6 3-6 2-3 7-2-7-7-2 7-3Zm78-18 2 5 5 2-5 2-2 6-2-6-5-2 5-2Zm4 35 3 8 7 2-7 3-3 7-2-7-7-3 7-2Z"/>
+  </g>
+  <g transform="rotate(-12 72 72)" stroke="#102a37" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M55 96l-4 12 11-5m27-7 4 12-11-5" fill="#ffb340"/>
+    <path d="M54 57l-6-9m42 9 6-9m-24 4V41m-5 0h10" stroke-width="5"/>
+    <circle cx="72" cy="77" r="32" fill="#d23c2e"/>
+    <path d="M43 78a29 29 0 0 1 50-20" stroke="#fa6548" fill="none" stroke-width="5"/>
+    <circle cx="72" cy="76" r="24" fill="#fff2cf" stroke-width="3"/>
+    <path d="M72 56v3m20 17h-3M72 96v-3M52 76h3" stroke-width="3"/>
+    <path d="M61 69l11 7 10-12" fill="none" stroke-width="4.6"/>
+    <circle cx="72" cy="76" r="4" fill="#122f3a" stroke="none"/>
+    <path d="M37 56C24 40 44 23 59 36l2 3Zm70 0c13-16-7-33-22-20l-2 3Z" fill="#ffb438"/>
+    <path d="M37 45q2-9 12-9m43 0q10 0 14 9" stroke="#ffe792" stroke-width="3" fill="none"/>
+  </g>
+</svg>

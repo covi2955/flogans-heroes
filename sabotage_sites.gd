@@ -1,6 +1,7 @@
 extends RefCounted
 ## The intact scenery, marked weak points and wreckage are deterministic.
 ## Only the site IDs destroyed today need to cross the network.
+const Wreckage = preload("res://site_wreckage.gd")
 const ANCHORS := {
 	"hangar": {"pos": Vector3(-61, 0.95, -59.4), "title": "Airfield Hangar", "points": 750},
 	"depot": {"pos": Vector3(-68.4, 0.95, -6), "title": "Military Depot", "points": 500},
@@ -16,7 +17,6 @@ const IRON := Color("37444b")
 const RUST := Color("873d32")
 const STONE := Color("8c9693")
 const CHAR := Color("443b3a")
-const ASH := Color("635852")
 const WATER := Color("388da6")
 const FOAM := Color("b3e4dc")
 const BANK := Color("8d8146")
@@ -56,6 +56,7 @@ func build(world) -> void:
 func _mark(id: String, intact: Node3D, ruins: Node3D, yaw: float) -> void:
 	var site: Dictionary = w.targets[id]
 	site.intact = intact
+	site.yaw = yaw
 	site.ruins = ruins
 	var plate: Node3D = w._group(intact, intact.to_local(site.pos), yaw - intact.rotation.y)
 	w._box(plate, -OUT * 0.17, Vector3(0.76, 0.76, 0.09), IRON, Basis(OUT, PI / 4))
@@ -107,69 +108,7 @@ func _building(id: String, intact: Node3D, size: Vector2) -> void:
 	var ruins: Node3D = w._group(w, intact.position, intact.rotation.y)
 	ruins.name = intact.name + "Ruins"
 	_mark(id, intact, ruins, intact.rotation.y)
-	w._box(ruins, UP * 0.018, Vector3(size.x, 0.036, size.y), CHAR)
-	var half := size * 0.5
-	# Leave an open aisle through the old entrance. Broken walls retain
-	# cover around the edges, with gaps where the wall used to be solid.
-	for side: int in [-1, 1]:
-		var edge := Vector3(side * (half.x - 0.4), 0, -half.y * 0.49)
-		_block(ruins, edge + UP * 0.84, Vector3(0.71, 1.68, half.y), ASH)
-		_block(ruins, Vector3(side * half.x * 0.61, 0.64, -half.y), Vector3(half.x * 0.8, 1.28, 0.49), STONE)
-		for row in 3:
-			var at := edge + Vector3(0, 1.68 + row * 0.31, -0.66 * row)
-			w._box(ruins, at, Vector3(0.71, 0.32, half.y - 1.35 * row), CHAR)
-		var heap := Vector3(side * half.x * 0.58, 0, half.y * 0.11)
-		var width := half.x * 0.54
-		w._solid(ruins, heap + UP * 0.64, Vector3(width, 1.28, half.y * 0.98))
-		for i in 28:
-			var at := heap + Vector3(random.randf_range(-0.6, 0.6) * width, 0, random.randf_range(-0.53, 0.53) * half.y)
-			at.y = random.randf_range(0.14, 0.83)
-			var tint: Color = [CHAR, ASH, STONE, IRON][i % 4]
-			w._shape(ruins, "rock", at, Vector3(1.4, 1.22, 1.17), tint, Basis(OUT, random.randf_range(-0.7, 0.7)))
-		for i in 3:
-			var at := heap + Vector3(0, 0.9 + i * 0.32, -0.77 + i * 0.8)
-			w._box(ruins, at, Vector3(width * 1.32, 0.2, 0.66), CHAR if i % 2 else RUST, Basis(OUT, side * (0.19 + i * 0.26)))
-		_smoke(ruins, heap + UP)
-		if id == "hangar":
-			w._line(ruins, edge, heap + UP * 4.16, 0.46, IRON)
-			w._line(ruins, heap + UP * 4.16, heap - RIGHT * side * 3, 0.46, IRON)
-			w._box(ruins, heap + UP * 1.4, Vector3(5.41, 0.23, 3.9), Color("565745"), Basis(OUT, side * 0.42))
-	if id == "bunker":
-		for i in 6:
-			w._box(ruins, Vector3(i - 2.5, 1.72 - i * 0.2, 0), Vector3(0.2, 0.21, 2.4), RED if i % 2 else w.CANVAS)
-		w._line(ruins, Vector3(-4, 2.11, 0), Vector3(4, 0.5, 0), 0.21, CHAR)
-	var sign_at := Vector3(-half.x * 0.56, 0.76, half.y - 0.64)
-	var sign_face: Node3D = w._group(ruins, sign_at)
-	sign_face.rotation.z = -0.31
-	w._plaque(sign_face, Vector3.ZERO, "OUT OF ACTION", 0.3, RUST)
-
-
-func _smoke(n: Node3D, at: Vector3) -> void:
-	var smoke := CPUParticles3D.new()
-	smoke.emitting = false
-	smoke.amount = 10
-	smoke.lifetime = 3.8
-	smoke.direction = UP
-	smoke.gravity = Vector3(0.32, 0.61, 0.09)
-	smoke.spread = 21
-	smoke.initial_velocity_min = 0.93
-	smoke.initial_velocity_max = 1.6
-	smoke.scale_amount_min = 0.57
-	smoke.scale_amount_max = 1.19
-	var size := Curve.new()
-	size.add_point(Vector2(0, 0.26))
-	size.add_point(Vector2(0.58, 1))
-	size.add_point(Vector2(1, 0))
-	smoke.scale_amount_curve = size
-	var cloud := SphereMesh.new()
-	cloud.radial_segments = 7
-	cloud.rings = 4
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = ASH
-	cloud.material = mat
-	smoke.mesh = cloud
-	n.add_child(smoke)
-	smoke.position = at
+	Wreckage.new(w, ruins).building(id, size)
 
 
 func _river() -> void:
@@ -241,9 +180,7 @@ func _bridge() -> void:
 	var ruins: Node3D = w._group(w, BRIDGE)
 	ruins.name = "EastBridgeRuins"
 	_mark("bridge", span, ruins, -PI / 2)
-	# Drop the girder north of the charge. Someone standing right by
-	# the target must still have a clear path off the broken span.
-	var girder: Node3D = w._group(ruins, Vector3.FORWARD * 1.9)
+	Wreckage.new(w, ruins).bridge()
 	# The road's voxel floor is the wheel surface. Only the trusses and
 	# the collapsed central girder block motion.
 	for i in range(-16, 17):
@@ -276,13 +213,4 @@ func _bridge() -> void:
 			w._box(span, foot + UP * 0.91 + OUT * 0.16 * end, Vector3(0.32, 1.42, 0.079), w.GOLD)
 			for i in 4:
 				w._box(span, foot + UP * (i * 0.33 + 0.4) + OUT * 0.21 * end, Vector3(0.39, 0.13, 0.039), IRON, Basis(OUT, 0.53))
-			_block(ruins, foot + UP * 0.89, Vector3(0.36, 1.8, 0.35), RUST)
-			w._line(ruins, foot + UP * 1.43, rail * 0.82 + OUT * 2.28 * end, 0.23, CHAR)
-			for i in 3:
-				var offset := Vector3(side * (0.47 + i * 0.89), 0.24, end * (4.14 - i * 0.19))
-				w._box(ruins, offset, Vector3(0.78, 0.15, 1.65), ASH, Basis(RIGHT, 0.48 * end))
-		w._line(girder, Vector3(-3.14, 0.12, side * 0.96), Vector3(3.11, 2.21, side * 0.52), 0.39, RUST)
-		w._line(girder, Vector3(3.14, 0.12, side * 0.96), Vector3(-3.11, 2.21, side * 0.52), 0.39, CHAR)
-	w._solid(girder, UP * 1.11, Vector3(6.06, 2.22, 1.67))
 	w._box(span, Vector3(2.79, 0.93, 0), Vector3(0.32, 0.79, 0.71), IRON)
-	_smoke(girder, Vector3(1.91, 0.96, 0))

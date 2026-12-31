@@ -410,6 +410,8 @@ func _process(dt):
 	_view(dt)
 	for system in tricks.values():
 		system.render(dt)
+	# Apply recoil after vehicle and periscope poses. Never feed it into aiming or movement.
+	cam.rotation += patrol.fx.tremor
 	balls.render(dt)
 	ui.update(dt,me)
 

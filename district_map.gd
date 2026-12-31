@@ -145,7 +145,7 @@ func _orders():
 		if m.fuse>0:
 			timing = "Timer running    /    %.1f seconds"%maxf(0,m.fuse-c.elapsed)
 	_entry(314,"DAILY TARGETS    /    %d OF %d"%[c.destroyed.size(),game.world.targets.size()],
-		[dispatch,timing,"[  ] sets seconds. Click a charge at a site or bike.",
+		[dispatch,timing,"[  ] sets seconds. Plant a Demo bomb at a site or bike.",
 		"Red rings are targets. All repair at midnight."],not m.is_empty())
 	var rescue:Dictionary = c.get("rescue",{})
 	var heading := "No one awaiting extraction."

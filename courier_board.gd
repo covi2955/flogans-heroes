@@ -153,10 +153,10 @@ func _footer(planted:bool,remaining:float,match_title:String):
 	var timer := "%.1fs"%remaining if planted else "%ds"%roundi(remaining)
 	_text(115,548,timer,27,GOLD,true,true)
 	draw_line(Vector2(185,504),Vector2(185,552),Color("416369"),2.0)
-	var slot:int = _player.state.hands.find("charge")
-	var action:String = "Bring a charge" if slot<0 else game.inventory.button(slot)+"   Plant charge"
+	var slot:int = _player.state.hands.find("demolition")
+	var action:String = "Bring a Demo bomb" if slot<0 else game.inventory.button(slot)+"   Plant Demo bomb"
 	if planted:
-		action = "Charge planted"
+		action = "Demo bomb planted"
 	var forecast := "No target at this time" if match_title=="" else match_title
 	_text(208,521,action,18,PAPER,true)
 	_text(208,547,forecast,16,GOLD if match_title=="" else MINT,true)

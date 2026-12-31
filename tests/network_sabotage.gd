@@ -66,7 +66,7 @@ func advance() -> bool:
 				station = Vector3(marker.x-1.85,.02,marker.z)
 				if host:
 					guest.warp(station)
-					guest.state.hands = ["charge","charge"]
+					guest.state.hands = ["demolition","demolition"]
 				stage = Stage.READY
 		return false
 	var charges:Dictionary = game.clock.get("charges",{})
@@ -81,7 +81,7 @@ func advance() -> bool:
 	var timer:int = game.sabotage.DEFAULT_TIMER-10
 	match stage:
 		Stage.READY:
-			if intact and hands==["charge","charge"] and guest.position.distance_to(station)<.35:
+			if intact and hands==["demolition","demolition"] and guest.position.distance_to(station)<.35:
 				set_timer()
 				stage = Stage.TIMER
 		Stage.TIMER:
@@ -89,28 +89,28 @@ func advance() -> bool:
 				plant(MOUSE_BUTTON_LEFT)
 				stage = Stage.PLANTED
 		Stage.PLANTED:
-			if armed and charges.has(TARGET) and hands==["","charge"] and guest.state.busy<=0:
+			if armed and charges.has(TARGET) and hands==["","demolition"] and guest.state.busy<=0:
 				deadline = charges[TARGET].at
 				if not destroyed.is_empty() or award!=0 or absf(deadline-game.clock.elapsed-timer)>1:
 					return false
 				plant(MOUSE_BUTTON_RIGHT)
 				stage = Stage.DUPLICATE
 		Stage.DUPLICATE:
-			if charges.get(TARGET,{}).get("at")==deadline and charges.size()==1 and hands==["","charge"] and confirmed():
+			if charges.get(TARGET,{}).get("at")==deadline and charges.size()==1 and hands==["","demolition"] and confirmed():
 				if host:
 					game.clock.elapsed = deadline-.15
 				stage = Stage.BLAST
 		Stage.BLAST:
-			if ruined and not armed and charges.is_empty() and destroyed=={TARGET:true} and award==points and hands==["","charge"]:
+			if ruined and game.patrol.fx.has_blast() and not armed and charges.is_empty() and destroyed=={TARGET:true} and award==points and hands==["","demolition"]:
 				plant(MOUSE_BUTTON_RIGHT)
 				stage = Stage.RUINS
 		Stage.RUINS:
-			if charges.is_empty() and destroyed=={TARGET:true} and award==points and hands==["","charge"] and confirmed():
+			if charges.is_empty() and destroyed=={TARGET:true} and award==points and hands==["","demolition"] and confirmed():
 				if host:
 					game.clock.time = 1439.9
 				stage = Stage.NEW_DAY
 		Stage.NEW_DAY:
-			if intact and game.clock.day==day+1 and charges.is_empty() and destroyed.is_empty() and award==points and hands==["","charge"]:
+			if intact and game.clock.day==day+1 and charges.is_empty() and destroyed.is_empty() and award==points and hands==["","demolition"]:
 				plant(MOUSE_BUTTON_RIGHT)
 				stage = Stage.REARM
 		Stage.REARM:
@@ -119,7 +119,7 @@ func advance() -> bool:
 					game.clock.elapsed = charges[TARGET].at-.15
 				stage = Stage.COMPLETE
 		Stage.COMPLETE:
-			return ruined and not armed and charges.is_empty() and destroyed=={TARGET:true} and award==2*points and hands==["",""]
+			return ruined and game.patrol.fx.has_blast() and not armed and charges.is_empty() and destroyed=={TARGET:true} and award==2*points and hands==["",""]
 	return false
 
 func run():

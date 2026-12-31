@@ -1,12 +1,14 @@
 # Flogan’s Heroes
 
-Fox Hearth Games • Camp 47 • 0.1.14 playtest • 1–6 players
+Fox Hearth Games • Camp 47 • 0.1.15 playtest • 1–6 players
 
 You’re an Allied prisoner in a fictional wartime camp. Keep your cover, run a basement business, and smuggle secrets to the Allies. This is a persistent sandbox. Daily field orders offer optional missions and a shared score. There’s no final victory screen.
 
 ## Start here
 
 Extract the entire archive before launching. On Windows, run FlogansHeroes.exe next to its .pck. On Linux x86-64, run ./FlogansHeroes.sh from the extracted folder. If an unzipper drops execute permissions, use `chmod +x FlogansHeroes.sh Godot`. The Linux archive includes a full Godot 4.8 binary and a launcher.
+
+The **Chromebook** playtest APK uses the same keyboard and mouse controls. It includes x86, x86-64, ARMv7 and ARM64 builds in one file. It needs a Chromebook with Android apps, OpenGL ES 3 support and permission to install a local APK. Use a mouse with a wheel and both buttons. For co-op, try hosting on the desktop and joining from the Chromebook. Allow microphone access for optional proximity chat. For installation on a device you manage, follow [Google's ChromeOS instructions for testing an APK](https://developer.android.com/develop/devices/chromeos/learn/development-environment). Managed devices may block installation.
 
 Choose a call sign. Solo starts a private, pausable game. Host opens five guest slots. Continue saved camp loads your last local solo or hosted camp. There is one local autosave slot. Starting fresh replaces it on the next save. The host saves every 45 seconds, on leaving the session, and on window close. To resume in your old position, reuse your call sign. Friends can join a running game.
 
@@ -93,7 +95,7 @@ Each production station starts manual. Press **H** for a workbench or **J** for 
 | Gun press | 8 scrap | — | 4 scrap → 1 pop gun in 18 seconds |
 | Spa | 4 wood + 1 scrap | — | F starts a 10-second soak |
 | Bone press | 2 wood + 2 scrap | — | 1 food → 1 bone in 6 seconds |
-| Chemist station | 2 wood + 2 scrap + 1 component | — | 1 alcoholic drink + 1 bone → 1 distraction charge in 12 seconds |
+| Chemist station | 2 wood + 2 scrap + 1 component | — | 1 alcoholic drink + 1 bone → Alarm clock. 1 Alarm clock + 2 scrap → Demo bomb. Each batch takes 12 seconds. |
 
 ### Making a batch
 
@@ -128,7 +130,8 @@ Click the bottle away from the trade counter, a bin and the chemist to drink. Th
 ### Getting out of trouble
 
 - **Pop gun** — Sell one for $55 or aim at a guard within 13 m and click the gun hand. A hit knocks the guard over for 12 seconds. They wake on Alert. The pop can draw nearby patrols and an existing wanted notice survives. The gun is reusable. Dogs ignore it.
-- **Distraction charge** — Click to throw the wind-up clock. It drops when it hits a wall and bursts after 2.5 seconds, drawing nearby patrols toward the noise. Each charge works once. This is a nonlethal distraction. Bridge missions are planned for a later build.
+- **Alarm clock** — Click to throw the wind-up clock. It drops when it hits a wall and pops after 2.5 seconds, drawing nearby patrols toward the noise. It cannot destroy targets. Loose charges and unfinished batches from older camps count as alarm clocks.
+- **Demo bomb** — At the chemist station, load one Alarm clock and two scrap, select the sabotage recipe and work the bench. The clock strapped to the red bundle is the version you can plant. Guards are more likely to spot the bundle. An existing planted timer in an older camp still triggers demolition.
 - **Bones** — Feed the bone press a ration pack or any still ingredient. Alternatively, search hollow stumps in the woods or rubbish bins behind the mess hall. Each spot has a 50% chance of yielding a bone and resets in 40 seconds. Offer one to a dog to stop it following trails and checking entrances for 70 seconds. Once a guard has begun a raid, distracting the dog won't call the guard back.
 
 ## District 47 and daily missions
@@ -152,10 +155,10 @@ Follow his jeep through the gate. The general visits the commandant and tours th
 | Military depot | 500 |
 | Airfield hangar | 750 |
 
-Each site scores once per day, regardless of who hits it. The damage is shared and saved. Midnight rebuilds the sites and leaves your points intact. Hold **O** to see the remaining targets.
+Each site scores once per day, regardless of who hits it. The damage is shared and saved. Midnight rebuilds the sites and leaves your points intact. Hold **O** to see the remaining targets. Watch for a rising mushroom cloud above the trees. The boom and camera shake arrive a little later at a distance. A missed delivery makes the same cloud, so check your team's intel award to confirm the hit.
 
-- **By hand** — Make a charge at the chemist station. Sneak it out, approach a marked target and face the placement point. Press **[** or **]** to set the timer from 1 to 180 seconds. Hold **Shift** for ten-second steps. Click the hand holding the charge when you see the placement prompt. Away from a target or satchel, clicking throws the ordinary distraction.
-- **By post** — The courier sets out at **07:00** and **16:00**. He stops in the yard for 40 seconds before calling at the motor pool, village, farm, bridge, southern junction, bunker, depot and airfield. At a stop, face the bike and **hold L** to read his clipboard. Match your timer to the live window for a target and click the charge hand at the bike. The countdown starts when you plant it, including the rest of his stop. A blast too far from a target makes noise and earns nothing. A missing bridge sends him around the west road.
+- **By hand** — Make a Demo bomb at the chemist station. Sneak it out, approach a marked target and face the placement point. Press **[** or **]** to set the timer from 1 to 180 seconds. Hold **Shift** for ten-second steps. Click the hand holding the Demo bomb at the placement prompt. Clicking elsewhere keeps it in your hand.
+- **By post** — The courier sets out at **07:00** and **16:00**. He stops in the yard for 40 seconds before calling at the motor pool, village, farm, bridge, southern junction, bunker, depot and airfield. At a stop, face the bike and **hold L** to read his clipboard. Match your timer to the live window for a target and click the hand holding the Demo bomb at the bike. The countdown starts when you plant it, including the rest of his stop. A blast too far from a target makes noise and earns nothing. A missing bridge sends him around the west road.
 - **Intercept mail** — Sometimes there’s a 100-point file in his satchel. Use **F** with a free hand to take it and deliver it to the Allies.
 
 ### Extraction
@@ -246,7 +249,7 @@ During a search, camp patrols look farther and are more likely to notice disguis
 - Once spotted, the guard heads down the ladder and blows a whistle twice. Watch the countdown. You have until the guard climbs out to get clear or close off the rest of your base. Covering that entrance or bribing the guard is too late.
 - Face an adjacent tunnel and press B to fit a closed camouflaged bulkhead for two planks. Press B from either side to open or close it for free. Keep the doorway clear. A closed hatch protects a vertical connection.
 - Demolition follows every connected passage and open ladder. A closed bulkhead or covered hatch blocks that route, but a loop around it can still expose your workshop. Braces protect against foot traffic only. Every reachable cell, loose item, machine, unfinished batch and adjoining door is lost. Anyone caught inside faces punishment. Shared inventory and rooms isolated from the raid survive.
-- Earlier camp saves still load. Old plank covers become the first disguise tier. Everyone in a co-op session needs 0.1.14.
+- Earlier camp saves still load. Old plank covers become the first disguise tier. Everyone in a co-op session needs 0.1.15.
 
 ## Camp hijinks
 
@@ -297,7 +300,7 @@ Use an isolated data directory to keep playtest saves separate from personal cam
 ```bash
 export XDG_DATA_HOME="$(mktemp -d)"
 godot --headless --editor --import
-for test in terrain_test tests/{missions,rescues,vehicles,world_map,hijinks,flowerscope,greatcoat,laundry,band,instrument_pose,instrument_shop,fence,new_camp,digging,economy,hands,perception,harvest_map,workshops,dizzy,drive,automation,factory_view,factory_ui,security,kennel,watchlight,camp,escape,bulkhead,raids,ladder,disguises,concealment,ball,intelligence,stealth,search_party,opportunities}
+for test in terrain_test tests/{missions,demolition,rescues,vehicles,world_map,hijinks,flowerscope,greatcoat,laundry,band,instrument_pose,instrument_shop,fence,new_camp,digging,economy,hands,perception,harvest_map,workshops,dizzy,drive,automation,factory_view,factory_ui,security,kennel,watchlight,camp,escape,bulkhead,raids,ladder,disguises,concealment,ball,intelligence,stealth,search_party,opportunities}
 do
     godot --headless -s "$test.gd" || exit 1
 done
@@ -313,4 +316,4 @@ bash tests/network_security.sh
 for mode in hijinks greatcoat laundry vehicles mail sabotage; do bash tests/network_intel.sh "$mode"; done
 ```
 
-Use the Windows and Linux export presets with matching templates for release builds.
+Use the Windows, Linux and Chromebook presets with matching Godot 4.8 export templates. The Chromebook preset is a standard Android APK. It needs a configured Android SDK, JDK and signing key. A local test build can be exported with `godot --headless --export-debug Chromebook build/FlogansHeroes-Chromebook.apk` after creating the build directory. Keep signing keys outside the repository, reuse the same signing identity for updates, and increment the Android version code for new releases.
