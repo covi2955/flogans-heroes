@@ -265,6 +265,26 @@ func _tick_events(dt:float):
 	if events.is_empty():
 		game.clock.erase("antics")
 
+# Freeze the current assignment without clearing its destination, suspect,
+# bribe or progress. The host's view cone follows the officer's new facing.
+func face_blast(g:Dictionary) -> bool:
+	var look := FX.reaction(game.clock,g)
+	if look.is_empty():
+		return false
+	g.yaw = look.yaw
+	g.speed = 0.
+	return true
+
+# Take precedence over whistles, clapping and climbing for this beat.
+func animate_blast(model:Node3D,g:Dictionary,dt:float) -> bool:
+	var look := FX.reaction(game.clock,g)
+	if look.is_empty():
+		return false
+	model.rotation.y = lerp_angle(model.rotation.y,look.yaw,1.-exp(-dt*12.))
+	model.animate(dt,0.,look.age<FX.REACTION_TIME-.24,0.,false,"")
+	model.worried_pose(look.age,FX.REACTION_TIME)
+	return true
+
 func render_effects(dt:float):
 	for i in guards.size():
 		if guards[i].dog:
@@ -843,6 +863,8 @@ func tick(dt:float):
 		var g = guards[i]
 		for key in ["shock","alert","bribe","pause","repath","sniff","bounce"]:
 			g[key] = maxf(0,g[key] - dt)
+		if face_blast(g):
+			continue
 		var listening := false
 		if not g.dog:
 			listening = game.band.listen(i,dt)

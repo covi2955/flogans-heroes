@@ -167,8 +167,8 @@ func _hunt(g:Dictionary,r:Dictionary,dt:float):
 	g.shock = maxf(0,g.shock-dt)
 	if game.patrol.recovering(g,dt):
 		return
-	if g.bribe>0:
-		g.bribe = maxf(0,g.bribe-dt)
+	g.bribe = maxf(0,g.bribe-dt)
+	if game.patrol.face_blast(g) or g.bribe>0:
 		g.speed = 0.0
 		return
 	g.alert = maxf(0,g.alert-dt)

@@ -386,6 +386,8 @@ func _process(dt):
 			badge.text = g.label+"  /  "+("BRIBED" if g.bribe>0 else status)
 			badge.modulate = patrol.COLORS[level]
 			badge.pixel_size = clampf(distance*0.00072,0.00195,0.011)
+		if patrol.animate_blast(actor,g,dt):
+			continue
 		actor.rotation.y = lerp_angle(actor.rotation.y,g.yaw,minf(dt*8,1))
 		actor.animate(dt,g.speed,g.shock>0,0,false,"bone" if g.dog and g.bribe>0 else "")
 		if not g.dog:

@@ -95,6 +95,8 @@ func tick(dt: float) -> void:
 	if game.patrol.recovering(handler,dt):
 		return
 	handler.alert = maxf(0,handler.alert-dt)
+	if game.patrol.face_blast(handler):
+		return
 	if handler.phase=="":
 		var lead: Dictionary = data.dogs[0] if data.dogs[0].bribe<=0 else data.dogs[1]
 		_move(2,handler,lead.pos,4.3,dt,2.2)
@@ -235,8 +237,11 @@ func update_view(dt: float) -> void:
 		model.visible = not member.dog or game.clock.phase=="SEARCH"
 		var snap: bool = model.position.distance_to(member.pos)>3.0
 		model.position = model.position.lerp(member.pos,1.0 if snap else minf(16*dt,1))
-		model.rotation.y = lerp_angle(model.rotation.y,member.yaw,minf(dt*10,1))
-		model.animate(dt,member.speed,member.shock>0,0,false,"bone" if member.bribe>0 else "")
+		if not game.patrol.animate_blast(model,member,dt):
+			model.rotation.y = lerp_angle(model.rotation.y,member.yaw,minf(dt*10,1))
+			model.animate(dt,member.speed,member.shock>0,0,false,"bone" if member.bribe>0 else "")
+			if not member.dog:
+				model.raid_pose(member.phase,member.progress)
 		if not member.dog:
-			model.raid_pose(member.phase,member.progress)
+			# Clear the old stars even when waking into a blast reaction.
 			game.patrol.fx.pose(model,member,dt,game.patrol.STUN_TIME)

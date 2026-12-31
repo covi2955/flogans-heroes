@@ -64,9 +64,11 @@ func _wreck(game):
 		smoke.append(puff)
 	m.finish()
 
-func _step(actor,state:Dictionary,dt:float):
+func _step(actor,state:Dictionary,dt:float,patrol=null):
 	var weight := minf(1.0,dt*16) if actor.position.distance_to(state.pos)<3 else 1.0
 	actor.position = actor.position.lerp(state.pos,weight)
+	if patrol and patrol.animate_blast(actor,state,dt):
+		return
 	actor.rotation.y = lerp_angle(actor.rotation.y,state.yaw,minf(1,dt*10))
 	actor.animate(dt,state.speed,state.get("shock",0)>0,0,false,"")
 
@@ -76,7 +78,7 @@ func pose(game,r:Dictionary,dt:float):
 	badge.position = survivor.position+Vector3.UP*(2.27-.38*survivor.crouch)
 	badge.text = r.name+("  •  Hiding" if r.leader=="" else "  •  Following "+r.leader)
 	for i in squad.size():
-		_step(squad[i],r.hunters[i],dt)
+		_step(squad[i],r.hunters[i],dt,game.patrol)
 		game.patrol.fx.pose(squad[i],r.hunters[i],dt,game.patrol.STUN_TIME)
 	for i in smoke.size():
 		var t := fposmod(game.clock.elapsed*.22+i*.125,1)

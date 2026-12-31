@@ -424,6 +424,28 @@ func play_pose(item: String, beat: float) -> void:
 			_reach(i, _instrument.transform * _instrument.wrists[i], Vector3(2*i-1,-1,0.25))
 			_palms[i].basis *= _instrument.palms[i]
 
+## The normal shock animation supplies the popping eyes and dropped jaw.
+## Reach relative to the head so both palms stay planted as it tips back.
+func worried_pose(age: float, duration: float) -> void:
+	_emoting = true
+	_whistle.hide()
+	var startle := sin(23.0 * age) * exp(-4.5 * age)
+	var weight := smoothstep(0.02, 0.25, age) * smoothstep(0.0, 0.34, duration - age)
+	_body.rotation.x += weight * (0.12 * startle + 0.027 * sin(age * 9.0))
+	_head.rotation.x += weight * (0.15 + 0.058 * sin(age * 3.0))
+	_head.rotation.z += weight * (0.05 * sin(age * 16.0) + 0.16 * startle)
+	for i in 2:
+		var side := 2*i-1
+		var upper := _arms[i].basis
+		var lower := _elbows[i].basis
+		var wrist := _palms[i].basis
+		var cheek := _head.transform * Vector3(side * 0.252, -0.104, -0.183)
+		_reach(i, cheek, Vector3(side, -0.7, -0.45))
+		_palms[i].basis *= _head.basis * Basis.from_euler(Vector3(PI - 0.22, -side * 0.81, 0.0))
+		_arms[i].basis = upper.slerp(_arms[i].basis, weight)
+		_elbows[i].basis = lower.slerp(_elbows[i].basis, weight)
+		_palms[i].basis = wrist.slerp(_palms[i].basis, weight)
+
 ## Touch palms exactly on the shared beat and spread the fingers between hits.
 func clap_pose(beat: float) -> void:
 	if _kind != "guard":

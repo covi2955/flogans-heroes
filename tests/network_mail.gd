@@ -56,6 +56,22 @@ func confirmed() -> bool:
 	witness.arrived.clear()
 	return true
 
+# Both peers must see the wave reach the yard and the synchronized guard
+# turn. The bridge is well beyond the range of ordinary alarm clocks.
+func reacted() -> bool:
+	var guard:Dictionary = game.patrol.guards[0]
+	var model:Node3D = game.guard_models[0]
+	var toward:Vector3 = guard.pos.direction_to(bridge.pos)
+	if guard.speed>0 or (-model.global_basis.z).dot(toward)<.95:
+		return false
+	var head:Node3D = model.get_node("Root/Head")
+	for i in 2:
+		if not head.get_node("Eye%d/White"%i).visible:
+			return false
+		if model.carry_palm(i).global_position.distance_to(head.global_position)>.39:
+			return false
+	return true
+
 func advance() -> bool:
 	var mail = game.missions.mail
 	if stage==Stage.JOIN:
@@ -83,7 +99,8 @@ func advance() -> bool:
 	if stage==Stage.IMPACT:
 		var bridge_site:Dictionary = game.world.targets.bridge
 		return (m.is_empty() and car.is_empty() and hands==["","file"]
-			and game.patrol.fx.has_blast() and bridge_site.ruins.visible and not bridge_site.intact.visible
+			and game.patrol.fx.has_blast() and reacted()
+			and bridge_site.ruins.visible and not bridge_site.intact.visible
 			and game.clock.get("destroyed",{})=={"bridge":true}
 			and game.intel.data.score==score+bridge_site.points)
 	if m.is_empty() or car.is_empty() or car.driver!="courier":
@@ -168,7 +185,7 @@ func run():
 	while Time.get_ticks_msec()<deadline:
 		await process_frame
 		if game.active and advance():
-			print("PASS ",args[0]," saw packet theft, fuse keys, courier route and shared bridge award")
+			print("PASS ",args[0]," saw packet theft, fuse keys, courier route, reacting guard and shared bridge award")
 			witness.finish(1)
 			return
 	push_error("%s stalled at %s, %s, %s"%[args[0],Stage.keys()[stage],game.missions.mail.state(),game.ui.feed.text])

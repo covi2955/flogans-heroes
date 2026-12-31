@@ -4,6 +4,7 @@ const Gear = preload("res://gear.gd")
 const Blast = preload("res://demolition_blast.gd")
 const STEP := 0.05
 const FUSE := 2.5
+const REACTION_TIME := 2.4
 var _star_mesh: ArrayMesh
 var _events := {}
 var tremor := Vector3.ZERO
@@ -17,6 +18,23 @@ static func duration(event:Dictionary) -> float:
 	if event.kind=="demolition":
 		return Blast.LIFETIME
 	return 0.84 if event.kind=="charge" else 0.23
+
+# Find the newest demolition whose pressure wave has actually reached this
+# officer. Both the host and a newly connected peer have the same event clock.
+static func reaction(clock:Dictionary,g:Dictionary) -> Dictionary:
+	if g.dog or g.get("dizzy",0.)>0 or g.phase=="recover" or not clock.has("antics"):
+		return {}
+	var events:Array = clock.antics
+	for i in range(events.size()-1,-1,-1):
+		var event:Dictionary = events[i]
+		if event.kind!="demolition":
+			continue
+		var delta:Vector3 = event.path[0]-g.pos
+		var age:float = event.age-delta.length()/Blast.WAVE_SPEED
+		if age>=0. and age<REACTION_TIME:
+			var yaw:float = g.yaw if delta.x==0 and delta.z==0 else atan2(-delta.x,-delta.z)
+			return {"yaw":yaw,"age":age}
+	return {}
 
 func _star(parent:Node3D) -> MeshInstance3D:
 	if not _star_mesh:
