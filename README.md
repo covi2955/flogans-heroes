@@ -1,6 +1,6 @@
 # Flogan’s Heroes
 
-Fox Hearth Games • Camp 47 • 0.1.11 playtest • 1–6 players
+Fox Hearth Games • Camp 47 • 0.1.12 playtest • 1–6 players
 
 You’re an Allied prisoner in a fictional wartime camp. Keep your cover, run a basement business, rescue airmen and smuggle secrets to the Allies. This is a persistent sandbox. There are no story episodes or final victory screen in this build.
 
@@ -10,7 +10,7 @@ Extract the entire archive before launching. On Windows, run FlogansHeroes.exe n
 
 Choose a call sign. Solo starts a private, pausable game. Host opens five guest slots. Continue saved camp loads your last local solo or hosted camp. There is one local autosave slot. Starting fresh replaces it on the next save. The host saves every 45 seconds, on leaving the session, and on window close. To resume in your old position, reuse your call sign. Friends can join a running game.
 
-For a fresh camp, uncheck **Continue saved camp** and choose Solo or Host. The New Camp screen lets you set shared cash, wood, scrap metal, bones, drinks, starting tool and the Klink sentence in seconds. Defaults are $0, no wood or scrap, one bone, two drinks, a spoon and 180 seconds. Guests use the host’s settings. Older saves retain camp funds, workshops and tools. If a returning player had a packet, cargo and a tool, the packet and cargo fill their hands and the tool lands at their feet.
+For a fresh camp, uncheck **Continue saved camp** and choose Solo or Host. The New Camp screen lets you set shared cash, wood, scrap metal, bones, drinks, starting tool and the Klink sentence in seconds. Defaults are $0, no wood or scrap, one bone, two drinks, a spoon and 60 seconds. Guests use the host’s settings. Older saves retain camp funds, workshops and tools. If a returning player had a packet, cargo and a tool, the packet and cargo fill their hands and the tool lands at their feet.
 
 ## Get friends connected
 
@@ -199,8 +199,8 @@ During a search, camp patrols look farther and are more likely to notice disguis
 
 - F offers a bribe to a guard. Use F at the mess counter to take a bone, or press 9 outside the station panel to draw one from camp stock. Face a dog and click the hand holding the bone. X whistles to distract patrols. Press 0 to draw a bottle from stock, then click that hand to drink. Good luck walking straight.
 - Unbribed guards stop to stare, blow their whistle and sprint after you. Once wanted, you stay wanted until caught. Guards can raid a shaft you duck into. Taking the last support unseen still earns a timed report at the northeast office. Miss it and expect roll call.
-- On arrest your view fades to black and friends see you disappear. You wake in the Klink with a rubber ball for three minutes by default. Left click to throw, aim at a wall, then left click again to catch the rebound. Consecutive catches build a streak. A missed ball can be retrieved with left click and returns automatically after five seconds. A friend can post $6 bail at the jail door. You leave with a fresh spoon. Shared stock is safe.
-- The host controls the sentence. Set **Klink (seconds)** on the New Camp screen. Developers can change the default on the Camp node in the Godot Inspector. The exported variable `klink_seconds` defaults to 180. The camp save retains its own setting and each remaining sentence.
+- On arrest your view fades to black and friends see you disappear. You wake in the Klink with a rubber ball for one minute by default. Left click to throw, aim at a wall, then left click again to catch the rebound. Consecutive catches build a streak. A missed ball can be retrieved with left click and returns automatically after five seconds. A friend can post $6 bail at the jail door. You leave with a fresh spoon. Shared stock is safe.
+- The host controls the sentence. Set **Klink (seconds)** on the New Camp screen. Developers can change the default on the Camp node in the Godot Inspector. The exported variable `klink_seconds` defaults to 60. The camp save retains its own setting and each remaining sentence.
 
 ## Keeping a tunnel secret
 
@@ -225,7 +225,7 @@ During a search, camp patrols look farther and are more likely to notice disguis
 - Once spotted, the guard heads down the ladder and blows a whistle twice. Watch the countdown. You have until the guard climbs out to get clear or close off the rest of your base. Covering that entrance or bribing the guard is too late.
 - Face an adjacent tunnel and press B to fit a closed camouflaged bulkhead for two planks. Press B from either side to open or close it for free. Keep the doorway clear. A closed hatch protects a vertical connection.
 - Demolition follows every connected passage and open ladder. A closed bulkhead or covered hatch blocks that route, but a loop around it can still expose your workshop. Braces protect against foot traffic only. Every reachable cell, loose item, machine, unfinished batch and adjoining door is lost. Anyone caught inside faces punishment. Shared inventory and rooms isolated from the raid survive.
-- Earlier camp saves still load. Old plank covers become the first disguise tier. Everyone in a co-op session needs 0.1.11.
+- Earlier camp saves still load. Old plank covers become the first disguise tier. Everyone in a co-op session needs 0.1.12.
 
 ## Camp band
 

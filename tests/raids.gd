@@ -92,7 +92,7 @@ func test_theft():
 	for i in 46:
 		game.patrol.tick(0.05)
 	game._tick_pow(pawn,2.0)
-	check(pawn.state.jail==180.0,"repeat theft also earns a full sentence")
+	check(pawn.state.jail==game.klink_seconds,"repeat theft also earns a full sentence")
 	pawn.state.jail = 0
 	pawn.warp(Vector3(8.32,0.03,-0.94))
 	otto.pos = Vector3(2,0,-0.94)

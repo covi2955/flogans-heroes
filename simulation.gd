@@ -13,7 +13,7 @@ const RECIPES = Workshops.STATIONS
 var workshops = Workshops.new(self)
 var drive = preload("res://drive.gd").new(self)
 # Only the host applies this duration. Existing sentences retain their time.
-@export_range(1,3600,1,"or_greater","suffix:s") var klink_seconds: int = 180
+@export_range(1,3600,1,"or_greater","suffix:s") var klink_seconds: int = 60
 const FADE_SECONDS := 0.65
 const BLACK_SECONDS := 0.35
 const CAPTURE_SECONDS := 2.0 * FADE_SECONDS + BLACK_SECONDS

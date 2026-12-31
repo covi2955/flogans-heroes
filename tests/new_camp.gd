@@ -30,7 +30,7 @@ func run():
 	ui.host_btn.pressed.emit()
 	check(setup.visible() and not ui.menu.visible and not game.active,"host waits for setup")
 	check(setup.tool=="spoon" and setup.tool_buttons.spoon.button_pressed and setup.tip.text.contains("0%"),"only a spoon by default")
-	var amounts := {"cash":0,"wood":0,"scrap":0,"bones":1,"booze":2,"klink_seconds":180}
+	var amounts := {"cash":0,"wood":0,"scrap":0,"bones":1,"booze":2,"klink_seconds":60}
 	for key in amounts:
 		check(setup.fields[key].text==str(amounts[key]),"default %s" % key)
 	setup.tool_buttons.shovel.pressed.emit()
@@ -41,7 +41,7 @@ func run():
 	escape.keycode = KEY_ESCAPE
 	game._input(escape)
 	check(ui.menu.visible and not setup.visible() and not game.active,"Escape returns to menu")
-	check(game.stock.start_tool=="spoon" and game.stock.cash==0 and game.klink_seconds==180,"draft changes discarded")
+	check(game.stock.start_tool=="spoon" and game.stock.cash==0 and game.klink_seconds==60,"draft changes discarded")
 
 	game.klink_seconds = 42
 	ui.begin("solo")

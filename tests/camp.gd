@@ -171,10 +171,11 @@ func run():
 	check(p.state.duty==0,"report")
 	g.punish(p,"Turned in")
 	g._tick_pow(p,0.85)
-	check(p.state.jail==180.0 and p.state.fade==1.0 and p.position==g.world.jail,"default sentence at blackout")
+	check(p.state.jail==60.0 and p.state.fade==1.0 and p.position==g.world.jail,"default sentence at blackout")
 	g._tick_pow(p,1.0)
-	p.state.jail=0.01
-	g._tick_pow(p,0.02)
+	g._tick_pow(p,59.0)
+	check(p.state.jail==1.0,"still in the Klink after 59 seconds")
+	g._tick_pow(p,1.0)
 	check(p.state.jail==0 and p.position.distance_to(g.world.release_pos)<1,"release")
 
 	p.warp(Vector3(-12,-3,6))

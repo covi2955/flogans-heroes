@@ -31,9 +31,9 @@ func run():
 	check(not p.state.has("ball"), "no ball outside the Klink")
 	game.add_pow(2,"Sparky")
 	var peer = game.players[2]
-	p.state.jail = 180.0
+	p.state.jail = float(game.klink_seconds)
 	p.warp(game.world.jail)
-	peer.state.jail = 180.0
+	peer.state.jail = float(game.klink_seconds)
 	peer.warp(game.world.jail + Vector3.RIGHT*2)
 	await physics_frame
 	await physics_frame
