@@ -3,12 +3,12 @@ extends Node
 ## ownership. A visit limits acquisition, never the life of a stolen packet.
 const Visit = preload("res://visit.gd")
 const Equipment = preload("res://signals_model.gd")
-const VISITS := [450,720,960,1200]
 const VALUES := {"file":100,"dossier":400}
 const SPY_PAY := {"file":8,"dossier":25}
 const NAMES := {"file":"Office packet","dossier":"Large packet"}
-const COPY_TIME := {"file":1.2,"dossier":2.0}
+const COPY_TIME := {"file":1.2}
 const REFILL := 90.0
+const WINDOW := 150.0
 const SEND_TIME := 5.0
 const RADIO_SCRAP := 6
 const RADIO_COMPONENTS := 2
@@ -16,13 +16,12 @@ const MAST_SCRAP := 2
 const CABLE := 18.0
 
 # Zero isn't a terrain cell. The mast uses the first cell BELOW its site.
-const EMPTY := {"score":0,"handed":0,"sent":0,"next_file":0.0,"claimed":-1,
+const EMPTY := {"score":0,"handed":0,"sent":0,"next_file":25.0,"claimed":-1,
 	"radio":Vector3i.ZERO,"antenna":Vector3i.ZERO}
 var data := EMPTY.duplicate()
 var game
 var visit = Visit.new()
 var models := {}
-var last_visit := -1
 var last_warning := -1
 
 func _ready():
@@ -35,39 +34,28 @@ func _ready():
 		model.hide()
 		models[kind] = model
 
-func visit_start() -> int:
-	for minute in VISITS:
-		if game.clock.time >= minute and game.clock.time < minute + Visit.DURATION:
-			return minute
-	return -1
-
 func visit_id() -> int:
-	var start := visit_start()
-	return -1 if start<0 else game.clock.day*1440 + start
+	return visit.state().get("start",-1)
 
 func age() -> float:
-	var start := visit_start()
-	return -1.0 if start<0 else game.clock.time - start
-
-func next_visit() -> int:
-	for minute in VISITS:
-		if minute > game.clock.time:
-			return minute
-	return VISITS[0]+1440
+	var v:Dictionary = visit.state()
+	return game.clock.elapsed-v.brief if v.get("phase")=="brief" else -1.0
 
 func general_offer() -> int:
-	var number := visit_id()
-	return -1 if number==data.claimed else number
+	if visit.state().get("packet") in ["carried","loose"]:
+		return visit_id()
+	return -1
 
 func available() -> String:
-	if general_offer()>=0:
-		return "dossier"
 	return "file" if game.clock.elapsed>=data.next_file else ""
 
+func _refill():
+	data.erase("issued")
+	data.next_file = game.clock.elapsed+game.rng.randf_range(REFILL,REFILL+55)
+
 func update_view(dt:float):
-	visit.display(age())
-	var packet := available()
-	game.world.set_intel_available(packet=="file",packet=="dossier")
+	visit.display(dt)
+	game.world.set_intel_available(available()=="file",false)
 	var active := operator_id()!=0
 	for kind in models:
 		var cell:Vector3i = data[kind]
@@ -267,30 +255,26 @@ func _progress(id:int,p):
 		cancel(p)
 	elif done:
 		cancel(p)
-		# Recheck capacity before consuming the one-off visit or desk refill.
+		# Recheck capacity before consuming the desk file.
 		var problem := pickup_problem(p)
 		if problem!="":
 			game.tell(problem,"error",id)
 			return
 		if not game.inventory.give(p,task):
 			return
-		if task=="dossier":
-			data.claimed = visit_id()
-		else:
-			data.next_file = game.clock.elapsed+REFILL
+		_refill()
 		game.tell("%s took the %s! Get it to the spy or radio." % [s.name,NAMES[task].to_lower()],"wood")
 
 func tick(dt:float):
-	var number := visit_id()
-	if number!=last_visit:
-		if number<0 and last_visit!=data.claimed:
-			game.tell("The general left with the large packet.","error")
-		last_visit = number
-	var upcoming := next_visit()
-	var stamp:int = game.clock.day*1440+upcoming
-	if stamp!=last_warning and upcoming-game.clock.time<=25:
-		last_warning = stamp
-		game.tell("General due in %ds. Watch the commandant’s desk." % ceili(upcoming-game.clock.time),"ping")
+	if game.clock.elapsed>=data.next_file:
+		if not data.has("issued"):
+			data.issued = int(game.clock.elapsed)
+		elif game.clock.elapsed-data.issued>=WINDOW:
+			_refill()
+	var upcoming:float = game.missions.next_general()
+	if upcoming<=25 and game.clock.elapsed-last_warning>=30:
+		last_warning = game.clock.elapsed
+		game.tell("General due in %ds. Watch the north gate."%ceili(upcoming),"ping")
 	for id in game.players:
 		var p = game.players[id]
 		var s = p.state

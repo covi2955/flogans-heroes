@@ -1,7 +1,7 @@
 extends SceneTree
 ## Host interactions from real sight lines, equipment progression and persistence.
 const STAND := {"rations":Vector3(-14,0.02,-9),"ammo":Vector3(3.4,0.02,15.8),
-	"scrap":Vector3(-15.9,0.02,2),"shop":Vector3(-9,0.02,-32)}
+	"scrap":Vector3(-15.9,0.02,2),"shop":Vector3(-9,0.02,-62)}
 const BENCH := Vector3i(0,-1,0)
 var g
 var p

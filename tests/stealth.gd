@@ -46,6 +46,7 @@ func run():
 	g.ui.resume.button_pressed = false
 	g.host_save = false
 	g.start("solo")
+	g.clock.time = 720.0  # The sight thresholds below require daylight.
 	g.set_physics_process(false)
 	p = g.me
 	patrol = g.patrol
@@ -130,8 +131,8 @@ func run():
 	inspect()
 	check(g.world.in_bunker(p.position) and p.state.wanted,"bunker is off limits")
 	otto.bribe = 500
-	stand(Vector3(0,0.01,-28))
-	post(bruno,Vector3(-8,0,-28),-PI/2)
+	stand(Vector3(0,0.01,-58))
+	post(bruno,Vector3(-8,0,-58),-PI/2)
 	g.act(1,"emote_jacks")
 	inspect()
 	check(p.state.noticed and bruno.survey and not p.state.wanted,"village jumping jacks attract the sentry at range")
@@ -139,7 +140,7 @@ func run():
 	Casual.tick(p,0.75)
 	inspect()
 	check(Patrol.level(bruno)==Patrol.Level.CASUAL,"reading allays village concern")
-	post(bruno,Vector3(-3,0,-28),-PI/2)
+	post(bruno,Vector3(-3,0,-58),-PI/2)
 	inspect()
 	check(p.state.wanted and Patrol.level(bruno)==Patrol.Level.ALARM,"nearby sentry recognizes a prisoner through disguise")
 	await create_timer(1.1).timeout

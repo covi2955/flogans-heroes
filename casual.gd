@@ -23,7 +23,7 @@ static func area(pos:Vector3) -> String:
 				return "Barracks" if pos.x<0 else "Klink"
 			return "Rec hall" if pos.x<0 else "Office"
 		return "Yard"
-	if absf(pos.x)<=17 and pos.z<=-25 and pos.z>=-49:
+	if absf(pos.x)<=17 and pos.z<=-55 and pos.z>=-79:
 		return "Village"
 	return "Woods"
 

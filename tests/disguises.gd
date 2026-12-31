@@ -6,7 +6,7 @@ const SAMPLE_CELLS := {
 	Vector3i(-4, -1, 3): "Camp building",
 	Vector3i(0, -1, 0): "Camp yard",
 	Vector3i(13, -1, 2): "Woods",
-	Vector3i(0, -1, -11): "Town",
+	Vector3i(0, -1, -22): "Town",
 	Vector3i(1, -2, 1): "Underground",
 }
 var ground := Terrain.new()

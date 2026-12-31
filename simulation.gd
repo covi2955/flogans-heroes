@@ -28,8 +28,13 @@ var carts = preload("res://laundry.gd").new(self)
 var coat = preload("res://greatcoat.gd").new(self)
 var scope = preload("res://flowerscope.gd").new(self)
 var dummies = preload("res://roll_dummy.gd").new(self)
+const Missions = preload("res://missions.gd")
+var missions = Missions.new(self)
+var sabotage = preload("res://sabotage.gd").new(self)
+var vehicles = preload("res://vehicles.gd").new(self)
+var rescues = preload("res://rescues.gd").new(self)
 const Wardrobe = preload("res://wardrobe.gd")
-var tricks := {"coat":coat,"cart":carts,"scope":scope,"dummy":dummies}
+var tricks := {"coat":coat,"cart":carts,"scope":scope,"dummy":dummies,"vehicle":vehicles}
 var fence = preload("res://fence.gd").new(self)
 var digging = preload("res://digging.gd").new(self)
 var tunnels = preload("res://tunnels.gd").new()
@@ -40,7 +45,7 @@ const DEFAULT_STOCK := {"cash":0,"wood":0,"scrap":0,"bones":1,"booze":2,"goods":
 	"loot_at":{"rations":0.0,"ammo":0.0,"scrap":0.0},
 	"sales":0,"caught":0,"dug":0,"stash":true,"bones_at":0.0,"spoon_at":0.0}
 var stock := DEFAULT_STOCK.duplicate(true)
-var clock := {"day":1,"time":420.0,"phase":"FREE","wait":0.0,"alarm":0.0,"grace":0.0,"elapsed":0.0}
+var clock := {"day":1,"time":Missions.START,"phase":"FREE","wait":0.0,"alarm":0.0,"grace":0.0,"elapsed":0.0}
 var damage := {}
 var machines := {}
 var dirty := true
@@ -216,6 +221,8 @@ func load_game():
 	patrol.restore(saved.guards)
 	drive.refresh()
 	resume_state = saved.players
+	rescues.restore()
+	sabotage.restore()
 	for system in tricks.values():
 		system.restore()
 	for record in resume_state.values():
@@ -326,18 +333,20 @@ func at_roll_call(p) -> bool:
 		return false
 	var trick:Dictionary = p.state.get("trick",{})
 	match trick.get("kind",""):
+		"vehicle": return false
 		"cart": return trick.role=="pusher"
 		"coat": return trick.has("offer")
 	return true
 
 func _schedule(dt:float):
 	var before = clock.time
-	clock.time += dt
+	clock.time += dt*Missions.RATE
 	clock.elapsed += dt
 	clock.grace = maxf(0,clock.grace-dt)
 	if clock.time>=1440:
-		clock.time -= 1440
+		clock.time += Missions.START-1440
 		clock.day += 1
+		sabotage.new_day()
 		stock.stash = true
 	if clock.phase=="FREE":
 		clock.alarm = maxf(0,clock.alarm-dt*0.38)
@@ -466,6 +475,7 @@ func simulate(dt:float):
 	balls.tick(dt)
 	patrol.tick(dt)
 	search.tick(dt)
+	missions.tick(dt)
 	intel.tick(dt)
 	security.apply()
 	for g in patrol.guards:

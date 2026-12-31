@@ -30,9 +30,9 @@ func _run() -> void:
 	var next := shaft + Vector3i.LEFT
 	var left := Vector3.LEFT * 3
 	_check(ground.cell_at(left) == next, "Cell mapping")
-	_check(not ground.can_dig(Vector3i(20, -1, 0)), "Excavation bounds")
+	_check(not ground.can_dig(Vector3i(35, -1, 0)), "Excavation bounds")
 	_check(_ray(Vector3.UP, Vector3.DOWN).is_equal_approx(Vector3.ZERO), "Unbroken surface")
-	_check(_ray(Vector3.UP * 2, Vector3(65, 2, 0)).is_equal_approx(Vector3(60, 2, 0)), "Boundary")
+	_check(_ray(Vector3.UP * 2, Vector3(110, 2, 0)).is_equal_approx(Vector3(105, 2, 0)), "Boundary")
 	ground.dig(shaft, true)
 	ground.dig(next, false)
 	await physics_frame

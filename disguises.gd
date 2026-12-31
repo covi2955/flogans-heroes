@@ -1,6 +1,7 @@
 extends RefCounted
 ## Camouflage is selected by the location of the top of the shaft. Only the
 ## installed tier travels over the network. The local terrain supplies the finish.
+const Region = preload("res://region.gd")
 const COSTS := [0, 1, 3, 5]
 const RATINGS := [0, 50, 75, 90]
 const TITLES := {
@@ -26,7 +27,7 @@ static func zone(cell: Vector3i) -> String:
 		if absi(x - 4) < 2 and absi(z - 3) < 2:
 			return "Camp building"
 		return "Camp yard"
-	if x <= 5 and cell.z >= -16 and cell.z <= -9:
+	if x <= 5 and absf(cell.z * 3 - Region.TOWN.z) <= 10:
 		return "Town"
 	return "Woods"
 

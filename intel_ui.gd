@@ -24,7 +24,7 @@ func setup(owner):
 	intel = game.intel
 	strip = ui.panel(ui.hud,-368,101,347,28,ui.SLATE,1)
 	score = ui.label(strip,"",13,0,123,28,15,ui.GOLD,true)
-	ui.label(strip,"Hold I   Briefing     Z   Act casual",124,0,209,28,13,ui.MINT,true,2)
+	ui.label(strip,"Hold I   Briefing     O   Map",124,0,209,28,13,ui.MINT,true,2)
 	# The notification feed has its own full-width row above this card.
 	tracker = ui.panel(ui.hud,-368,164,347,88,ui.SLATE,1)
 	visit_line = ui.label(tracker,"",14,4,320,25,15,ui.GOLD,true)
@@ -78,11 +78,12 @@ func _bearing(p,point:Vector3) -> String:
 
 
 func _countdown() -> String:
-	var age:float = intel.age()
-	if age<0:
-		var wait := ceili(intel.next_visit()-game.clock.time)
-		return "Due in %d:%02d" % [int(wait/60),wait%60]
-	return "Leaves in %ds" % ceili(Visit.DURATION-age)
+	var visit:Dictionary = intel.visit.state()
+	if visit.is_empty():
+		var wait:float = ceilf(game.missions.next_general())
+		return "No visit scheduled" if not is_finite(wait) else "Due in %d:%02d" % [int(wait/60),ceili(wait)%60]
+	return {"drive":"Arriving","brief":"At the desk","tour":"On tour","search":"Retracing steps",
+		"waiting":"At the jeep","replacement":"New jeep","pool":"At motor pool","depart":"Leaving"}.get(visit.phase,"")
 
 
 func _packet(name:String) -> String:
@@ -95,15 +96,15 @@ func _button(p,packet:String) -> String:
 
 func _track(p):
 	var carried:String = game.inventory.packet(p)
-	var visiting:bool = intel.age()>=0
-	var soon:bool = intel.next_visit()-game.clock.time<=25
-	visit_line.visible = (visiting or soon) and ui.opportunities.current!="general"
-	if visiting:
-		var taken:bool = intel.data.claimed==intel.visit_id()
-		visit_line.text = "General   %ds   /   Large packet %s" % [ceili(Visit.DURATION-intel.age()),"taken" if taken else "ready"]
-		visit_line.add_theme_color_override("font_color",ui.PAPER if taken else ui.GOLD)
+	var visit:Dictionary = intel.visit.state()
+	var soon:bool = game.missions.next_general()<=25
+	visit_line.visible = (not visit.is_empty() or soon) and ui.opportunities.current!="general"
+	if not visit.is_empty():
+		var label:String = {"taken":"Taken","carried":"Watch him","loose":"Dossier lost!","recovered":"Recovered"}[visit.packet]
+		visit_line.text = "General   /   %s   •   %s" % [_countdown(),label]
+		visit_line.add_theme_color_override("font_color",ui.PAPER if visit.packet=="taken" else ui.GOLD)
 	elif soon:
-		visit_line.text = "General due in %ds   /   Office NE" % ceili(intel.next_visit()-game.clock.time)
+		visit_line.text = "General due in %ds   /   North gate" % ceili(game.missions.next_general())
 		visit_line.add_theme_color_override("font_color",ui.GOLD)
 	tracker.visible = visit_line.visible or carried!=""
 	cargo.visible = carried!=""
@@ -219,15 +220,17 @@ func _briefing(p):
 	var tray := _packet(packet) if packet!="" else "New file in %ds" % ceili(data.next_file-game.clock.elapsed)
 	_write("office",_bearing(p,game.world.props.intel.pos),
 		"F at the back desk with one free hand.\nStand still and keep your eyes on the files.",tray)
-	var visiting:bool = intel.age()>=0
-	var general := "Take the large packet while they face the map.\nAllow %.1fs to take it. Deliver it at any time." % intel.COPY_TIME.dossier
-	if visiting and data.claimed==intel.visit_id():
-		general = "Someone already took this visit’s large packet.\nThe general will bring another on his next visit."
-	_write("visit",_countdown(),general,_timing() if visiting else "One %d-point packet per %ds visit" % [intel.VALUES.dossier,Visit.DURATION],Visit.watching(intel.age()))
+	var v:Dictionary = intel.visit.state()
+	var general := "Follow his jeep and camp tour. Use F to take the\ndossier before he comes back for it."
+	if v.get("packet")=="taken":
+		general = "Your team got the dossier. Deliver it by hand or\nradio, even after the general leaves."
+	elif v.get("packet")=="loose":
+		general = "He dropped his dossier! Search the route on O.\nHe’ll retrace his steps when he notices."
+	_write("visit",_countdown(),general,_timing() if intel.age()>=0 else "400 intel   •   One dossier per visit",Visit.watching(intel.age()))
 	var carried:String = game.inventory.packet(p)
 	var button := _button(p,carried) if carried!="" else "Use the packet"
 	_write("spy",_bearing(p,game.world.props.spy.pos),
-		"%s at the blue mailbox northwest of town.\nSpy pays $%d per file or $%d per large packet." % [button,intel.SPY_PAY.file,intel.SPY_PAY.dossier],
+		"%s at the blue mailbox north of town.\nSpy pays $%d per file or $%d per large packet." % [button,intel.SPY_PAY.file,intel.SPY_PAY.dossier],
 		"Carrying   /   "+_packet(carried) if carried!="" else "No packet in hand")
 	var radio:String = "Unbuilt"
 	if data.radio!=Vector3i.ZERO:

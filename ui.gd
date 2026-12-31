@@ -25,6 +25,8 @@ var security_title: Label
 var security_marks := []
 var spotlight: Label
 var factory_ui = preload("res://factory_ui.gd").new()
+var clipboard = preload("res://courier_board.gd").new()
+var district = preload("res://district_map.gd").new()
 var opportunities = preload("res://opportunities.gd").new()
 var economy_ui = preload("res://economy_ui.gd").new()
 var intel_ui = preload("res://intel_ui.gd").new()
@@ -67,6 +69,8 @@ func _ready():
 	_menu()
 	new_camp.setup(self)
 	_hud()
+	district.setup(self)
+	clipboard.setup(self)
 	factory_ui.setup(self)
 	_pause()
 	opportunities.setup(self)
@@ -311,7 +315,7 @@ void fragment() {
 		["01   /   TWO HANDS","LMB uses the left item. RMB uses the right.\nQ drops left. E drops right. F picks up or interacts.\nWASD moves. Shift runs. Ctrl sneaks. Space jumps."],
 		["02   /   DIG & HIDE","Hold the tool button to dig. T braces. B fits a door.\nR grabs a ladder. W / S climbs. F peeks or opens.\nC picks a disguise. U fits it. F closes the hatch."],
 		["03   /   WORK UNDERGROUND","F for planks at bunks and scrap outside barracks.\nH builds a bench for 3 wood in a braced room.\nClick kits to install. F opens the station."],
-		["04   /   GO NORTH","F takes rations in the mess or ammo in the bunker.\nClick loot at the west store. 6 buys a component.\nThe spy buys intel at the blue mailbox northwest."],
+		["04   /   GO NORTH","F takes rations in the mess or ammo in the bunker.\nClick loot at the west store. 6 buys a component.\nHold O to find the spy north of the village."],
 		["05   /   STAY IN LINE","Roll call at 09:00 and 18:00 or on high suspicion.\nReach the yard circle or patrols hunt for tunnels.\nKeep out of sight. Drop suspect items if challenged."],
 		["06   /   PLAY INNOCENT","9 draws a bone. 0 draws a drink. Click to use.\nZ acts casual. X whistles. F bribes guards.\nG scatters soil. Hold V for voice. Esc if trapped."]]
 	controls_page = _book_page("THE FIELD BOOK","Mouse wheel    /    Recipes & supplies    ›",entries)
@@ -366,7 +370,7 @@ func _recipes() -> Array:
 	var prices = game.economy.PRICES
 	return [
 		["01   /   IN THE WOODS","Search east and west of camp. F picks nuts and fruit.\nNuts make nut juice ($%d). Fruit makes prison wine ($%d).\nCheck hollow stumps for bones." % [prices.nutjuice,prices.wine]],
-		["02   /   BEHIND THE SHOPS","Both farms have wheat, potatoes and fruit trees.\nWheat → prison beer ($%d). Potatoes → moonshine ($%d).\nUse F at a still. Load, select a drink and hold Space." % [prices.beer,prices.moonshine]],
+		["02   /   NORTHEAST FARM","The farm has wheat, potatoes and fruit trees.\nWheat → prison beer ($%d). Potatoes → moonshine ($%d).\nUse F at a still. Load, select a drink and hold Space." % [prices.beer,prices.moonshine]],
 		["03   /   THE GOOD STUFF","Steal raw sugar at the back right of the office.\nSell it for $%d or make rum worth $%d at the still.\nA hot soak or nut juice helps you sober up." % [prices.sugar,prices.rum]],
 		["04   /   TOWN TRADES","Click a bottle or gun at the west counter to sell it.\n6 buys a $%d component there. Carry two for a radio\nor one for a chemist kit. Hold I for radio details." % game.economy.GOODS.component.cash],
 		["05   /   DOG TREATS","Search the bins behind the mess hall or use the\nbone press with food. Click the bone near a dog.\nIt stops following trails and checking entrances."],
@@ -461,7 +465,7 @@ func update(dt,p):
 	_watch_status(p)
 	feed_timer -= dt
 	feed.visible = feed_timer>0
-	header.text = "DAY %02d    %02d:%02d    /    %s"%[c.day,int(c.time/60),int(c.time)%60,"LIGHTS OUT" if game.night() else "CAMP  47"]
+	header.text = "DAY %02d    %02d:%02d    /    %s"%[c.day,int(c.time/60),int(c.time)%60,"LIGHTS OUT" if c.time>=1260 else ("REVEILLE" if game.night() else "CAMP  47")]
 	alert.text = "SUSPICION   %02d%%     %s"%[c.alarm,"SEEN" if s.seen else "HIDDEN"]
 	for guard in game.patrol.guards:
 		if guard.get("inspection","")==s.name and s.jail<=0 and s.capture<=0:
@@ -557,7 +561,12 @@ func update(dt,p):
 	economy_ui.update(p,focus,show_hatch)
 	_trick_hint(p,focus)
 	factory_ui.update(p)
-	feed.offset_top = 665 if mode=="station" else 125
+	district.update(self)
+	var reading:bool = (mode=="game" and Input.is_physical_key_pressed(KEY_L) and not district.visible
+		and not book.visible and not intel_ui.brief.visible and not p.state.has("trick")
+		and not emote_menu.visible and game.missions.mail.near(p))
+	clipboard.update(reading,p)
+	feed.offset_top = 665 if mode=="station" else (125 if opportunities.current=="" else event.position.y+event.size.y)
 	feed.offset_bottom = feed.offset_top+34
 
 func _trick_hint(p,focus:String):
@@ -571,7 +580,9 @@ func _trick_hint(p,focus:String):
 	if s.has("trick"):
 		line = game.tricks[s.trick.kind].hint(p)
 	elif s.task=="" and s.emote=="" and s.excavation.is_empty() and s.fence.is_empty() and not p.ladder.active() and not game.inventory.target(p):
-		line = game.Wardrobe.rack_hint(game,focus)
+		line = game.missions.hint(p)
+		if line=="":
+			line = game.Wardrobe.rack_hint(game,focus)
 		if line=="":
 			for system in game.tricks.values():
 				if system==game.coat and s.get("uniform",false):

@@ -1,6 +1,6 @@
 extends RefCounted
 ## Each scoring opportunity supplies its own rules for when it is available.
-## Its window returns the start in absolute camp minutes, or -1 when closed.
+## Its window returns the start in elapsed host seconds, or -1 when closed.
 ## Sources read replicated host state, so joining or resuming needs no replay.
 
 const DISPLAY_SECONDS := 6.0
@@ -14,6 +14,7 @@ class Offer:
 	var location: String
 	var reward: int
 	var duration: float
+	var caption: String
 	var window: Callable
 	var start := -1
 
@@ -32,7 +33,7 @@ var points: Label
 var line: ColorRect
 
 func register(key:String, title:String, objective:String, location:String, reward:int,
-		duration:float, window:Callable):
+		duration:float, window:Callable, caption:=""):
 	assert(key!="" and not offers.has(key) and duration>0 and window.is_valid())
 	var offer := Offer.new()
 	offer.key = key
@@ -42,6 +43,7 @@ func register(key:String, title:String, objective:String, location:String, rewar
 	offer.reward = reward
 	offer.duration = duration
 	offer.window = window
+	offer.caption = caption
 	offers[key] = offer
 
 func setup(owner):
@@ -117,7 +119,7 @@ func _open(offer:Offer):
 
 func update(dt:float):
 	var clock = ui.game.clock
-	var now:float = clock.day*1440+clock.time
+	var now:float = clock.elapsed
 	# Only enqueue a new occurrence. Drop offers claimed or expired while
 	# waiting, and never let a routine feed message overwrite this banner.
 	for offer:Offer in offers.values():
@@ -143,9 +145,11 @@ func update(dt:float):
 	var active:Offer = offers[current]
 	var remaining := active.start+active.duration-now
 	var seconds := ceili(remaining)
-	time_left.text = "%d:%02d LEFT" % [int(seconds/60),seconds%60]
+	# The general can recover his dossier early and a delivery can end
+	# anywhere on the route. Only advertise a deadline for timed offers.
+	time_left.text = active.caption if active.caption!="" else "%d:%02d LEFT" % [int(seconds/60),seconds%60]
 	time_left.add_theme_color_override("font_color",ui.HOT if remaining<=10 else ui.MINT)
-	line.size.x = (WIDTH-20)*clampf(remaining/active.duration,0,1)
+	line.size.x = (WIDTH-20)*(clampf(remaining/active.duration,0,1) if active.caption=="" else 1.0)
 	var reveal := smoothstep(0.0,0.24,age)
 	card.position.y = top-16*(1-reveal)
 	card.modulate.a = (0.55+0.45*reveal)*smoothstep(0,0.32,DISPLAY_SECONDS-age)

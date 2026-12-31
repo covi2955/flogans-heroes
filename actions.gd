@@ -104,6 +104,8 @@ func can_open(cell:Vector3i) -> bool:
 	if scope.installed(cell) or dummies.occupies(center(cell)):
 		return false
 	var spot = center(cell)
+	if world.blocks_shaft(spot):
+		return false
 	if absf(spot.x-12)<6.5 and absf(spot.z-9)<5:
 		return false
 	if absf(spot.x)==24 and absf(spot.z)<=18 or absf(spot.z)==18 and absf(spot.x)<=24:
@@ -387,8 +389,10 @@ func _prop_controls(id:int,p,key:String) -> bool:
 	if key=="undress":
 		Wardrobe.remove(self,id,p)
 		return true
-	if key not in ["use","ride","left","right"]:
+	if key not in ["use","ride","left","right","timer_up","timer_down","timer_more","timer_less"]:
 		return false
+	if missions.action(id,p,key):
+		return true
 	if key=="ride" and Wardrobe.steal(self,id,p):
 		return true
 	if key in ["left","right"]:

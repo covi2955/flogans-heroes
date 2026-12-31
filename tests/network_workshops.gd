@@ -6,7 +6,7 @@ const STILL := Vector3i(0,-1,-3)
 const PRESS := Vector3i(1,-1,-3)
 const BOILER := PRESS+Vector3i.RIGHT
 const BIN := PRESS+Vector3i.BACK
-const STORE := Vector3(-9,0.02,-32)
+const STORE := Vector3(-9,0.02,-62)
 const YARD := Vector3(0,0.02,2)
 const TARGET := Vector3(0,0,-2)
 enum Step {

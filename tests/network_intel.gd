@@ -1,10 +1,11 @@
 extends SceneTree
-## Run with tests/network_intel.sh. Only the host positions the courier and
-## changes the clock. All actions come from the client through the normal RPCs.
-const DESK := Vector3(12, 0.05, -9)
-const CONTACT := Vector3(-20, 0.05, -52)
+## Run with tests/network_intel.sh. Only the host stages the tour and
+## positions the courier. Guest actions travel through the normal RPCs.
+const DROP := 2
+const PICKUP := preload("res://visit.gd").TOUR[DROP] + Vector3(0,.05,1.8)
+const CONTACT := preload("res://region.gd").CONTACT + Vector3(0,.05,2)
 const NOTICE := "Another player collected a plank."
-enum Stage { SETUP, ARRIVAL, FEED, COPYING, ESCAPE, HANDOFF, SCORE, EMOTE, STOP, EQUIP, ROLL, SEARCH, BRIBE, RECALL }
+enum Stage { SETUP, ARRIVAL, FEED, ESCAPE, HANDOFF, SCORE, EMOTE, STOP, EQUIP, ROLL, SEARCH, BRIBE, RECALL }
 var stage := Stage.SETUP
 var game
 var courier
@@ -61,10 +62,9 @@ func run():
 				# not replace the event or steal the courier's controls.
 				if game.ui.feed.text==NOTICE and popup.current=="general" and popup.card.is_visible_in_tree():
 					if not host:
+						if not game.intel.visit.targeted(courier) or not game.intel.visit._packet.is_visible_in_tree():
+							continue
 						game.link.act("use")
-					stage = Stage.COPYING
-			Stage.COPYING:
-				if s.task == "dossier" and game.inventory.packet(courier) == "" and game.intel.available() == "dossier":
 					stage = Stage.ESCAPE
 			Stage.ESCAPE:
 				if s.hands == ["spoon","dossier"] and s.task == "" and data.claimed == game.intel.visit_id() and data.score == 0:
@@ -72,17 +72,19 @@ func run():
 						continue
 					if host:
 						# Wait for the guest to confirm dismissal while the
-						# general is still here, before advancing the clock.
+						# general is still here, before ending the tour.
 						if s.emote!="salute":
 							continue
 						# Departure should only remove unclaimed dossiers.
-						game.clock.time = 511.0
+						game.intel.visit._leave(game.clock.inspection)
+						game.vehicles.tick(15)
+						game.intel.visit.tick(.1)
 						courier.warp(CONTACT)
 					else:
 						game.link.act("emote_salute")
 					stage = Stage.HANDOFF
 			Stage.HANDOFF:
-				if courier.position.distance_to(CONTACT) < 0.5 and game.intel.age() < 0 and s.hands[1] == "dossier":
+				if courier.position.distance_to(CONTACT) < 0.5 and game.intel.visit.state().is_empty() and s.hands[1] == "dossier":
 					if not host:
 						game.tilt = -0.12
 						game.link.act("right")
@@ -141,13 +143,19 @@ func prepare():
 		for p in game.players.values():
 			if p.state.name == "courier":
 				courier = p
-				game.clock.time = 456.0
-				courier.warp(DESK)
+				game.intel.visit.start()
+				game.clock.inspection.drop = DROP
+				game.vehicles.tick(15)
+				game.intel.visit.tick(.1)
+				# Reach the predetermined loss point via the real tour.
+				for i in DROP:
+					game.intel.visit.tick(4)
+				courier.warp(PICKUP)
 				stage = Stage.ARRIVAL
-	elif game.me.position.distance_to(DESK) < 0.5 and game.intel.available() == "dossier":
+	elif game.me.position.distance_to(PICKUP) < 0.5 and game.intel.visit.state().get("packet")=="loose":
 		courier = game.me
 		game.yaw = 0.0
-		game.tilt = -0.27
+		game.tilt = -.68
 		stage = Stage.ARRIVAL
 
 func credited_once() -> bool:

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Manual recipes, station input and output, compatibility and persistence.
 const BENCH := Vector3i(0,-1,-3)
-const STORE := Vector3(-9,0.02,-32)
+const STORE := Vector3(-9,0.02,-62)
 var g
 var p
 var cells := {"bench":BENCH}

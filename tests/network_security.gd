@@ -130,6 +130,7 @@ func run():
 		stage = Stage.LATE
 	game.start({"host":"host","restore":"solo"}.get(role,"join"))
 	if role=="host" and game.active:
+		game.clock.time = 720.0  # Test the transition from daylight to night.
 		print("SERVER_READY")
 	var deadline := Time.get_ticks_msec()+45000
 	while Time.get_ticks_msec()<deadline:

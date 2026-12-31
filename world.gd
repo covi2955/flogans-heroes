@@ -2,6 +2,8 @@ extends Node3D
 ## Deterministic scenery and physical props shared by every peer.
 ## Camp buildings use local +Z for the front.
 
+const Sites = preload("res://sabotage_sites.gd")
+const Region = preload("res://region.gd")
 const Gear = preload("res://gear.gd")
 const Watchlight = preload("res://watchlight.gd")
 const TOWER_ORDER := ["tower_1_-1","tower_-1_1","tower_-1_-1","tower_1_1"]
@@ -19,17 +21,22 @@ const INK := Color("283540")
 const UP := Vector3.UP
 const RIGHT := Vector3.RIGHT
 const OUT := Vector3.BACK
-const CONTACT := Vector3(-20, 0, -54)
+const CONTACT := Region.CONTACT
 const BUNKER := Vector3(3.4, 0, 16.15)
 const BUNKER_WIDTH := 5.4
 const BUNKER_DEPTH := 3.0
 
+var targets: Dictionary = Sites.ANCHORS.duplicate(true)
 var props: Dictionary = {}
 var jail := Vector3(12, 0.1, 9)
 var release_pos := Vector3(12, 0.1, 3)
 var _structures: Dictionary = {}
 var _towers: Dictionary = {}
 var _fence_panels: Dictionary = {}
+var _gate_panels: Array[Node3D] = []
+var _gate_body: StaticBody3D
+var _gate_tween: Tween
+var gate_open := false
 var _batches: Dictionary = {}
 var _meshes: Dictionary = {}
 var _random := RandomNumberGenerator.new()
@@ -62,6 +69,8 @@ func build() -> void:
 	_yard()
 	_village()
 	_rendezvous()
+	preload("res://outposts.gd").new().build(self)
+	Sites.new().build(self)
 	for sx in [-1, 1]:
 		for sz in [-1, 1]:
 			_tower(sx, sz)
@@ -71,6 +80,31 @@ func build() -> void:
 	# Keep harvest locations independent of the original landscape's RNG stream.
 	preload("res://harvest_map.gd").new().build(self)
 	_flush()
+
+
+func blocks_shaft(point: Vector3) -> bool:
+	return Sites.in_channel(point)
+
+
+# Snapshots and saves carry IDs, never scene nodes. Toggle whole subtrees,
+# including parked aircraft and the raised bridge rails, only on transitions.
+func update_targets(destroyed: Dictionary) -> bool:
+	var changed := false
+	for id in targets:
+		var site: Dictionary = targets[id]
+		var broken: bool = destroyed.get(id, false)
+		if site.intact.visible != broken and site.ruins.visible == broken:
+			continue
+		changed = true
+		for group: Node3D in [site.intact, site.ruins]:
+			var enabled: bool = (group == site.ruins) == broken
+			group.visible = enabled
+			for body: StaticBody3D in group.find_children("*", "StaticBody3D", true, false):
+				body.collision_layer = 1 if enabled else 0
+				body.collision_mask = 1 if enabled else 0
+			for smoke: CPUParticles3D in group.find_children("*", "CPUParticles3D", true, false):
+				smoke.emitting = enabled
+	return changed
 
 
 # One instance batch per shape per sector. Uniform vertex colors and flat faces
@@ -196,45 +230,81 @@ func can_reach(id: String, eye: Vector3) -> bool:
 
 
 func _landscape() -> void:
+	# A narrow, non-colliding apron hides the cut edge of the voxel surface
+	# behind the last line of trees. Never extend it under playable terrain.
+	for i in 4:
+		var rot := Basis(UP, i * PI / 2)
+		var edge := Region.EXTENT + 1.5
+		_box(self, rot * Vector3(0, -0.13, edge + 27), Vector3(2 * edge + (108 if i % 2 == 0 else 0), 0.2, 54), Color("79933e"), rot)
+	# Keep the mountain skirts outside all four corners of the diggable map.
 	for sector in 12:
 		var sector_root := _group(self, Vector3.ZERO)
-		for i in 5:
+		for i in 7:
 			var a := (sector + _random.randf()) * TAU / 12
-			var p := Vector3(cos(a), 0, sin(a)) * _random.randf_range(94, 121)
-			var h := _random.randf_range(23, 47)
+			var dir := Vector3(cos(a), 0, sin(a))
+			var h := _random.randf_range(36, 71)
 			var w := h * _random.randf_range(1.3, 2)
+			var p := dir * ((Region.EXTENT + w * 0.5 + _random.randf_range(4, 24)) / maxf(absf(dir.x), absf(dir.z)))
 			var rot := Basis(UP, _random.randf())
 			_shape(sector_root, "pine", p + UP * (h * 0.5 - 3), Vector3(w, h, w), _shade(Color("628794")), rot)
 			_shape(sector_root, "pine", p + UP * (h * 0.875 - 2.96), Vector3(w * 0.251, h * 0.25, w * 0.251), CANVAS, rot)
-		for i in 32:
-			var a := (sector + _random.randf()) * TAU / 12
-			var dir := Vector3(cos(a), 0, sin(a))
-			var p := dir * _random.randf_range(36, 78)
-			if p.z < 0 and absf(p.x) < 21 and p.z > -55:
+	# One static body per grove, sharing trunk shapes, and instanced crowns.
+	# Jittered spacing avoids both grid lines and impassable clumps.
+	const STEP := 3.65
+	var trunk := CylinderShape3D.new()
+	trunk.radius = 0.255
+	trunk.height = 3.0
+	var radius := ceili((Region.EXTENT + 10.0) / STEP)
+	var groves := {}
+	for x in range(-radius, radius + 1):
+		for z in range(-radius, radius + 1):
+			var p := Vector3(x * STEP + _random.randf_range(-1.22, 1.22), 0, z * STEP + _random.randf_range(-1.22, 1.22))
+			if Region.reserved(p):
 				continue
-			_fir(sector_root, p, _random.randf_range(4, 12))
-	for i in 95:
-		var p := Vector3(_random.randf_range(-55, 55), 0, _random.randf_range(-55, 55))
-		if (absf(p.x) < 27 and absf(p.z) < 21) or (absf(p.x) < 16 and p.z < 0):
-			continue
-		var size := _random.randf_range(0.4, 2.4)
-		# Leave the approach to the contact clear without changing the RNG
-		# sequence (or any other rocks in a saved world).
-		if p.distance_squared_to(CONTACT) < 25:
-			p -= RIGHT * 5
-		_shape(self, "rock", p, Vector3(size, size * 0.65, size * 0.77), _shade(Color("86918a")), Basis(OUT, _random.randf_range(-0.3, 0.3)))
-		if size > 1.4:
-			_solid(self, p, Vector3(size * 0.57, size * 0.52, size * 0.5))
+			var key := Vector2i(floori(p.x / 29), floori(p.z / 29))
+			if not groves.has(key):
+				var sector := StaticBody3D.new()
+				sector.name = "Grove_%d_%d" % [key.x, key.y]
+				add_child(sector)
+				groves[key] = sector
+			var grove: StaticBody3D = groves[key]
+			# Preserve the existing RNG stream when a new landmark replaces
+			# a tree, so old saves keep the same paths through the woods.
+			var cleared := Sites.clearing(p)
+			var roll := _random.randf()
+			if roll < 0.13:
+				var size := _random.randf_range(0.45, 1.9)
+				var tint := _shade(Color("86918a"))
+				var tilt := Basis(OUT, _random.randf_range(-0.3, 0.3))
+				if cleared:
+					continue
+				_shape(grove, "rock", p, Vector3(size, size * 0.65, size * 0.77), tint, tilt)
+				if size > 1.35:
+					_solid(grove, p, Vector3(size * 0.63, size * 0.53, size * 0.56))
+			elif roll < 0.91:
+				_fir(null if cleared else grove, p, _random.randf_range(5.8, 12.5))
+				if not cleared and maxf(absf(p.x), absf(p.z)) <= Region.EXTENT:
+					var owner_id := grove.create_shape_owner(grove)
+					grove.shape_owner_set_transform(owner_id, Transform3D(Basis.IDENTITY, p + UP * 1.5))
+					grove.shape_owner_add_shape(owner_id, trunk)
 
 
 func _fir(n: Node3D, p: Vector3, h: float) -> void:
-	_shape(n, "pole", p + UP * h * 0.26, Vector3(0.07, 0.52, 0.07) * h, BEAM)
+	if n:
+		_shape(n, "pole", p + UP * h * 0.26, Vector3(0.56, h * 0.52, 0.56), BEAM)
+	var amber := _random.randf() < 0.095
 	for i in 3:
 		var w := 0.49 - i * 0.094
 		var tint := [Color("325d51"), Color("487657"), Color("60944f")][i] as Color
-		_shape(n, "pine", p + UP * h * (0.41 + 0.2 * i), Vector3(w, 0.45, w) * h, _shade(tint), Basis(UP, _random.randf()))
-	if absf(p.x) <= 60 and absf(p.z) <= 60:
-		_solid(n, p + UP * h * 0.26, Vector3(0.06, 0.52, 0.06) * h)
+		if amber:
+			tint = [Color("95622c"), Color("cb7d32"), Color("eeb94b")][i]
+		var crown_y := h * (0.41 + 0.2 * i) + maxf(0, 1.93 - h * 0.185)
+		var shade := _shade(tint)
+		var turn := Basis(UP, _random.randf())
+		if n:
+			_shape(n, "pine", p + UP * crown_y, Vector3(w, 0.45, w) * h, shade, turn)
+	if n and not n is StaticBody3D:
+		_solid(n, p + UP * h * 0.26, Vector3(0.52, 0.52 * h, 0.52))
 
 
 func _fence() -> void:
@@ -242,12 +312,19 @@ func _fence() -> void:
 		var yaw := PI * 0.5 * face
 		var length := 48 if face % 2 == 0 else 36
 		var n := _group(self, Basis(UP, yaw) * OUT * (18 if length == 48 else 24), yaw)
-		_solid(n, UP * 1.45, Vector3(length + 0.2, 3.5, 0.3))
+		if face == 2:
+			for side in [-1, 1]:
+				_solid(n, Vector3(side * 13.5, 1.45, 0), Vector3(21.2, 3.5, 0.3))
+			_gate_body = _solid(n, UP * 1.45, Vector3(6, 3.5, 0.3))
+		else:
+			_solid(n, UP * 1.45, Vector3(length + 0.2, 3.5, 0.3))
 		var panels: Dictionary[Vector3, int] = {}
 		for x in range(-length / 2, length / 2 + 1, 3):
+			if face == 2 and x == 0:
+				continue
 			_box(n, Vector3(x, 1.22, 0), Vector3(0.24, 2.52, 0.24), _shade(PLANK))
 			_box(n, Vector3(x, 2.5, 0), Vector3(0.28, 0.12, 0.28), BEAM)
-			if x == length / 2:
+			if x == length / 2 or (face == 2 and x == -3):
 				continue
 			var center := (n.transform * Vector3(x + 1.5, 0, 0)).snappedf(0.5)
 			if center.z != -18 or absf(center.x) >= 3.0:
@@ -268,14 +345,34 @@ func _fence() -> void:
 		_batches.erase(n)
 	var gate := _group(self, Vector3(0, 0, -17.75))
 	for side in [-1, 1]:
+		var leaf := _group(gate, RIGHT * 2.96 * side)
+		_gate_panels.append(leaf)
 		for i in 8:
-			_box(gate, Vector3((i + 0.5) * 0.37 * side, 1.28, 0), Vector3(0.35, 2.56, 0.15), _shade(BEAM))
-		_line(gate, Vector3(0, 0.2, 0.1), Vector3(2.9 * side, 2.4, 0.1), 0.18, PLANK)
+			_box(leaf, Vector3(-(i + 0.5) * 0.37 * side, 1.28, 0), Vector3(0.35, 2.56, 0.15), _shade(BEAM))
+		_line(leaf, Vector3(-2.9 * side, 0.2, 0.1), Vector3(0, 2.4, 0.1), 0.18, PLANK)
+		if side > 0:
+			_plaque(leaf, Vector3(-1.45, 1.31, 0.24), "NO EXIT", 0.27, RED)
 		_box(gate, Vector3(3.1 * side, 1.95, 0), Vector3(0.36, 3.9, 0.36), PLANK)
 		_lamp(gate, Vector3(3.1 * side, 4.05, 0))
 	_box(gate, UP * 3.46, Vector3(7, 0.23, 0.23), BEAM)
 	_plaque(gate, Vector3(0, 3.46, 0.15), "CAMP   47", 0.55, GREEN)
-	_plaque(gate, Vector3(0, 1.31, 0.24), "NO EXIT", 0.27, RED)
+	var outside := _group(gate, Vector3.ZERO, PI)
+	_plaque(outside, Vector3(0, 3.46, 0.15), "CAMP   47", 0.55, GREEN)
+
+
+# The vehicle controller submits one proximity result for the entire fleet.
+# Never toggle individual fence bays or rebuild the shared patrol grid here.
+func vehicle_gate(open: bool) -> void:
+	if gate_open == open:
+		return
+	gate_open = open
+	_gate_body.collision_layer = 0 if open else 1
+	if _gate_tween:
+		_gate_tween.kill()
+	_gate_tween = create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
+	for leaf in _gate_panels:
+		var angle := signf(leaf.position.x) * PI * 0.5 if open else 0.0
+		_gate_tween.tween_property(leaf, "rotation:y", angle, 0.28)
 
 
 func set_fence_lift(center: Vector3, amount: float) -> void:
@@ -1046,8 +1143,8 @@ func _village() -> void:
 		var key := "shop" if shop else "buyer"
 		var tint := GREEN if shop else BLUE
 		var title := "GENERAL STORE" if shop else "EXPORT OFFICE"
-		var house := _building(key, title, side * 9, -36, tint, true)
-		_register(key, key, Vector3(side * 9, 1.21, -34), "General store" if shop else "Village buyer")
+		var house := _building(key, title, side * 9, Region.TOWN.z, tint, true)
+		_register(key, key, Vector3(side * 9, 1.21, Region.TOWN.z + 2), "General store" if shop else "Village buyer")
 		_table(house, OUT * 2, 3.6, 0.95)
 		_plaque(house, Vector3(0, 0.78, 2.54), "TRADE" if shop else "SELL", 0.29, tint)
 		_box(house, Vector3(0.99, 1.13, 2), Vector3(0.61, 0.41, 0.52), INK)
@@ -1071,4 +1168,4 @@ func _village() -> void:
 			_box(house, pos + OUT * 0.31, Vector3(0.24, 0.15, 0.018), CANVAS)
 		_fir(house, Vector3(side * 7.6, 0, 2.14), 9.6)
 		_fir(house, Vector3(side * 8.9, 0, -2.36), 6.6)
-	_flags(Vector3(-3.06, 3.4, -31.5), Vector3(3.06, 3.4, -31.5))
+	_flags(Vector3(-3.06, 3.4, Region.TOWN.z + 4.5), Vector3(3.06, 3.4, Region.TOWN.z + 4.5))

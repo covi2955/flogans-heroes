@@ -180,6 +180,7 @@ func run():
 	derby()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.save_path))
 	print("%d laundry checks, %d failures"%[checks,failures])
+	await create_timer(1.15).timeout  # Let the crash effects finish before teardown.
 	game.queue_free()
 	await create_timer(0.25).timeout
 	quit(1 if failures else 0)

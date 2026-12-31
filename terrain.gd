@@ -2,13 +2,14 @@ extends Node3D
 ## The host simulates the lifetime of each excavation. Both host and clients
 ## build the same small collision and render chunks from the replicated cells.
 
+const Region = preload("res://region.gd")
 const Disguises = preload("res://disguises.gd")
 const CELL := 3.0
 const HALF := CELL / 2.0
 const DEPTH := CELL
 const ROOF := -0.45
 const SHAFT := 0.9
-const LIMIT := 20
+const LIMIT := int(Region.EXTENT / CELL)
 const CHUNK := 5
 const DIRECTIONS := [Vector3i.RIGHT, Vector3i.BACK, Vector3i.LEFT, Vector3i.FORWARD]
 const LIFE := 100.0
@@ -20,6 +21,7 @@ const DARK := Color("593523")
 const TURF := Color("afad52")
 const GRASS := Color("79933e")
 const TRACK := Color("c49661")
+const TARMAC := Color("697872")
 const BOARDS := Color("c2844c")
 const METAL := Color("4e5350")
 
@@ -326,7 +328,8 @@ func _boundary() -> void:
 	for side in DIRECTIONS:
 		var wall := CollisionShape3D.new()
 		var shape := BoxShape3D.new()
-		shape.size = Vector3(1, 40, 124) if side.x else Vector3(124, 40, 1)
+		var span := 2 * Region.EXTENT + 2
+		shape.size = Vector3(1, 40, span) if side.x else Vector3(span, 40, 1)
 		wall.shape = shape
 		wall.position = Vector3(side) * (LIMIT * CELL + 0.5)
 		body.add_child(wall)
@@ -349,11 +352,17 @@ func _road(p: Vector3) -> float:
 	var x := absf(p.x)
 	var z := absf(p.z)
 	var yard := maxf(x - 5.0, z - 4.4)
-	var north := maxf(x - 2.0, z - 48.0 if p.z < 0 else z - 15.0)
+	var north := maxf(x - 2.0, z - 15.0)
 	var east := maxf(z - 2.2, x - 22.0)
 	var doors := maxf(absf(x - 12.0) - 1.45, z - 7.0)
-	var market := maxf(absf(p.z + 32.0) - 2.3, x - 13.0)
+	var market := maxf(absf(p.z - Region.TOWN.z - 6) - 2.3, x - 13.0)
 	var edge := minf(minf(doors, yard), minf(market, minf(north, east)))
+	edge = minf(edge, Region.road_distance(p) - Region.ROAD_HALF)
+	# Packed earth under the hangar, motor pool and supply yard.
+	edge = minf(edge, maxf(absf(p.x - Region.MOTOR_POOL.x) - 6.0, absf(p.z - Region.MOTOR_POOL.z) - 5.0))
+	edge = minf(edge, maxf(absf(p.x - Region.AIRPORT.x) - 16.0, absf(p.z + 71) - 14.0))
+	edge = minf(edge, maxf(absf(p.x - Region.DEPOT.x) - 11.0, absf(p.z) - 10.0))
+	edge = minf(edge, maxf(absf(p.x - Region.FARM.x) - 1.65, absf(p.z + 64) - 8.5))
 	return smoothstep(-1.0, 1.0, edge + sin(p.x * 1.3 + p.z * 0.8) * 0.55)
 
 
@@ -362,6 +371,18 @@ func _surface(batch: Batch, p: Vector3, below: Dictionary, rng: RandomNumberGene
 	var hole: bool = below.get("open", false) and not below.hidden
 	var covered: bool = below.get("hidden", false)
 	var skip_grass: bool = hole or (covered and (below.disguise < 3 or Disguises.zone(cell_at(p)) == "Town"))
+	# The landing strip is part of the voxel surface, including its paint.
+	# A runway shaft must cut through it just like a shaft in the woods.
+	if absf(p.x + 63) <= 18 and absf(p.z + 90) <= 3:
+		_slab(batch, p, hole, TARMAC.darkened(rng.randf_range(-0.02, 0.02)))
+		if not hole:
+			if absf(p.x + 63) == 18:
+				for side in [-1, 0, 1]:
+					var stripe := p + Vector3(0.77 * side, 0.009, 0)
+					batch.flat(stripe + Vector3(-0.19, 0, -1.34), stripe + Vector3(0.19, 0, 1.34), Color("f3dfb0"))
+			elif p.z == -90 and int(p.x) % 6 == 0:
+				batch.flat(p + Vector3(-1.21, 0.009, -0.157), p + Vector3(1.21, 0.009, 0.157), Color("f3dfb0"))
+		return
 	var start := batch.vertices.size()
 	_slab(batch, p, hole, TRACK)
 	# Sample shared vertices in world space so tracks blend into the grass
@@ -373,13 +394,15 @@ func _surface(batch: Batch, p: Vector3, below: Dictionary, rng: RandomNumberGene
 	var building := 0.0
 	if absf(absf(p.z) - 9.0) < 4.5:
 		building = 12.0
-	elif absf(p.z + 36.0) < 4.5:
+	elif absf(p.z - Region.TOWN.z) < 4.5:
 		building = 9.0
 	if building and absf(absf(p.x) - building) <= 6.0:
 		_floorboards(batch, p, building, hole, rng)
 		if absf(absf(p.x) - building) < 6.0:
 			return
-	for i in 15:
+	# Keep the ground detailed near the huts. Trees and undergrowth
+	# supply most of the silhouette outside camp.
+	for i in (15 if absf(p.x) < 27 and absf(p.z) < 21 else 6):
 		var offset := Vector3(rng.randf_range(-1.38, 1.38), 0.004 + i * 0.00025, rng.randf_range(-1.38, 1.38))
 		if skip_grass and maxf(absf(offset.x), absf(offset.z)) < SHAFT + 0.28:
 			continue
@@ -396,10 +419,26 @@ func _surface(batch: Batch, p: Vector3, below: Dictionary, rng: RandomNumberGene
 		else:
 			batch.quad(at + Vector3(-r, 0, -0.04), at + Vector3(0.02, 0, -r * 0.6),
 				at + Vector3(r, 0, 0.02), at + Vector3(0, 0, r * 0.57), mark)
-	if not hole and absf(p.x) < 0.1 and p.z < -6 and p.z > -48:
-		for side in [-0.88, 0.88]:
-			var lane := p + Vector3(side, 0.009, 0)
-			batch.flat(lane + Vector3(-0.09, 0, -HALF), lane + Vector3(0.09, 0, HALF), TRACK.darkened(0.12))
+	if not hole:
+		_wheel_tracks(batch, p)
+
+
+func _wheel_tracks(batch: Batch, p: Vector3) -> void:
+	# Clip to this voxel so opening a shaft takes the tracks with it even
+	# on roads whose centre lines fall between cell centres.
+	var lo := Vector2(p.x - HALF, p.z - HALF)
+	var hi := lo + Vector2.ONE * CELL
+	for r: Vector4 in Region.ROADS:
+		if r.x > hi.x + 1 or r.z < lo.x - 1 or r.y > hi.y + 1 or r.w < lo.y - 1:
+			continue
+		var vertical := r.x == r.z
+		var across := Vector2.RIGHT if vertical else Vector2.DOWN
+		var height := 0.009 if vertical else 0.01
+		for side: float in [-0.88, 0.88]:
+			var start := lo.max(Vector2(r.x, r.y) + across * (side - 0.09))
+			var end := hi.min(Vector2(r.z, r.w) + across * (side + 0.09))
+			if start.x < end.x and start.y < end.y:
+				batch.flat(Vector3(start.x, height, start.y), Vector3(end.x, height, end.y), TRACK.darkened(0.12))
 
 
 func _floorboards(batch: Batch, p: Vector3, building: float, hole: bool, rng: RandomNumberGenerator) -> void:

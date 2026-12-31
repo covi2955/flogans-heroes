@@ -1,8 +1,8 @@
 # Flogan’s Heroes
 
-Fox Hearth Games • Camp 47 • 0.1.13 playtest • 1–6 players
+Fox Hearth Games • Camp 47 • 0.1.14 playtest • 1–6 players
 
-You’re an Allied prisoner in a fictional wartime camp. Keep your cover, run a basement business, and smuggle secrets to the Allies. This is a persistent sandbox. There are no story episodes or final victory screen in this build.
+You’re an Allied prisoner in a fictional wartime camp. Keep your cover, run a basement business, and smuggle secrets to the Allies. This is a persistent sandbox. Daily field orders offer optional missions and a shared score. There’s no final victory screen.
 
 ## Start here
 
@@ -66,7 +66,7 @@ Steal rations in the northwest mess hall ($10, restocks in 45 seconds) or ammuni
 
 **Slip under the fence.** Wait for the patrol to turn away. Stand close to the middle of a wooden panel, face it and hold **F** for 2.25 seconds. Release early to cancel. When the ring fills, you automatically duck and shuffle underneath for 1.2 seconds. You can look around while you lift. You keep both items and can come back the same way.
 
-The gate stays locked. Pick a panel with room on both sides. Friends can use adjacent panels at the same time. The rails drop back into place after each crossing. If you disconnect or reload during a lift, you resume on your starting side.
+The gate swings open for nearby vehicles. Pick a panel with room on both sides. Friends can use adjacent panels at the same time. The rails drop back into place after each crossing. If you disconnect or reload during a lift, you resume on your starting side.
 
 Watch both sides until you're clear. A guard who spots the lift goes **Alert**, blows a whistle and gives chase. A dog on duty can tip off its handler. If a patrol catches you in the act from behind, you scramble back. A guard who spots you emerging can chase you on the far side. The lift alone costs one security mark when witnessed and doesn't call roll.
 
@@ -113,7 +113,7 @@ Each production station starts manual. Press **H** for a workbench or **J** for 
 
 ### Five drinks
 
-Press F to gather an ingredient. The farms are behind both village shops. Look for nuts, fruit trees and hollow stumps in the woods east and west of camp. The commandant keeps raw sugar at the back right of his office. Wait for visiting officers to turn away and watch for guards. Sugar sells for $35 if you skip the still.
+Press F to gather an ingredient. The farm is northeast of camp, east of the village. Look for nuts, fruit trees and hollow stumps in the woods east and west of camp. The commandant keeps raw sugar at the back right of his office. Wait for visiting officers to turn away and watch for guards. Sugar sells for $35 if you skip the still.
 
 | Ingredient | Source | Bottle | Store pays | Effect |
 | --- | --- | --- | ---: | --- |
@@ -131,23 +131,48 @@ Click the bottle away from the trade counter, a bin and the chemist to drink. Th
 - **Distraction charge** — Click to throw the wind-up clock. It drops when it hits a wall and bursts after 2.5 seconds, drawing nearby patrols toward the noise. Each charge works once. This is a nonlethal distraction. Bridge missions are planned for a later build.
 - **Bones** — Feed the bone press a ration pack or any still ingredient. Alternatively, search hollow stumps in the woods or rubbish bins behind the mess hall. Each spot has a 50% chance of yielding a bone and resets in 40 seconds. Offer one to a dog to stop it following trails and checking entrances for 70 seconds. Once a guard has begun a raid, distracting the dog won't call the guard back.
 
-## Camp events
+## District 47 and daily missions
 
-A short dispatch sound and a gold banner announce scoring opportunities to the whole team. The banner shows the objective, location, potential reward and time remaining. You can keep moving and interacting while it’s up. Ordinary messages and roll call stay visible.
+A day runs from dark reveille at **04:30** to midnight in **15 real minutes**. The next day starts immediately. Daylight, curfew and roll call follow the camp clock. Work times, the Klink, rescue windows and charge timers use real seconds. Hold **O** for the district map and current field orders. Gold dispatches announce events to the whole team. Your score, stolen rides, workshops, tunnels and security carry over.
 
-The first event is the general’s visit. The announcement lasts six seconds, then the smaller tracker takes over. Joining during a visit shows the remaining time if the dossier is still available. The timer is for taking the dossier. You earn the points when you deliver it.
+The village is north of the camp. The blue mailbox in the small forest beyond it marks the American spy and extraction point. The farm is northeast, the airfield northwest and the military depot west. The eastern road crosses a bridge, loops around the southern woods and heads back north through the military base.
+
+### The visiting general
+
+Follow his jeep through the gate. The general visits the commandant and tours the yard. During his visit, camp guards can see 15% farther on routine patrol. The dossier can turn up on the jeep, in the office, or anywhere along the marked tour. The general notices after 10–26 seconds and retraces his steps. Face the misplaced red folder and press **F** before he retrieves it. Deliver it by hand or radio for **400 intel**.
+
+**F** takes a parked jeep or motorcycle. Use **W/S** for throttle and brake or reverse, **A/D** to steer, **Shift** for full speed and the mouse to look around. Press **F** again to park and step out. Guards who recognize a prisoner driving give chase. A uniform and fake mustache help at a distance. Hide a stolen ride in the woods to use later. The motor pool beside the north gate supplies a replacement jeep when needed and replenishes its service bike after 90 seconds.
+
+### Daily targets
+
+| Site | Team intel |
+| --- | ---: |
+| East bridge | 600 |
+| Signals bunker | 500 |
+| Military depot | 500 |
+| Airfield hangar | 750 |
+
+Each site scores once per day, regardless of who hits it. The damage is shared and saved. Midnight rebuilds the sites and leaves your points intact. Hold **O** to see the remaining targets.
+
+- **By hand** — Make a charge at the chemist station. Sneak it out, approach a marked target and face the placement point. Press **[** or **]** to set the timer from 1 to 180 seconds. Hold **Shift** for ten-second steps. Click the hand holding the charge when you see the placement prompt. Away from a target or satchel, clicking throws the ordinary distraction.
+- **By post** — The courier sets out at **07:00** and **16:00**. He stops in the yard for 40 seconds before calling at the motor pool, village, farm, bridge, southern junction, bunker, depot and airfield. At a stop, face the bike and **hold L** to read his clipboard. Match your timer to the live window for a target and click the charge hand at the bike. The countdown starts when you plant it, including the rest of his stop. A blast too far from a target makes noise and earns nothing. A missing bridge sends him around the west road.
+- **Intercept mail** — Sometimes there’s a 100-point file in his satchel. Use **F** with a free hand to take it and deliver it to the Allies.
+
+### Extraction
+
+A smoking wreck marks a downed aircraft. Beat the two searchers to the pilot for a chance at **800 intel**. A separate **600-intel** event sends you to meet an Allied VIP in the southern woods. Hold **O** to locate the meeting area. You have six minutes from the dispatch.
+
+Near the person, press **F** to have them follow on foot. **Ctrl** makes them crouch with you. Press **F** again to have them crouch and stay put. Any teammate can take over. Lead them within three meters of the American spy in the northern woods to bank the points. If a guard catches them or you run out of time, the event ends.
 
 ## Allied intelligence
 
-Hold **I** for the live briefing, bearings, antenna visibility and team score. One prisoner can carry one packet. The group earns points when a packet reaches the Allies. Getting caught costs you the packet. Reconnecting under the same call sign restores what you carried, but you must restart an interrupted action.
+Hold **I** for the live briefing, bearings, antenna visibility and team score. One prisoner can carry one packet. A packet in hand has no delivery deadline. Capture costs you the packet. Reconnecting under the same call sign restores what you carried, but you must restart an interrupted action.
 
-- **100 points** for the gold file on the commandant’s back desk in the northeast office. Face the file, press F and stay still for 1.2 seconds. A replacement appears after 90 seconds.
-- **400 points** for the general’s red dossier. He visits at 07:30, 12:00, 16:00 and 20:00. A visit lasts 60 real seconds. Wait near the front counter until both officers turn to the map. You need two uninterrupted seconds to take the file. Keep an eye on the patrol, too. Each visit offers one large packet for the whole team.
-- The general takes any unclaimed dossier when he leaves. A packet already in your hands has no delivery deadline. Press F again to cancel a theft or transmission.
+The first **100-point** file arrives on the commandant’s back desk 25 seconds into a new game. Face the file, press **F** and stand still for 1.2 seconds. Watch for guards and the officers’ briefing. Each office file stays available for 150 seconds. New files arrive 90–145 seconds after collection or expiry. Press **F** again to cancel a theft or transmission.
 
 ### Two ways to score
 
-- **Courier** — Tunnel beyond the wire, head north through or around the village and turn west beyond the shops. The American spy waits by a blue mailbox near the northwest tree line. Face him and click the hand holding the packet.
+- **Courier** — Tunnel beyond the wire, head north through or around the village and look for the blue mailbox in the woods north of the shops. The American spy waits there. Face him and click the hand holding the packet.
 - **Radio** — Press 6 in an unoccupied, braced underground room without a ladder. Hold a town component in each hand and have six scrap in camp stock. Press 7 on a clear patch of yard within 18 m of the set to put up a mast for two scrap. Cable length includes depth. Hide it behind buildings, check the sightline in the briefing and watch where guards walk. Press 7 at its base to recover the parts.
 - Take a packet into the radio room, click its hand and stay there for five seconds. Patrols can spot and confiscate the antenna even while the set is idle. Losing the signal interrupts transmission and leaves you with the packet. A tunnel raid can destroy the radio. Both routes pay the same intel points. Only hand delivery earns cash.
 
@@ -173,7 +198,7 @@ It’s safe to sign in at the front desk. The back office and the ammunition bun
 
 ## Camp security
 
-New camps and saves from earlier versions start at **Low**. The five marks below suspicion track security for the entire team. Suspicion cools off, but security carries over across days and saves.
+Fresh camps start at **Low**. Saved security carries over. The five marks below suspicion track security for the entire team. Suspicion cools off, but security carries over across days and saves.
 
 | Security | Marks | Camp guards | Watchtowers | Kennel dogs |
 | --- | ---: | ---: | ---: | ---: |
@@ -189,7 +214,7 @@ New camps and saves from earlier versions start at **Low**. The five marks below
 
 ## Keeping out of the Klink
 
-Each real second advances one game minute. Roll call is at 09:00 and 18:00, when camp suspicion peaks or immediately on a confirmed alarm. Get to the circle in the yard within 40 seconds. Any absences prompt a search until everyone checks in or is accounted for in custody. Lights out runs from 21:00 to 06:00. Later alarms never reset the 40-second deadline.
+Roll call is at 09:00 and 18:00, when camp suspicion peaks or immediately on a confirmed alarm. Get to the circle in the yard within 40 seconds. Any absences prompt a search until everyone checks in or is accounted for in custody. Curfew starts at 21:00 and lifts at reveille. The yard is still dark then. Later alarms never reset the 40-second deadline.
 
 During a search, camp patrols look farther and are more likely to notice disguised entrances. The outside handler sends Pepper and Mustard into the woods. Sneak to shorten your scent trail. Going underground leaves them at your last known surface position. A bark gives you a brief chance to click the hand holding a bone. The dogs can sniff out hidden exits and summon the handler to raid them. Checking everyone in recalls the dogs. An entrance they already found is still in danger.
 
@@ -221,7 +246,7 @@ During a search, camp patrols look farther and are more likely to notice disguis
 - Once spotted, the guard heads down the ladder and blows a whistle twice. Watch the countdown. You have until the guard climbs out to get clear or close off the rest of your base. Covering that entrance or bribing the guard is too late.
 - Face an adjacent tunnel and press B to fit a closed camouflaged bulkhead for two planks. Press B from either side to open or close it for free. Keep the doorway clear. A closed hatch protects a vertical connection.
 - Demolition follows every connected passage and open ladder. A closed bulkhead or covered hatch blocks that route, but a loop around it can still expose your workshop. Braces protect against foot traffic only. Every reachable cell, loose item, machine, unfinished batch and adjoining door is lost. Anyone caught inside faces punishment. Shared inventory and rooms isolated from the raid survive.
-- Earlier camp saves still load. Old plank covers become the first disguise tier. Everyone in a co-op session needs 0.1.13.
+- Earlier camp saves still load. Old plank covers become the first disguise tier. Everyone in a co-op session needs 0.1.14.
 
 ## Camp hijinks
 
@@ -272,7 +297,7 @@ Use an isolated data directory to keep playtest saves separate from personal cam
 ```bash
 export XDG_DATA_HOME="$(mktemp -d)"
 godot --headless --editor --import
-for test in terrain_test tests/{hijinks,flowerscope,greatcoat,laundry,band,instrument_pose,instrument_shop,fence,new_camp,digging,economy,hands,perception,harvest_map,workshops,dizzy,drive,automation,factory_view,factory_ui,security,kennel,watchlight,camp,escape,bulkhead,raids,ladder,disguises,concealment,ball,intelligence,stealth,search_party,opportunities}
+for test in terrain_test tests/{missions,rescues,vehicles,world_map,hijinks,flowerscope,greatcoat,laundry,band,instrument_pose,instrument_shop,fence,new_camp,digging,economy,hands,perception,harvest_map,workshops,dizzy,drive,automation,factory_view,factory_ui,security,kennel,watchlight,camp,escape,bulkhead,raids,ladder,disguises,concealment,ball,intelligence,stealth,search_party,opportunities}
 do
     godot --headless -s "$test.gd" || exit 1
 done
@@ -285,7 +310,7 @@ bash tests/network_intel.sh economy
 bash tests/network_intel.sh workshops
 bash tests/network_intel.sh band
 bash tests/network_security.sh
-for mode in hijinks greatcoat laundry; do bash tests/network_intel.sh "$mode"; done
+for mode in hijinks greatcoat laundry vehicles mail sabotage; do bash tests/network_intel.sh "$mode"; done
 ```
 
 Use the Windows and Linux export presets with matching templates for release builds.

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Static scenery stays when harvested. Only the ripe crop or unsearched
 ## contents live under the stockpile node driven by the host's restock clock.
+const Region = preload("res://region.gd")
 const UP := Vector3.UP
 const OUT := Vector3.BACK
 const RIGHT := Vector3.RIGHT
@@ -21,10 +22,10 @@ func build(camp: Node3D) -> void:
 	_trash()
 	for side in [-1, 1]:
 		var suffix := "_west" if side < 0 else ""
-		# Raised beds behind the shops leave the north road clear.
-		_field(Vector3(6 * side, 0, -45), "wheat", suffix)
-		_field(Vector3(10.5 * side, 0, -45), "potatoes", suffix)
-		_tree(Vector3(15 * side, 0, -45), "fruit_farm" + suffix)
+		# Mirror the two market gardens around the farm lane.
+		_field(Region.FARM + RIGHT * 3 * side, "wheat", suffix)
+		_field(Region.FARM + RIGHT * 7.5 * side, "potatoes", suffix)
+		_tree(Region.FARM + RIGHT * 12 * side, "fruit_farm" + suffix)
 		_tree(Vector3(31 * side, 0, -19), "fruit" + suffix)
 		_nuts(Vector3(31 * side, 0, -14), "nuts" + suffix)
 		_stump(Vector3(31 * side, 0, -9), "forest_bones" + suffix)

@@ -71,6 +71,7 @@ func run():
 	quit(1 if failures else 0)
 
 func odds():
+	g.clock.time = 720.0  # Compare midday with lights out below.
 	post(3.0)
 	p.state.hands = ["spoon",""]
 	var state = eyes.rng.state

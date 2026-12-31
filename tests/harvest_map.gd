@@ -1,9 +1,9 @@
 extends SceneTree
 ## Exercise both sides of the map through real collision, aim and stockpile state.
 const FIELD := {
-	"wheat": Vector2(6, -42.8),
-	"potatoes": Vector2(10.5, -42.8),
-	"fruit_farm": Vector2(15, -42.8),
+	"wheat": Vector2(58, -59.8),
+	"potatoes": Vector2(62.5, -59.8),
+	"fruit_farm": Vector2(67, -59.8),
 	"nuts": Vector2(31, -12),
 	"fruit": Vector2(31, -17),
 	"forest_bones": Vector2(31, -7),
@@ -87,7 +87,8 @@ func run() -> void:
 	for id in FIELD:
 		var west: String = id + "_west"
 		stand(id, FIELD[id])
-		stand(west, Vector2(-FIELD[id].x, FIELD[id].y))
+		var mirror := 55 if FIELD[id].y < -50 else 0
+		stand(west, Vector2(2 * mirror - FIELD[id].x, FIELD[id].y))
 		check(world.props[id].kind == world.props[west].kind, "Source kind matches on both sides for " + id)
 		world.update_harvest({id: 4.0}, 3.5)
 		check(not world._loot[id].visible and world._loot[west].visible, "Independent cooldown for " + id)

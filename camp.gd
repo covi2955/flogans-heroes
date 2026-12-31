@@ -3,7 +3,7 @@ extends "res://actions.gd"
 const Actor = preload("res://actor.gd")
 const Machine = preload("res://machine.gd")
 const KEYS = {
-	KEY_L:"ride",KEY_P:"undress",KEY_N:"next_tune",KEY_Q:"drop_left",KEY_E:"drop_right",KEY_F:"use",KEY_X:"whistle",KEY_G:"scatter",
+	KEY_BRACKETLEFT:"timer_down",KEY_BRACKETRIGHT:"timer_up",KEY_L:"ride",KEY_P:"undress",KEY_N:"next_tune",KEY_Q:"drop_left",KEY_E:"drop_right",KEY_F:"use",KEY_X:"whistle",KEY_G:"scatter",
 	KEY_U:"cover",KEY_C:"cycle_cover",KEY_9:"draw_bone",KEY_0:"draw_bottle",
 	KEY_R:"climb",KEY_SPACE:"jump",KEY_1:"press",KEY_2:"still",KEY_3:"mill",
 	KEY_J:"bin",KEY_Y:"wire_kind",KEY_K:"wire_cancel",
@@ -48,6 +48,8 @@ func _ready():
 		add_child(system)
 	patrol.setup(self)
 	add_child(intel)
+	add_child(rescues)
+	add_child(sabotage)
 	add_child(search)
 	add_child(sounds)
 	add_child(music)
@@ -67,12 +69,11 @@ func _ready():
 	hands.hide()
 	_sync_guard_models()
 	for side in [-1,1]:
-		var merchant = character(self,"civilian",side+1,Vector3(9*side+1.65,0,-34))
+		var merchant = character(self,"civilian",side+1,Vector3(9*side+1.65,0,-64))
 		merchant.rotation.y = PI*0.83
 		merchant.animate(0.02,0,false,0,false,"")
 	_menu_cast()
-	ui.opportunities.register("general","The general has arrived!","Steal the large packet","Northeast office",
-		intel.VALUES.dossier,intel.Visit.DURATION,intel.general_offer)
+	missions.register(ui.opportunities)
 	add_child(ui)
 	if get_tree().has_meta("reason"):
 		ui.status.text = get_tree().get_meta("reason")
@@ -207,6 +208,8 @@ func lan_address():
 
 func enter():
 	active = true
+	if link.host:
+		missions.plan()
 	me = players[multiplayer.get_unique_id()]
 	ui.mode = "game"
 	ui.menu.hide()
@@ -217,7 +220,7 @@ func enter():
 	cam.fov = 73
 	hands.show()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	notice("Esc to copy your host address. Hold Tab for controls." if link.host and link.online else "Hold Tab for the field book.","whistle")
+	notice("Esc to copy your host address. Hold Tab for controls." if link.host and link.online else "Hold Tab for controls or O for the district map.","whistle")
 
 func leave(reason:String):
 	if quitting:
@@ -276,7 +279,7 @@ func _input(event):
 		var hand := "left" if event.button_index==MOUSE_BUTTON_LEFT else "right"
 		if not event.pressed:
 			link.act(hand+"_stop")
-		elif not ui.book.visible and not ui.intel_ui.brief.visible and not ui.emote_menu.visible:
+		elif not ui.book.visible and not ui.intel_ui.brief.visible and not ui.emote_menu.visible and not ui.district.visible:
 			me.yaw = yaw
 			me.tilt = tilt
 			link.act(hand)
@@ -307,8 +310,10 @@ func _input(event):
 			me.yaw = yaw
 			me.tilt = tilt
 			var key:String = KEYS[event.physical_keycode]
+			if event.shift_pressed and key in ["timer_down","timer_up"]:
+				key = "timer_more" if key=="timer_up" else "timer_less"
 			var number:int = event.physical_keycode-KEY_0
-			if (number in range(1,10) or key in ["use","bench","bin","wire_kind","wire_cancel"]) and (ui.book.visible or ui.intel_ui.brief.visible):
+			if (number in range(1,10) or key in ["use","bench","bin","wire_kind","wire_cancel"]) and (ui.book.visible or ui.intel_ui.brief.visible or ui.district.visible):
 				return
 			if key=="use" and not me.state.has("trick") and ui.factory_ui.open(me):
 				return
@@ -397,8 +402,10 @@ func _process(dt):
 	factory_view.render(dt)
 	inventory.update_view()
 	world.update_harvest(stock.loot_at,clock.elapsed)
+	sabotage.render()
 	intel.update_view(dt)
 	search.update_view(dt)
+	rescues.render(dt)
 	cam.fov = 73.0
 	_view(dt)
 	for system in tricks.values():

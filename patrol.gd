@@ -22,12 +22,13 @@ const ROSTER := ["Otto","Fritz","Pickles","Bruno","Ernst","Biscuit","Klaus","Pre
 var security_tier := 0
 var guards := []
 var paths := []
+const EDGE = preload("res://region.gd").EXTENT
 var grid := AStarGrid2D.new()
 var routes := [
 	[Vector2(4,0),Vector2(19,0),Vector2(19,-14),Vector2(0,-14),Vector2(0,0),Vector2(12,0),Vector2(12,-6),Vector2(14,-8),Vector2(12,0)],
 	[Vector2(-18,-1),Vector2(-19,14),Vector2(0,14),Vector2(0,0),Vector2(-19,0),Vector2(-12,0),Vector2(-12,-6),Vector2(-10,-8),Vector2(-12,0)],
 	[],  # Dogs follow their handlers instead of having a patrol route.
-	[Vector2(-12,-28),Vector2(12,-28),Vector2(0,-29),Vector2(0,-44),Vector2(0,-29)],
+	[Vector2(-12,-58),Vector2(12,-58),Vector2(0,-59),Vector2(0,-74),Vector2(0,-59)],
 	[Vector2(-3,12),Vector2(0,12),Vector2(0,3),Vector2(18,2),Vector2(19,14),Vector2(7,14),Vector2(4,2),Vector2(-3,2)],
 	[],
 	[Vector2(0,-14),Vector2(0,-2),Vector2(-19,-2),Vector2(-19,-14),Vector2(19,-14),Vector2(19,-2),Vector2(0,-2)],
@@ -109,7 +110,7 @@ func invalidate_grid():
 		paths[i] = []
 
 func build_grid():
-	grid.region = Rect2i(-61,-61,123,123)
+	grid.region = Rect2i(-EDGE,-EDGE,EDGE*2+1,EDGE*2+1)
 	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	grid.update()
 	var shape = SphereShape3D.new()
@@ -117,8 +118,8 @@ func build_grid():
 	var query = PhysicsShapeQueryParameters3D.new()
 	query.shape = shape
 	query.collision_mask = 1
-	for x in range(-61,62):
-		for z in range(-61,62):
+	for x in range(-EDGE,EDGE+1):
+		for z in range(-EDGE,EDGE+1):
 			query.transform = Transform3D(Basis.IDENTITY,Vector3(x,0.48,z))
 			var blocked = not game.get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()
 			grid.set_point_solid(Vector2i(x,z),blocked)
@@ -201,6 +202,7 @@ func fire(id:int,p,slot:int):
 	var candidates := guards.duplicate()
 	if not game.search.data.is_empty():
 		candidates.append(game.search.data.handler)
+	candidates.append_array(game.clock.get("rescue",{}).get("hunters",[]))
 	# A vertical capsule covers the head and torso even during the chase.
 	for g in candidates:
 		if g.dog or unconscious(g):
@@ -296,7 +298,7 @@ func visible(g, pos:Vector3, distance:float, on_ground:=false) -> bool:
 
 func on_beat(g,pos:Vector3) -> bool:
 	if g.village:
-		return pos.z<=-20 and pos.z>=-50 and absf(pos.x)<=22
+		return pos.z<=-50 and pos.z>=-80 and absf(pos.x)<=22
 	return game.inside(pos)
 
 func dismiss(g):
@@ -483,7 +485,7 @@ func crime(p, amount:float):
 					return
 
 func _nearest(point:Vector3):
-	var center = Vector2i(clampi(roundi(point.x),-61,61),clampi(roundi(point.z),-61,61))
+	var center = Vector2i(clampi(roundi(point.x),-EDGE,EDGE),clampi(roundi(point.z),-EDGE,EDGE))
 	var best = center
 	var distance = INF
 	for x in range(-2,3):
@@ -796,10 +798,10 @@ func _observe(g,p):
 	s.seen = true
 	var distance:float = p.position.distance_to(g.pos)
 	var restricted:bool = game.office_restricted(p.position) or game.world.in_bunker(p.position)
-	if not g.dog and (s.wanted or restricted):
+	if not g.dog and (s.wanted or restricted or kind=="vehicle"):
 		_accuse(g,p,s.get("fence_wanted",false) and not restricted)
 		return
-	var curfew:bool = not g.village and game.night() and not game.in_barracks(p.position) and game.clock.phase=="FREE" and s.duty<=0
+	var curfew:bool = not g.village and game.clock.time>=1260 and not game.in_barracks(p.position) and game.clock.phase=="FREE" and s.duty<=0
 	var obvious:bool = s.dirt>=5 or s.drunk>30 or curfew
 	var casual:bool = not obvious and game.Casual.observe(self,g,p)
 	# A distant silhouette can blend in. Close inspection reveals the uniform.
@@ -877,6 +879,8 @@ func tick(dt:float):
 			if p.state.jail>0 or p.state.capture>0 or p.state.peeking or not p.state.fence.is_empty() or not on_beat(g,p.position):
 				continue
 			var reach = (5.0 if g.dog else 11.0) * (0.65 if p.sneak else 1.0)
+			if game.clock.has("inspection") and not g.dog and not g.village:
+				reach *= 1.15
 			if not visible(g,p.position,reach):
 				continue
 			_observe(g,p)

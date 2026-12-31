@@ -35,6 +35,8 @@ func target(p) -> Dictionary:
 		if absf(offset)>=(24 if side.x==0 else 18):
 			continue
 		if side.z==-18 and absf(offset)<3:
+			if game.world.gate_open:
+				return {}
 			return {"problem":"Gate locked   /   Try the fence beside it"}
 		var middle := (floorf(offset/PANEL_WIDTH)+0.5)*PANEL_WIDTH
 		if absf(offset-middle)>1.0:

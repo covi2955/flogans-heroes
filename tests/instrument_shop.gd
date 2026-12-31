@@ -2,7 +2,7 @@ extends SceneTree
 ## General store key bindings, recipe costs, physical hands and station controls.
 const BENCH := Vector3i(0,-1,-3)
 const MUSIC := BENCH+Vector3i.RIGHT
-const STORE := Vector3(-9,0.02,-32)
+const STORE := Vector3(-9,0.02,-62)
 var g
 var p
 var checks := 0

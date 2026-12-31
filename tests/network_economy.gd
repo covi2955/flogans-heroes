@@ -2,7 +2,7 @@ extends SceneTree
 ## A guest steals ammo, sells it and spends the proceeds on a press.
 ## The host only moves the courier between locations. Both peers verify state.
 const BUNKER := Vector3(3.4,0.02,15.8)
-const STORE := Vector3(-9,0.02,-32)
+const STORE := Vector3(-9,0.02,-62)
 const ROOM := Vector3i(0,-1,-3)
 enum Step { JOIN, TAKE, SELL, BUY, DROP, PICKUP, ASSEMBLE, DONE }
 var step := Step.JOIN
