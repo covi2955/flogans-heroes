@@ -10,6 +10,7 @@ const KEYS = {
 	KEY_H:"bench",KEY_T:"brace",KEY_8:"pick",KEY_B:"bulkhead",KEY_4:"shovel",KEY_5:"bottle",KEY_6:"radio",KEY_7:"antenna"
 }
 var factory_view = preload("res://factory_view.gd").new(self)
+var lobbies = preload("res://lobbies.gd").new()
 var ui = preload("res://ui.gd").new()
 var music = preload("res://score.gd").new()
 var band_audio = preload("res://band_audio.gd").new()
@@ -37,6 +38,7 @@ func _ready():
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	link.name = "Link"
 	add_child(link)
+	add_child(lobbies)
 	terrain = preload("res://terrain.gd").new()
 	add_child(terrain)
 	add_child(tunnels)
@@ -153,17 +155,27 @@ func _light_time(daylight:float):
 func start(kind:String,settings:Dictionary={}):
 	if link.deadline>0 or active:
 		return
-	var address = ui.address.text.strip_edges()
-	if kind=="join" and address.count(":")==1:
-		ui.port.text = address.get_slice(":",1)
-		address = address.get_slice(":",0)
-	var port = int(ui.port.text)
-	if port < 1024 or port > 65535:
+	var room:Dictionary = lobbies.selected
+	var internet:bool = kind!="solo" and lobbies.scope=="internet"
+	var address:String = ui.address.text.strip_edges()
+	var port := int(ui.port.text)
+	if kind=="join":
+		if not room.is_empty():
+			address = room.get("address","")
+			port = room.get("port",Link.PORT)
+		elif address.count(":")==1:
+			ui.port.text = address.get_slice(":",1)
+			port = int(ui.port.text)
+			address = address.get_slice(":",0)
+	if kind!="solo" and not internet and (port < 1024 or port > 65535):
 		ui.status.text = "Choose a UDP port from 1024 to 65535."
 		return
 	ui.remember()
 	link.nickname = Link.clean(ui.nickname.text)
 	if kind=="join":
+		if internet:
+			lobbies.begin_internet(false,ui.code.text)
+			return
 		if not address.is_valid_ip_address():
 			ui.status.text = "Enter the host’s numeric IP or IP:port."
 			return
@@ -181,10 +193,15 @@ func start(kind:String,settings:Dictionary={}):
 			stock.start_tool = settings.tool
 			stock.pick_ready = settings.tool!="spoon"
 		klink_seconds = maxi(1,settings.get("klink_seconds",klink_seconds))
-	if link.start_server(port,ui.code.text,kind=="solo")!=OK:
+	if internet:
+		lobbies.begin_internet(true,ui.code.text)
+		return
+	if link.start_server(port,ui.code.text,kind=="solo",lobbies.capacity)!=OK:
 		leave("Could not open UDP %d. Try another port."%port)
 		return
 	enter()
+	if kind=="host":
+		lobbies.advertise_lan()
 
 var lan_choice := 0
 
@@ -220,7 +237,7 @@ func enter():
 	cam.fov = 73
 	hands.show()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	notice("Esc to copy your host address. Hold Tab for controls." if link.host and link.online else "Hold Tab for controls or O for the district map.","whistle")
+	notice("Esc to share your invite. Hold Tab for controls." if link.host and link.online else "Hold Tab for controls or O for the district map.","whistle")
 
 func leave(reason:String):
 	if quitting:
@@ -232,9 +249,10 @@ func leave(reason:String):
 	_reload.call_deferred()
 
 func _reload():
-	if link.online or multiplayer.multiplayer_peer is ENetMultiplayerPeer:
+	if not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
 		multiplayer.multiplayer_peer.close()
 		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	lobbies.shutdown()
 	get_tree().reload_current_scene()
 
 func _notification(what):
@@ -260,6 +278,8 @@ func _input(event):
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
 		if ui.new_camp.visible():
 			ui.new_camp.cancel()
+		elif ui.lobby.visible():
+			ui.lobby.cancel()
 		elif ui.emote_menu.visible:
 			ui.emote_menu.hide()
 		elif link.deadline>0:

@@ -2,3 +2,8 @@
 build/
 *.tmp
 *.log
+
+# Optional Epic Online Services binaries, generated files and local credentials.
+/addons/gd-eos/
+/eos.cfg
+/.env

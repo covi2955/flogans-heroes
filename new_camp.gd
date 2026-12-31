@@ -89,9 +89,9 @@ func open(mode:String):
 	if mode not in ["solo","host"] or ui.game.active or ui.game.link.deadline>0:
 		return
 	kind = mode
-	heading.text = "SOLO   /   ONE PLAYER" if kind=="solo" else "HOST   /   1 – 6 PLAYERS"
+	heading.text = "SOLO   /   ONE PLAYER" if kind=="solo" else "HOST   /   CO-OP"
 	heading.text += "     /     LOW SECURITY"
-	start_button.text = "START SOLO" if kind=="solo" else "HOST CAMP"
+	start_button.text = "START SOLO" if kind=="solo" else "NEXT   /   HOST SETUP"
 	var replacing := FileAccess.file_exists(ui.game.save_path)
 	warning.text = "Starting a new camp replaces your last autosave." if replacing else "Your camp saves automatically every 45 seconds."
 	warning.add_theme_color_override("font_color",ui.HOT if replacing else ui.PAPER)
@@ -115,4 +115,7 @@ func _start():
 		_adjust(key,0)
 		settings[key] = fields[key].text.to_int()
 	cancel()
-	ui.game.start(kind,settings)
+	if kind=="host":
+		ui.lobby.open_host(settings)
+	else:
+		ui.game.start(kind,settings)

@@ -8,6 +8,7 @@ const HOT = Color("ff986f")
 const SLATE = Color("142b35eb")
 var game
 var menu
+var lobby = preload("res://lobby_panel.gd").new()
 var new_camp = preload("res://new_camp.gd").new()
 var hud
 var inventory
@@ -41,6 +42,7 @@ var status
 var resume
 var host_btn
 var join_btn
+var start_buttons:Array[Button]
 var header
 var compass
 var items
@@ -53,6 +55,7 @@ var feed
 var feed_timer := 0.0
 var sessions
 var invite
+var copy_ip
 var cycle
 var btn_voice
 var button_font:FontVariation
@@ -68,6 +71,7 @@ func _ready():
 	button_font.variation_embolden = 0.75
 	_menu()
 	new_camp.setup(self)
+	lobby.setup(self)
 	_hud()
 	district.setup(self)
 	clipboard.setup(self)
@@ -148,26 +152,21 @@ func _menu():
 	label(m,"FLOGAN’S",27,42,415,76,62,PAPER,true)
 	label(m,"HEROES",27,101,415,85,74,GOLD,true)
 	label(m,"Keep your head down. Mind the floor.",32,188,390,32,18)
-	label(m,"CALL SIGN",32,235,192,22,14,MINT,true)
-	label(m,"ROOM CODE  ·  OPTIONAL",235,235,200,22,14,MINT,true)
-	nickname = field(m,settings.get_value("net","name","Spoons"),30,263,188,16)
-	code = field(m,"",232,263,188,20)
-	code.placeholder_text = "For friends"
-	code.secret = true
-	resume = rect(m,CheckBox.new(),26,312,400,35)
+	panel(m,30,235,390,2,Color("30515a"))
+	label(m,"CALL SIGN",32,254,390,22,14,MINT,true)
+	nickname = field(m,settings.get_value("net","name","Spoons"),30,282,390,16)
+	resume = rect(m,CheckBox.new(),26,331,400,35)
 	resume.text = "Continue saved camp" if FileAccess.file_exists(game.save_path) else "New camp  /  autosave enabled"
 	resume.disabled = not FileAccess.file_exists(game.save_path)
+	resume.add_theme_color_override("font_disabled_color",Color("b1c4c6"))
 	resume.button_pressed = not resume.disabled
 	resume.tooltip_text = "Host or solo only. A new game replaces your last autosave."
-	button(m,"SOLO",30,355,122,49,begin.bind("solo"),PAPER)
-	host_btn = button(m,"HOST   /   1 – 6 PLAYERS",164,355,256,49,begin.bind("host"))
-	label(m,"DIRECT IP   /   HOST ADDRESS",31,422,279,24,14,MINT,true)
-	label(m,"UDP PORT",316,422,100,24,14,MINT,true)
-	address = field(m,settings.get_value("net","ip",""),30,451,272,64)
-	address.placeholder_text = "IP or IP:port"
-	port = field(m,settings.get_value("net","port","27145"),314,451,106,5)
-	join_btn = button(m,"JOIN A FRIEND",30,506,390,47,func(): game.start("join"),MINT)
-	status = label(m,"Same Wi-Fi? Ask the host to copy their LAN address from Esc. For internet play see the guide.",31,563,390,72,15,PAPER)
+	var solo = button(m,"PLAY SOLO",30,386,390,49,begin.bind("solo"),PAPER)
+	host_btn = button(m,"HOST A CAMP",30,448,188,49,begin.bind("host"))
+	join_btn = button(m,"FIND A CAMP",232,448,188,49,lobby.open_browser,MINT)
+	var direct = button(m,"DIRECT IP",30,510,390,41,lobby.open_direct,PAPER)
+	start_buttons = [solo,host_btn,join_btn,direct]
+	status = label(m,"Playing together? Host a camp and share the invite code from the Esc menu.",31,560,390,73,15,PAPER)
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var picker = FileDialog.new()
 	picker.file_mode = FileDialog.FILE_MODE_OPEN_FILE
@@ -187,11 +186,22 @@ func _menu():
 	exit.position.x = menu.size.x-130
 	exit.position.y = 24
 
+func _process(_dt):
+	if menu.visible:
+		var connecting:bool = game.link.deadline>0
+		if host_btn.disabled!=connecting:
+			for action in start_buttons:
+				action.disabled = connecting
+
 func begin(kind:String):
-	if resume.button_pressed:
-		game.start(kind)
-	else:
+	if game.link.deadline>0 or game.active:
+		return
+	if not resume.button_pressed:
 		new_camp.open(kind)
+	elif kind=="host":
+		lobby.open_host()
+	else:
+		game.start(kind)
 
 func remember():
 	settings.set_value("net","name",nickname.text)
@@ -205,13 +215,16 @@ func _pause():
 	label(m,"BARRACKS   /   SESSION",26,19,480,43,26,GOLD,true)
 	sessions = label(m,"",26,68,475,58,16,MINT)
 	sessions.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	invite = button(m,"COPY ADDRESS",26,139,278,45,func():
+	invite = button(m,"COPY CODE",26,139,148,44,func():
+		DisplayServer.clipboard_set(game.lobbies.invite)
+		invite.text = "COPIED!",MINT)
+	copy_ip = button(m,"COPY IP",184,139,135,44,func():
 		DisplayServer.clipboard_set(game.lan_address())
-		invite.text = "COPIED!")
-	cycle = button(m,"NEXT ADAPTER",315,139,187,45,func():
+		copy_ip.text = "COPIED!")
+	cycle = button(m,"NEXT ADAPTER",329,139,173,44,func():
 		game.lan_choice += 1
 		session_info(),PAPER)
-	var help = label(m,"Share your LAN or gaming VPN address plus room code privately. Across the internet you can instead forward the shown UDP port to the host and use the router’s public IP. Allow the game through the firewall. The host must stay in game. Online sessions keep running.",26,194,476,129,16)
+	var help = label(m,"",26,194,476,129,16)
 	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	help.name = "Guide"
 	pause.set_meta("guide",help)
@@ -248,14 +261,31 @@ func toggle_pause():
 		game.comms.talk(false)
 
 func session_info():
-	invite.visible = game.link.host and game.link.online
-	invite.text = "COPY ADDRESS"
-	cycle.visible = invite.visible and game.addresses().size()>1
+	var hosting:bool = game.link.host and game.link.online
+	var internet:bool = game.lobbies.scope=="internet"
+	invite.visible = hosting and not game.lobbies.invite.is_empty()
+	invite.text = "COPY CODE"
+	copy_ip.visible = hosting and not internet
+	copy_ip.text = "COPY IP"
+	cycle.visible = copy_ip.visible and game.addresses().size()>1
+	var guide:Label = pause.get_meta("guide")
 	if not game.link.online:
-		pause.get_meta("guide").text = "Time stands still while this menu is open. Hold Tab in camp for controls and recipes. Trapped underground? Turn yourself in to get back to camp with a penalty.
+		guide.text = "Time stands still while this menu is open. Hold Tab in camp for controls and recipes. Trapped underground? Turn yourself in to get back to camp with a penalty.
 
 Leave to save and return to the title screen."
-	sessions.text = ("HOST    "+game.lan_address() if game.link.host else "GUEST") + "     /     UDP "+str(game.link.port)+"     /     "+str(game.players.size())+" here" if game.link.online else "SOLO   /   Paused   •   Autosaves locally"
+		sessions.text = "SOLO   /   Paused   •   Autosaves locally"
+		return
+	var region := "INTERNET" if internet else "LAN  /  IP"
+	sessions.text = "%s   •   %s   •   %d here" % ["HOST" if hosting else "GUEST",region,game.players.size()]
+	guide.text = "The host saves the camp. When the host leaves, this session ends for everyone. Opening this menu keeps the game running."
+	if hosting:
+		if invite.visible:
+			sessions.text += "\nInvite code   %s" % game.lobbies.invite
+			var network := "Internet" if internet else "LAN"
+			guide.text = "Friends can enter your code under Find a Camp → %s. Share any password separately. The game keeps running while this menu is open." % network
+		if not internet:
+			sessions.text += ("     •     " if invite.visible else "\n")+game.lan_address()
+			guide.text += " Use Direct IP with your LAN or VPN address if discovery fails."
 
 func _hud():
 	hud = layer()

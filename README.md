@@ -1,6 +1,6 @@
 # Flogan’s Heroes
 
-Fox Hearth Games • Camp 47 • 0.1.15 playtest • 1–6 players
+Fox Hearth Games • Camp 47 • 0.1.16 playtest • 1–6 players
 
 You’re an Allied prisoner in a fictional wartime camp. Keep your cover, run a basement business, and smuggle secrets to the Allies. This is a persistent sandbox. Daily field orders offer optional missions and a shared score. There’s no final victory screen.
 
@@ -10,19 +10,23 @@ Extract the entire archive before launching. On Windows, run FlogansHeroes.exe n
 
 The **Chromebook** playtest APK uses the same keyboard and mouse controls. It includes x86, x86-64, ARMv7 and ARM64 builds in one file. It needs a Chromebook with Android apps, OpenGL ES 3 support and permission to install a local APK. Use a mouse with a wheel and both buttons. For co-op, try hosting on the desktop and joining from the Chromebook. Allow microphone access for optional proximity chat. For installation on a device you manage, follow [Google's ChromeOS instructions for testing an APK](https://developer.android.com/develop/devices/chromeos/learn/development-environment). Managed devices may block installation.
 
-Choose a call sign. Solo starts a private, pausable game. Host opens five guest slots. Continue saved camp loads your last local solo or hosted camp. There is one local autosave slot. Starting fresh replaces it on the next save. The host saves every 45 seconds, on leaving the session, and on window close. To resume in your old position, reuse your call sign. Friends can join a running game.
+Choose a call sign. Solo starts a private, pausable game. Host lets you set a limit of two to six players, including yourself. Continue saved camp loads your last local solo or hosted camp. There is one local autosave slot. Starting fresh replaces it on the next save. The host saves every 45 seconds, on leaving the session, and on window close. To resume in your old position, reuse your call sign. Friends can join a running game.
 
 For a fresh camp, uncheck **Continue saved camp** and choose Solo or Host. The New Camp screen lets you set shared cash, wood, scrap metal, bones, drinks, starting tool and the Klink sentence in seconds. Defaults are $0, no wood or scrap, one bone, two drinks, a spoon and 60 seconds. Guests use the host’s settings. Older saves retain camp funds, workshops and tools. If a returning player had a packet, cargo and a tool, the packet and cargo fill their hands and the tool lands at their feet.
 
 ## Get friends connected
 
-1. Everyone needs this version. The host picks a UDP port (default 27145) and an optional shared room code, then clicks Host. Use a unique code for the game. Play only with trusted friends. The connection is unencrypted.
-2. On the same LAN, the host presses Esc and copies the local address. Next Adapter cycles network interfaces if several are available. Send the address and code privately. For testing two instances on the same machine use 127.0.0.1:27145.
-3. On different networks, join the same private gaming VPN and use the host’s VPN address. Alternatively the host can forward just the selected UDP port on their router to their gaming PC and share their public IP with the port. Guests do not need incoming port forwarding. Local addresses like 192.168.x.x work only from a network that can reach them.
-4. Guests paste the host address including the port, enter the matching code, and select Join a Friend. The host must stay in game. Opening Esc during online play does not pause time.
-5. On timeout check the host is in camp, everyone uses the same build, and both sides have the right address, code and UDP port. Allow the game's traffic through the host firewall for the relevant network. A guest Wi-Fi network may isolate devices. Carrier NAT, double NAT and some managed networks can prevent inbound public connections. Try the private VPN route if forwarding fails. Remove the forwarding rule after use.
+Use the same build and pick a different call sign for each friend. The host runs the simulation and saves the camp. Leaving the game ends that session for everyone. Host again with **Continue saved camp** to pick up where you left off. Every new session gets a new invite.
 
-Hold V online to transmit to nearby players within 18 m. Release to stop. Allow microphone access on the device if you want voice. Sound travels through walls and loud speech can draw patrols. Esc lets you mute incoming voice or set the music level. Chat is relayed through the host. There is no matchmaking, dedicated hosting, NAT relay, or host migration in this build.
+1. Choose **Host** and either continue your saved game or set the starting rules. On **Host a Camp**, pick LAN, give your camp a name, choose the total player limit, and set visibility. Use an optional game-only password to restrict entry.
+2. **Public** LAN camps appear under **Find a Camp → LAN** on your network. **Private** hides the listing. Press **Esc → Copy Code** and share the eight-character invite privately. Enter it under **Find a Camp** and choose **Look Up**. For a locked camp, choose **Password** and enter the separate password.
+3. The browser shows players, capacity, day, security and join status. Guests can join a running camp, including after a save is restored. **Esc** cancels an unfinished connection. In co-op the clock continues with the menu open.
+4. **Direct IP** still works for a LAN host, including on a private gaming VPN. The host can copy an IP and port from Esc and cycle adapters. Guests paste the numeric address, e.g. `192.168.1.10:27145`. For two instances on one machine use `127.0.0.1:27145`. The invite is a discovery filter, so anyone with the address can try to join. Use a separate password. LAN and IP connections are unencrypted. Play with trusted friends.
+5. If LAN discovery fails, allow UDP 27146 on the host’s **local** network and check whether guest Wi-Fi isolates devices. Use **Direct IP** if a Chromebook or VPN filters broadcasts. The game itself uses UDP 27145 by default. For different networks, a shared VPN works without LAN broadcasts. With a publicly reachable address the host can also forward only the game port while playing. Never forward the discovery port. Carrier NAT and managed networks may block direct connections.
+
+**Internet** is an optional build with its own directory and peer transport. In a configured build, pick Internet on both ends and use the same browser or code flow. LAN and IP clients cannot join an Internet room. The standard playtest needs no storefront, developer account or server. See [online setup](docs/online-setup.md) for the optional SDK and product configuration.
+
+Hold V online to transmit to nearby players within 18 m. Release to stop. Allow microphone access on the device if you want voice. Sound travels through walls and loud speech can draw patrols. Esc lets you mute incoming voice or set the music level. Chat is relayed through the host. There is no dedicated hosting or host migration.
 
 ## First five minutes
 
@@ -249,7 +253,7 @@ During a search, camp patrols look farther and are more likely to notice disguis
 - Once spotted, the guard heads down the ladder and blows a whistle twice. Watch the countdown. You have until the guard climbs out to get clear or close off the rest of your base. Covering that entrance or bribing the guard is too late.
 - Face an adjacent tunnel and press B to fit a closed camouflaged bulkhead for two planks. Press B from either side to open or close it for free. Keep the doorway clear. A closed hatch protects a vertical connection.
 - Demolition follows every connected passage and open ladder. A closed bulkhead or covered hatch blocks that route, but a loop around it can still expose your workshop. Braces protect against foot traffic only. Every reachable cell, loose item, machine, unfinished batch and adjoining door is lost. Anyone caught inside faces punishment. Shared inventory and rooms isolated from the raid survive.
-- Earlier camp saves still load. Old plank covers become the first disguise tier. Everyone in a co-op session needs 0.1.15.
+- Earlier camp saves still load. Old plank covers become the first disguise tier. Everyone in a co-op session needs 0.1.16.
 
 ## Camp hijinks
 
@@ -291,7 +295,7 @@ Click Load Music at the title screen to choose a local MP3 up to 48 MB. The game
 
 ## Development
 
-Open project.godot in Godot 4.8 with the Compatibility renderer. Simulation, terrain edits, time, patrols, purchases and enforcement run on the host. Clients predict local walking and interpolate remote poses. ENet uses reliable control and terrain data plus separate compressed snapshots for the camp and factory, input and proximity voice channels. This is a friends-only playtest.
+Open project.godot in Godot 4.8 with the Compatibility renderer. Simulation, terrain edits, time, patrols, purchases and enforcement run on the host. Clients predict local walking and interpolate remote poses. Both transports use reliable control and chunked terrain data plus separate compressed snapshots for the camp and factory, input and proximity voice channels. This is a friends-only playtest.
 
 The host sends just the tune, its starting time and the performing hands. Each client plays the original arrangements from the bundled Ogg Vorbis tracks. To rebuild these loops, run `python3 tools/arrange.py` with NumPy, SciPy, FFmpeg, libfluidsynth and the TimGM6mb General MIDI soundfont installed. Set `GM_BANK` to override its path. The instrument bank is used only during rendering. Players need no audio tools or downloads.
 
@@ -304,6 +308,10 @@ for test in terrain_test tests/{missions,demolition,rescues,vehicles,world_map,h
 do
     godot --headless -s "$test.gd" || exit 1
 done
+godot --headless --script tests/lan_directory.gd
+godot --headless --script tests/lobby_panel.gd
+godot --headless --script tests/lobby_provider.gd
+bash tests/network_lobby.sh
 bash tests/network.sh
 bash tests/network_raid.sh
 bash tests/network_chase.sh

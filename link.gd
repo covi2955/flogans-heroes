@@ -1,17 +1,21 @@
 extends Node
-## ENet transport. Only the host can send simulation state. Never accept a player ID
+## Shared ENet and internet transport. Only the host can send simulation state. Never accept a player ID
 ## or a world position as part of a client's control command.
 const PORT = 27145
-const VERSION = 15
+const VERSION = 16
 
-# Leave space for the RPC and ENet headers. Larger camps can exceed one
+# Leave space for the RPC and transport headers. Larger camps can exceed one
 # datagram even after separating machinery from players and patrols.
 class SnapshotStream:
-	const CHUNK_BYTES := 1152
+	const CHUNK_BYTES := 1024
 	const MAX_UNPACKED := 1048576
+	var max_unpacked := MAX_UNPACKED
 	var sequence := -1
 	var parts := []
 	var missing := 0
+
+	func _init(limit:int=MAX_UNPACKED):
+		max_unpacked = limit
 
 	static func encode(state:Dictionary) -> Array[PackedByteArray]:
 		var packet := var_to_bytes(state).compress(FileAccess.COMPRESSION_DEFLATE)
@@ -23,7 +27,7 @@ class SnapshotStream:
 	# Parts of one update may arrive in any order. Retain only the newest
 	# update in flight, so a lost part never holds up later snapshots.
 	func accept(number:int,index:int,count:int,part:PackedByteArray) -> Dictionary:
-		if number<sequence or index<0 or index>=count or count>1024 or part.size()>CHUNK_BYTES:
+		if number<sequence or index<0 or index>=count or count>max_unpacked/CHUNK_BYTES or part.size()>CHUNK_BYTES:
 			return {}
 		if number>sequence:
 			sequence = number
@@ -40,7 +44,7 @@ class SnapshotStream:
 		for i in range(1,count):
 			packet.append_array(parts[i])
 		parts.clear()
-		var decoded := packet.decompress_dynamic(MAX_UNPACKED,FileAccess.COMPRESSION_DEFLATE)
+		var decoded := packet.decompress_dynamic(max_unpacked,FileAccess.COMPRESSION_DEFLATE)
 		if decoded.is_empty():
 			return {}
 		var state = bytes_to_var(decoded)
@@ -49,15 +53,23 @@ class SnapshotStream:
 var host := false
 var online := false
 var ready_ids := {}
+var capacity := 6
 var nickname := ""
 var code := ""
 var port := PORT
 var pending := {}
+var _rejected := {}
 var last_input := {}
 var deadline := 0
 var last_voice := {}
 var game
 var _sequence := 0
+# A mature camp can contain many more tunnel cells than active objects.
+var _reliable := SnapshotStream.new(16*1024*1024)
+var _move_number := 0
+var _moves := {}
+var _voice_number := 0
+var _voices := {}
 var _world := SnapshotStream.new()
 var _factory := SnapshotStream.new()
 
@@ -78,22 +90,31 @@ func _process(_dt):
 		for id in pending.keys():
 			if now > pending[id]:
 				pending.erase(id)
+				_rejected.erase(id)
 				multiplayer.multiplayer_peer.disconnect_peer(id)
 
-func start_server(number:int, password:String, solo:bool) -> Error:
+func start_server(number:int, password:String, solo:bool,limit:int=6) -> Error:
+	port = number
 	if not solo:
 		var peer = ENetMultiplayerPeer.new()
 		var err = peer.create_server(number, 5)
 		if err != OK:
 			return err
+		start_host_peer(peer,password,limit)
+	else:
+		start_host_peer(null,"",1)
+	return OK
+
+func start_host_peer(peer:MultiplayerPeer,password:String,limit:int):
+	deadline = 0
+	host = true
+	capacity = clampi(limit,1,6)
+	code = password
+	if peer!=null:
 		multiplayer.multiplayer_peer = peer
 		online = true
-	host = true
-	port = number
-	code = password
 	ready_ids[1] = true
 	game.add_pow(1,nickname)
-	return OK
 
 func join(address:String, number:int, password:String) -> Error:
 	var peer = ENetMultiplayerPeer.new()
@@ -101,14 +122,20 @@ func join(address:String, number:int, password:String) -> Error:
 	if err != OK:
 		return err
 	port = number
-	code = password
-	deadline = Time.get_ticks_msec() + 14000
-	multiplayer.multiplayer_peer = peer
+	connect_peer(peer,password)
 	return OK
+
+func connect_peer(peer:MultiplayerPeer,password:String):
+	code = password
+	deadline = Time.get_ticks_msec() + 20000
+	multiplayer.multiplayer_peer = peer
 
 func _failure():
 	deadline = 0
-	game.leave("Lost contact. Check IP, code and UDP port %d. Both players need the same build." % port)
+	if game.lobbies.scope=="internet":
+		game.leave("Could not reach the internet camp. Refresh the list or try LAN.")
+	else:
+		game.leave("Lost contact. Check the address and UDP port %d. Both players need the same build." % port)
 
 func _connected(id):
 	if host:
@@ -117,8 +144,11 @@ func _connected(id):
 func _left(id):
 	if host:
 		pending.erase(id)
+		_rejected.erase(id)
 		last_input.erase(id)
 		last_voice.erase(id)
+		_moves.erase(id)
+		_voices.erase(id)
 		if ready_ids.erase(id):
 			game.remove_pow(id)
 
@@ -128,16 +158,17 @@ func _introduce():
 @rpc("any_peer","reliable")
 func hello(version:int, label:String, password:String):
 	var id = multiplayer.get_remote_sender_id()
-	if not host or not pending.has(id):
+	if not host or not pending.has(id) or _rejected.has(id):
 		return
-	if version != VERSION or password != code:
-		reject.rpc_id(id,"Wrong room code or game version.")
+	if version != VERSION or password != code or ready_ids.size()>=capacity:
+		reject.rpc_id(id,"Camp full." if ready_ids.size()>=capacity else "Wrong password or game version.")
+		_rejected[id] = true
 		pending[id] = Time.get_ticks_msec() + 1000
 		return
 	pending.erase(id)
 	ready_ids[id] = true
 	game.add_pow(id,clean(label))
-	welcome.rpc_id(id,game.map_data(),game.snapshot())
+	_send_transfer(id,SnapshotStream.encode({"map":game.map_data(),"initial":game.snapshot()}))
 
 static func clean(label:String) -> String:
 	var result = ""
@@ -151,18 +182,34 @@ func reject(reason:String):
 	deadline = 0
 	game.leave(reason)
 
+# Reliable packets have the same size limit as transient updates on EOS.
+# Each transfer is delivered in order, including map edits while joining.
+func _send_transfer(id:int,parts:Array):
+	_sequence += 1
+	for i in parts.size():
+		transfer.rpc_id(id,_sequence,i,parts.size(),parts[i])
+
 @rpc("authority","reliable")
-func welcome(data:Dictionary, state:Dictionary):
-	deadline = 0
-	online = true
-	game.apply_map(data)
-	game.receive_state(state)
-	game.enter()
+func transfer(number:int,index:int,count:int,part:PackedByteArray):
+	var data := _reliable.accept(number,index,count,part)
+	if data.is_empty() or not data.get("map") is Dictionary:
+		return
+	if not online:
+		if not data.get("initial") is Dictionary:
+			return
+		deadline = 0
+		online = true
+		code = ""
+		game.apply_map(data.map)
+		game.receive_state(data.initial)
+		game.enter()
+	else:
+		game.apply_map(data.map)
 
 func publish(map_changed:bool):
 	if not host or ready_ids.size() == 1:
 		return
-	var data = game.map_data() if map_changed else {}
+	var changes:Array = SnapshotStream.encode({"map":game.map_data()}) if map_changed else []
 	var state:Dictionary = game.snapshot()
 	var factory := SnapshotStream.encode({"jobs":state.jobs,"links":state.links})
 	state.erase("jobs")
@@ -172,16 +219,11 @@ func publish(map_changed:bool):
 	for id in ready_ids:
 		if id != 1:
 			if map_changed:
-				map_update.rpc_id(id,data)
+				_send_transfer(id,changes)
 			for i in world.size():
 				frame.rpc_id(id,_sequence,i,world.size(),world[i])
 			for i in factory.size():
 				factory_frame.rpc_id(id,_sequence,i,factory.size(),factory[i])
-
-@rpc("authority","reliable")
-func map_update(data:Dictionary):
-	if online:
-		game.apply_map(data)
 
 @rpc("authority","call_remote","unreliable",1)
 func frame(number:int,index:int,count:int,part:PackedByteArray):
@@ -201,16 +243,18 @@ func input_state(axis:Vector2,yaw:float,tilt:float,run:bool,sneak:bool):
 	if host:
 		game.set_move(1,axis,yaw,tilt,run,sneak)
 	elif online:
-		move.rpc_id(1,axis,yaw,tilt,run,sneak)
+		_move_number += 1
+		move.rpc_id(1,_move_number,axis,yaw,tilt,run,sneak)
 
-@rpc("any_peer","call_remote","unreliable_ordered",2)
-func move(axis:Vector2,yaw:float,tilt:float,run:bool,sneak:bool):
+@rpc("any_peer","call_remote","unreliable",2)
+func move(number:int,axis:Vector2,yaw:float,tilt:float,run:bool,sneak:bool):
 	var id = multiplayer.get_remote_sender_id()
 	if not host or not ready_ids.has(id) or not axis.is_finite() or not is_finite(yaw) or not is_finite(tilt):
 		return
 	var now = Time.get_ticks_msec()
-	if now - last_input.get(id,-20) < 8:
+	if number<=_moves.get(id,0) or now - last_input.get(id,-20) < 8:
 		return
+	_moves[id] = number
 	last_input[id] = now
 	game.set_move(id,axis.limit_length(),wrapf(yaw,-PI,PI),clampf(tilt,-1.5,1.5),run,sneak)
 
@@ -246,28 +290,34 @@ func notice(id:int, line:String, sound:String):
 func message(line:String,sound:String):
 	game.notice(line,sound)
 
+# GD-EOS promotes unreliable_ordered to reliable. Drop reordered input and
+# voice frames locally so loss never stalls the next control or audio packet.
 func speak(samples:PackedByteArray):
+	_voice_number += 1
 	if host:
-		relay(1,samples)
+		relay(1,_voice_number,samples)
 	elif online:
-		mic.rpc_id(1,samples)
+		mic.rpc_id(1,_voice_number,samples)
 
-@rpc("any_peer","call_remote","unreliable_ordered",3)
-func mic(samples:PackedByteArray):
+@rpc("any_peer","call_remote","unreliable",3)
+func mic(number:int,samples:PackedByteArray):
 	var id = multiplayer.get_remote_sender_id()
 	if host and ready_ids.has(id):
-		relay(id,samples)
+		relay(id,number,samples)
 
-func relay(id:int,samples:PackedByteArray):
+func relay(id:int,number:int,samples:PackedByteArray):
 	var now = Time.get_ticks_msec()
-	if samples.size() != 960 or now - last_voice.get(id,-50) < 20:
+	if number<=_voices.get(id,0) or samples.size() != 960 or now - last_voice.get(id,-50) < 20:
 		return
+	_voices[id] = number
 	last_voice[id] = now
 	game.heard(id,samples)
 	for other in ready_ids:
 		if other != 1 and id != other and game.nearby(id,other):
-			voice.rpc_id(other,id,samples)
+			voice.rpc_id(other,id,number,samples)
 
-@rpc("authority","call_remote","unreliable_ordered",4)
-func voice(id:int,samples:PackedByteArray):
-	game.heard(id,samples)
+@rpc("authority","call_remote","unreliable",4)
+func voice(id:int,number:int,samples:PackedByteArray):
+	if online and samples.size()==960 and number>_voices.get(id,0):
+		_voices[id] = number
+		game.heard(id,samples)
