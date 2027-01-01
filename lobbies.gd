@@ -34,16 +34,29 @@ func _ready():
 	# The SDK and device login live across camp scene reloads. Merely
 	# installing the extension never signs in or advertises a local camp.
 	if not get_tree().has_meta("camp_directory"):
-		if not ClassDB.class_exists("EOSMultiplayerPeer") or not ResourceLoader.exists(ADAPTER):
+		if not ResourceLoader.exists(ADAPTER):
+			return
+		if not ClassDB.class_exists("EOSMultiplayerPeer"):
+			internet_hint = _runtime_error()
 			return
 		var adapter = load(ADAPTER)
-		if not adapter:
+		if not adapter or not adapter.can_instantiate():
+			internet_hint = "The online game files could not load. Extract the full Online build into a new folder."
 			return
 		get_tree().set_meta("camp_directory",adapter.new())
 	_provider = get_tree().get_meta("camp_directory")
 	internet_hint = _provider.configuration_error()
 	internet_available = internet_hint.is_empty()
 	_provider.interrupted.connect(_interrupted)
+
+func _runtime_error() -> String:
+	if OS.get_name()=="Linux" and not OS.has_feature("editor"):
+		var folder := OS.get_executable_path().get_base_dir()
+		for library in ["libgdeos.linux.x86_64.so","libEOSSDK-Linux-Shipping.so"]:
+			if not FileAccess.file_exists(folder.path_join(library)):
+				return "Missing %s. Extract the entire Linux Online ZIP into one folder." % library
+		return "Linux could not load the multiplayer libraries. Check the terminal for missing dependencies or a GLIBC version error."
+	return "The multiplayer libraries could not load. Reinstall the Online build for your device."
 
 func _interrupted(message:String):
 	if scope=="internet" and not _game.quitting:

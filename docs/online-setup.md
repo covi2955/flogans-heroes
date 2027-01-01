@@ -38,6 +38,8 @@ From a Git checkout with the public game client `eos.cfg` in the project root, r
 
 ```sh
 python3 tools/setup_online.py --configure-export
+# Run this step for the Linux x86-64 build on a Linux build machine.
+bash tools/prepare_linux_online.sh
 cd build/online
 godot --headless --import
 mkdir build
@@ -45,9 +47,15 @@ godot --headless --export-release Windows build/FlogansHeroes.exe
 godot --headless --export-release Linux build/FlogansHeroes.x86_64
 ```
 
+The Linux preparation step uses GCC, Ninja, curl and standard GNU tools to build a [pinned polyfill-glibc revision](https://github.com/corsix/polyfill-glibc/tree/e8107d6b05aab7dfe1f52ff3d362c15909cb03ff). It checks the source archive and both input and output hashes. It updates only the staged GD-EOS bridge so Debian 12 (glibc 2.36) can load it. The original GD-EOS 0.8.1 bridge requires glibc 2.38 even though the game itself starts on older versions. Skip this step for Windows or Android alone. For an offline build, pass the pinned source tarball as the script’s first argument.
+
 The installer stages tracked project files, the runtime, the public client configuration and separate export settings under `build/online`. It leaves your normal presets unchanged. Move the previous staging directory out of the project before generating another. Use matching Godot export templates. Package the executable, PCK and all generated native libraries together. Include the GD-EOS license from `addons/gd-eos/LICENSE`. A pack-only export does not copy the libraries.
 
 For Chromebook, open the **staged** project. Configure Android signing, install the [Godot 4.8 Gradle template](https://docs.godotengine.org/en/4.8/tutorials/export/android_gradle_build.html) from **Project → Setup Android Build**, then export **Chromebook**. Keep the default template location. The staged export plugin sets up the [Android SDK](https://dev.epicgames.com/docs/epic-online-services/platforms/android) libraries, login scheme and launcher initialization. This preset targets Android 8 or newer on arm64 and x86-64 devices. The normal APK retains its existing architecture support. Verify the APK on a physical Chromebook before release.
+
+## Check the Linux package
+
+Extract the complete ZIP on a clean Debian 12 x86-64 system. In that folder, run `ldd -r ./libgdeos.linux.x86_64.so` and check for missing libraries, unresolved symbols or version errors. Launch the game, open Find a Camp and select Internet. Look Up and Refresh should be enabled even if the network is down. A connection error after this point is separate from library loading. Check that a missing shared library produces a specific message and leaves LAN and Direct IP usable.
 
 ## Verify on two devices
 

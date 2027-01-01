@@ -294,8 +294,8 @@ func _search():
 	directory.stop_browsing()
 	_rooms([])
 	if scope=="internet" and not directory.internet_available:
-		empty.text = "Internet play isn’t configured for this build."
-		_status(directory.internet_hint)
+		empty.text = directory.internet_hint
+		_status("You can still join a camp using LAN or Direct IP.")
 		return
 	directory.browse(scope,filter)
 

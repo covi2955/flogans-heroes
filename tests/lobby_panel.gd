@@ -37,6 +37,12 @@ func run():
 	ui.join_btn.pressed.emit()
 	check(panel.visible() and panel.browser.visible and not ui.menu.visible,"Find a Camp opens the browser")
 	check(panel.scope=="lan","LAN is the initial tab")
+	if not directory.internet_available:
+		panel.browser.get_node("Internet").pressed.emit()
+		check(not directory.internet_hint.is_empty() and panel.empty.text==directory.internet_hint,"show the specific online failure in the browser")
+		check(panel.search.disabled and panel.refresh.disabled,"disable internet lookup when unavailable")
+		panel.browser.get_node("Local").pressed.emit()
+		check(not panel.search.disabled and not panel.refresh.disabled and panel.empty.text!=directory.internet_hint,"LAN is still usable")
 	panel.query.text = "typo"
 	panel.search.pressed.emit()
 	check(panel.browser.get_node("Feedback").text.contains("eight"),"invalid code explains required format")
