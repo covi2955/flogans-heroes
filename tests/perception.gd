@@ -155,6 +155,7 @@ func reactions():
 	roll(0.20,0.25)
 	scan()
 	check(guard.chase=="startle" and p.state.wanted,"the same draw identifies a pick")
+	check(p.state.wanted_for=="Pick spotted","only the recognized contraband is blamed, never the spoon")
 	g.clock.phase = "FREE"
 	g.clock.alarm = 0.0
 
@@ -173,6 +174,8 @@ func reactions():
 	check(guard.inspection==p.state.name and Patrol.level(guard)==Level.ALERT and not p.state.wanted,"distant sight earns a stop")
 	g.ui.update(0.01,p)
 	check(g.ui.alert.text.contains("HALT"),"stop warning remains on the addressed prisoner's HUD")
+	var probability:float = eyes.contacts[[guard.label,p.state.name]].probability
+	check(g.ui.risks.glance.text.ends_with("%d%%"%roundi(probability*100)),"hand check uses the actual detection chance")
 	var start:Vector3 = guard.pos
 	for i in 6:
 		g.patrol.tick(0.1)
@@ -182,6 +185,7 @@ func reactions():
 	check(guard.inspection=="" and Patrol.level(guard)==Level.CONCERNED and not p.state.wanted,"dropping the item leaves a brief investigation")
 	g.ui.update(0.01,p)
 	check(not g.ui.alert.text.contains("HALT"),"clearing the inspection removes the HUD warning")
+	check(not p.state.has("hand_glance") and not g.ui.risks.panel.visible,"glance and item risk clear after drop")
 
 	post(6)
 	roll(0.01,0.03)

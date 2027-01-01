@@ -12,7 +12,7 @@ const MAX_REPLIES_PER_SECOND := 32
 const QUERY := "FH?"
 const REPLY := "FH!"
 
-var version := 16
+var version := preload("res://link.gd").VERSION
 var discovery_port := PORT
 var _udp := PacketPeerUDP.new()
 var _crypto := Crypto.new()

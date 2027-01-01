@@ -31,6 +31,7 @@ var district = preload("res://district_map.gd").new()
 var opportunities = preload("res://opportunities.gd").new()
 var economy_ui = preload("res://economy_ui.gd").new()
 var intel_ui = preload("res://intel_ui.gd").new()
+var risks = preload("res://risk_ui.gd").new()
 var emote_menu
 var emote_title
 var pause
@@ -311,8 +312,9 @@ void fragment() {
 	alert = label(top,"",16,39,294,28,16,GOLD,true)
 	var watch = panel(hud,21,101,322,28)
 	security_title = label(watch,"",16,0,182,28,15,MINT,true)
+	var pitch := floori(112.0/game.security.HIGH_AT)
 	for i in game.security.HIGH_AT:
-		security_marks.append(panel(watch,200+i*22,8,17,12,PAPER))
+		security_marks.append(panel(watch,200+i*pitch,8,pitch-2,12,PAPER))
 	spotlight = label(hud,"IN SPOTLIGHT",-170,49,340,24,16,HOT,true,1,0.5)
 	spotlight.add_theme_color_override("font_outline_color",INK)
 	spotlight.add_theme_constant_override("outline_size",5)
@@ -325,7 +327,7 @@ void fragment() {
 	dot = label(hud,"+",-12,-14,24,28,22,PAPER,true,1,0.5,0.5)
 	prompt = label(hud,"",-450,-134,900,43,21,GOLD,true,1,0.5,1)
 	hint = label(hud,"",-580,-79,1160,59,17,PAPER,true,1,0.5,1)
-	disguise_label = label(hud,"",22,111,345,29,15,GOLD,true)
+	disguise_label = label(hud,"",22,132,322,26,15,GOLD,true)
 	disguise_label.hide()
 	for l in [dot,compass,feed,prompt,hint,event,disguise_label]:
 		l.add_theme_color_override("font_outline_color",Color("14232de8"))
@@ -339,6 +341,7 @@ void fragment() {
 	label(emote_menu,"Z   Close     /     Move to stop",17,203,260,29,15,MINT)
 	emote_menu.hide()
 	economy_ui.setup(self)
+	risks.setup(self)
 	intel_ui.setup(self)
 	book = panel(hud,-522,-250,1044,502,Color("102a35fa"),0.5,0.5)
 	var entries = [
@@ -419,11 +422,11 @@ func _factory_guide() -> Array:
 func _security_guide() -> Array:
 	return [
 		["01   /   LOW PROFILE","Each camp starts with two guards, two towers and\none dog in the kennel. Bruno patrols the village.\nSuspicion fades. Security stays up across days."],
-		["02   /   RAISING SECURITY","An Alert adds one mark. A full alarm counts as two.\nSeveral witnesses to one incident count only once.\nRoutine roll calls are safe if everyone checks in."],
-		["03   /   REINFORCEMENTS","Medium at two marks. High at five. Each increase\nadds a guard, a watchtower and a kennel dog.\nHold F between fence posts to slip under unseen."],
+		["02   /   RAISING SECURITY","An alert adds one mark. An alarm counts as two.\nOnly the worst incident in %ds counts. Your risks\nshow what can get you spotted, one per line." % int(game.security.INCIDENT_WINDOW)],
+		["03   /   REINFORCEMENTS","Medium at %d marks. High at %d. Each increase\nadds a guard, a watchtower and a kennel dog.\nHold F between fence posts to slip under unseen." % [game.security.MEDIUM_AT,game.security.HIGH_AT]],
 		["04   /   NIGHT WATCH","Look for the sweeping light on the ground.\nA guard can recognize what you carry more easily\nin the beam. Use solid cover or wait for it to pass."],
 		["05   /   KENNEL","Alert guards call dogs out. At High security even a\nconcerned guard nearby can fetch one. Click a bone\nnear a dog to distract it and stop it sniffing."],
-		["06   /   MISSING AT ROLL CALL","If time runs out, add two marks for the first missing\nprisoner and one for each other no-show. The outside\nsearch party tracks escapees until all check in."]]
+		["06   /   MISSING AT ROLL CALL","A missed call adds %d marks for the whole team.\nDogs search until everyone checks in. After dark,\nyou have %ds to return to barracks after roll call." % [game.security.MISSED_CALL_MARKS,game.ROLL_CALL_GRACE]]]
 
 func _watch_status(p):
 	var level:int = game.security.tier
@@ -496,14 +499,16 @@ func update(dt,p):
 	feed_timer -= dt
 	feed.visible = feed_timer>0
 	header.text = "DAY %02d    %02d:%02d    /    %s"%[c.day,int(c.time/60),int(c.time)%60,"LIGHTS OUT" if c.time>=1260 else ("REVEILLE" if game.night() else "CAMP  47")]
-	alert.text = "SUSPICION   %02d%%     %s"%[c.alarm,"SEEN" if s.seen else "HIDDEN"]
+	alert.text = "CAMP SUSPICION   %02d%%   /   %s"%[c.alarm,"SEEN" if s.seen else "HIDDEN"]
+	var halted := false
 	for guard in game.patrol.guards:
 		if guard.get("inspection","")==s.name and s.jail<=0 and s.capture<=0:
+			halted = true
 			alert.text = guard.label.to_upper()+"   /   HALT! SHOW YOUR HANDS"
 			break
 	if s.wanted:
 		alert.text = "WANTED    /    PATROL IN PURSUIT"
-	alert.modulate = HOT if s.wanted or s.seen or c.alarm>=70 else Color.WHITE
+	alert.modulate = HOT if halted or s.wanted or c.alarm>=70 else Color.WHITE
 	items.text = "$%d   •   %d wood   %d scrap   %d/8 soil\n%s   %s   %s   %s" % [
 		b.cash,b.wood,b.scrap,s.dirt,_count(b.bones,"bone"),_count(b.booze,"drink"),_count(b.goods,"brick"),_count(b.toys,"toy")]
 	var widest := maxi(items.text.get_slice("\n",0).length(),items.text.get_slice("\n",1).length())
@@ -518,6 +523,8 @@ func update(dt,p):
 		event.text = "%s   %s\n%s"%[c.phase,str(ceili(c.wait))+"s" if c.wait>0 else "", "Accounted for" if s.present else "Yard circle   •   %dm"%p.position.length()]
 	elif s.duty>0:
 		event.text = "EXTRA DUTY   /   Office NE   •   %ds"%ceili(s.duty)
+	elif game.patrol.curfew_applies(p) and game.patrol.return_time(p)>0 and not s.wanted:
+		event.text = "BACK TO BARRACKS   /   %ds"%ceili(game.patrol.return_time(p))
 	elif s.drunk>0:
 		event.text = "HICCUPS   /   %ds"%ceili(s.drunk)
 	var warning = game.search.raid_warning()
@@ -560,7 +567,8 @@ func update(dt,p):
 			support = "Foot traffic risk   /   T   Brace" if game.terrain.has_support(here) else "Hourly + foot traffic risk   /   T   Brace"
 		hint.text = support+"     •     Dig "+text+"     •     TAB   Field book\nH   Bench    J   Bin    /    3 wood each      R   Ladder      "+bulkhead
 	else:
-		hint.text = "F   Interact     T   Brace     G   Scatter soil     TAB   Field book\n9   Take bone     0   Take drink     X   Whistle     ESC   Session"
+		var scatter := "G   Scatter soil" + (" unseen!" if s.dirt>0 and game.inside(p.position) else "")
+		hint.text = "F   Interact     T   Brace     %s     TAB   Field book\n9   Take bone     0   Take drink     X   Whistle     ESC   Session"%scatter
 	if show_hatch:
 		_hatch_prompt(p,ladder)
 	if s.capture>0 or s.jail>0:
@@ -601,6 +609,7 @@ func update(dt,p):
 		and not book.visible and not intel_ui.brief.visible and not p.state.has("trick")
 		and not emote_menu.visible and game.missions.mail.near(p))
 	clipboard.update(reading,p)
+	risks.update(p,reading)
 	feed.offset_top = 665 if mode=="station" else (125 if opportunities.current=="" else event.position.y+event.size.y)
 	feed.offset_bottom = feed.offset_top+34
 

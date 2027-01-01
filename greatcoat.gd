@@ -154,7 +154,8 @@ func restore():
 func _expose(guard,driver,rider):
 	leave(driver)
 	rider.state.wanted = true
-	game.patrol._accuse(guard,driver)
+	rider.state.wanted_for = "Disguise exposed"
+	game.patrol._accuse(guard,driver,false,rider.state.wanted_for)
 	game.tell("%s counted four eyes under that cap!"%guard.label,"whistle")
 
 ## Called by patrol after the ordinary sight cone and geometry checks. The

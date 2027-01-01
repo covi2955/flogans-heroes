@@ -43,7 +43,7 @@ func lights() -> int:
 	return count
 
 func matches(tier:int) -> bool:
-	if game.security.tier!=tier or game.security.points!=[0,2,5][tier]:
+	if game.security.tier!=tier or game.security.points!=[0,game.security.MEDIUM_AT,game.security.HIGH_AT][tier]:
 		return false
 	var guards:Array = game.patrol.guards
 	var dogs:int = guards.filter(func(g): return g.dog).size()
@@ -75,6 +75,9 @@ func advance() -> bool:
 		Stage.LOW:
 			if game.players.size()==2 and matches(0) and escorts()==0 and together():
 				if host:
+					# Stage the marks from earlier incidents just below each
+					# threshold. The alarm and missed call trigger the promotions.
+					game.security.points = game.security.MEDIUM_AT-2
 					game.clock.time = 1280.0
 					game.sound_alarm()
 					# A second witness to this same incident cannot count it twice.
@@ -84,6 +87,7 @@ func advance() -> bool:
 			if game.clock.phase=="ROLL CALL" and matches(1) and escorts()==2 and together():
 				if host:
 					# Both prisoners stay at their spawn, outside the roll-call circle.
+					game.security.points = game.security.HIGH_AT-game.security.MISSED_CALL_MARKS
 					game.clock.wait = 0.0
 				stage = Stage.SEARCH
 		Stage.SEARCH:

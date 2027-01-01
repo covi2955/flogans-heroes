@@ -36,6 +36,7 @@ var routes := [
 ]
 var initialized := false
 var sight_clock := 0.0
+var _charged_this_scan := {}
 var rng := RandomNumberGenerator.new()
 # Per-guard memory keeps a single close inspection from becoming a roll every frame.
 var inspections := {}
@@ -90,8 +91,8 @@ func restore(saved:Array):
 		var entry := _new_guard(i)
 		if i<saved.size():
 			entry.merge(saved[i],true)
-			if entry.dog and not saved[i].has("duty"):
-				# Older saves had one free-roaming dog. Keep any bone timer.
+			if entry.dog and (not saved[i].has("duty") or entry.get("handler",-1)>=guards.size()):
+				# A legacy dog may be roaming or assigned to a post no longer staffed.
 				Kennel.settle(entry,Kennel.DOG_SLOTS.find(i))
 		Band.leave(entry)
 		entry.inspection = ""
@@ -316,10 +317,34 @@ func visible(g, pos:Vector3, distance:float, on_ground:=false) -> bool:
 	var up = Vector3.UP * (0.58 if g.dog else 1.48)
 	return game.clear_line(g.pos + up,pos + (Vector3.UP*0.12 if on_ground else up))
 
+static func in_village(pos:Vector3) -> bool:
+	return pos.z<=-50 and pos.z>=-80 and absf(pos.x)<=22
+
 func on_beat(g,pos:Vector3) -> bool:
-	if g.village:
-		return pos.z<=-50 and pos.z>=-80 and absf(pos.x)<=22
-	return game.inside(pos)
+	return in_village(pos) if g.village else game.inside(pos)
+
+# Shared with the personal risk display. A roll call overrides curfew, even
+# when the last arrival immediately ends the call and starts the walk back.
+func curfew_applies(p) -> bool:
+	return (game.clock.time>=1260 and game.clock.phase=="FREE" and p.state.duty<=0
+		and p.position.y>=-0.7 and game.inside(p.position) and not game.in_barracks(p.position))
+
+func return_time(p) -> float:
+	return maxf(game.clock.grace,p.state.get("released_until",0.0)-game.clock.elapsed)
+
+func breaking_curfew(p) -> bool:
+	return curfew_applies(p) and return_time(p)<=0
+
+func visibly_drunk(p) -> bool:
+	return p.state.drunk>30 and not (game.at_roll_call(p)
+		and (game.clock.phase!="FREE" or game.clock.grace>0))
+
+func restricted_area(pos:Vector3) -> String:
+	if game.office_restricted(pos):
+		return "Commandant’s office"
+	if game.world.in_bunker(pos):
+		return "Ammunition bunker"
+	return ""
 
 func dismiss(g):
 	g.inspection = ""
@@ -359,11 +384,12 @@ func _end_chase(g):
 	g.repath = 0.0
 
 # A stationary officer calls in a patrol for the chase.
-func report(p,reason:String):
+func report(p,reason:String,offense:String):
 	if p.state.wanted or p.state.capture>0 or p.state.jail>0:
 		return
 	game.sound_alarm()
 	p.state.wanted = true
+	p.state.wanted_for = offense
 	var nearest = null
 	for g in guards:
 		if unconscious(g) or g.dog or g.bribe>0 or g.chase!="" or g.phase!="" or not on_beat(g,p.position):
@@ -392,12 +418,15 @@ func spot_lift(p,point:Vector3) -> bool:
 		p.state.seen = true
 		seen = true
 		if guard.chase=="":
-			_accuse(guard,p,true)
+			_accuse(guard,p,true,"Lifting the fence")
 	return seen
 
-func _accuse(g,p,fence_alert:=false):
+func _accuse(g,p,fence_alert:=false,offense:="Earlier offense"):
 	if unconscious(g) or p.state.jail>0 or p.state.capture>0 or g.dog or g.bribe>0:
 		return
+	# Keep the first identification through subsequent sightings and roll call.
+	if not p.state.wanted:
+		p.state.wanted_for = offense
 	if fence_alert and not p.state.wanted:
 		game.security.alert()
 		p.state.fence_wanted = true
@@ -464,7 +493,7 @@ func _chase(i:int,dt:float,inspect:bool):
 func witnesses(g,p) -> bool:
 	return visible(g,p.position,7 if g.dog else 12)
 
-func stop_theft(p) -> bool:
+func stop_theft(p,offense:="Witnessed theft") -> bool:
 	# Check at interaction time, independently of the last HUD sight sample.
 	var witnessed = false
 	for g in guards:
@@ -478,31 +507,39 @@ func stop_theft(p) -> bool:
 				game.tell(g.label+" saw the heist!","bark")
 				noise(p.position,12)
 		else:
-			_accuse(g,p)
+			_accuse(g,p,false,offense)
 			witnessed = true
 	return witnessed
 
 func crime(p, amount:float):
 	if not game.inside(p.position):
 		return
+	# Each witness reacts, but one scatter only counts once.
+	var witnessed := false
+	var barked := false
 	for g in guards:
-		if g.chase=="" and visible(g,p.position,7 if g.dog else 12):
-			if not g.dog and level(g)<Level.ALERT:
-				game.security.alert()
-			Band.leave(g)
-			g.shock = 2.2
-			g.checking = true
-			g.interest = p.position
-			g.alert = 9.0
-			if g.dog:
-				game.raise_alarm(amount * 0.6)
-				game.tell(g.label+" has a very big mouth.","bark")
-			else:
-				p.state.heat = minf(100,p.state.heat + amount)
-				game.raise_alarm(amount)
-				if p.state.heat >= 90 or g.pos.distance_to(p.position)<2.5:
-					_accuse(g,p)
-					return
+		if g.chase!="" or not visible(g,p.position,7 if g.dog else 12):
+			continue
+		Band.leave(g)
+		g.shock = 2.2
+		g.checking = true
+		g.interest = p.position
+		g.alert = 9.0
+		if g.dog:
+			barked = true
+			game.tell(g.label+" has a very big mouth.","bark")
+			continue
+		if not witnessed:
+			witnessed = true
+			game.security.alert()
+			p.state.heat = minf(100,p.state.heat+amount)
+			game.raise_alarm(amount)
+		if p.state.heat>=90 or g.pos.distance_to(p.position)<2.5:
+			_accuse(g,p,false,"Scattering soil")
+	if barked and not witnessed:
+		game.raise_alarm(amount*0.6)
+	if witnessed or barked:
+		p.state.soil_seen_until = game.clock.elapsed+3.0
 
 func _nearest(point:Vector3):
 	var center = Vector2i(clampi(roundi(point.x),-EDGE,EDGE),clampi(roundi(point.z),-EDGE,EDGE))
@@ -782,7 +819,8 @@ func _check_damage(g):
 			return
 
 func _check_hands(g,p):
-	var result := perception.observe(g,p,level(g))
+	var items := []
+	var result := perception.observe(g,p,level(g),items)
 	if g.inspection==p.state.name and perception.inspecting(g):
 		g.interest = Vector3(p.position.x,0,p.position.z)
 		g.alert = maxf(g.alert,3.5)
@@ -795,7 +833,8 @@ func _check_hands(g,p):
 			game.raise_alarm(4)
 			investigate(g,p.position)
 	elif result==Perception.Result.RECOGNIZED:
-		_accuse(g,p)
+		var offense:String = game.inventory.NAMES[items[0]]+" spotted" if items.size()==1 else "Two suspicious items"
+		_accuse(g,p,false,offense)
 	elif result==Perception.Result.HALT and g.inspection=="":
 		investigate(g,p.position,true)
 		g.inspection = p.state.name
@@ -817,35 +856,40 @@ func _observe(g,p):
 		return
 	s.seen = true
 	var distance:float = p.position.distance_to(g.pos)
-	var restricted:bool = game.office_restricted(p.position) or game.world.in_bunker(p.position)
-	if not g.dog and (s.wanted or restricted or kind=="vehicle"):
-		_accuse(g,p,s.get("fence_wanted",false) and not restricted)
+	var offense := restricted_area(p.position)
+	if offense=="" and kind=="vehicle":
+		offense = "Stolen vehicle"
+	if not g.dog and (s.wanted or offense!=""):
+		_accuse(g,p,s.get("fence_wanted",false) and offense=="",offense)
 		return
-	var curfew:bool = not g.village and game.clock.time>=1260 and not game.in_barracks(p.position) and game.clock.phase=="FREE" and s.duty<=0
-	var obvious:bool = s.dirt>=5 or s.drunk>30 or curfew
+	var curfew := breaking_curfew(p)
+	var obvious := visibly_drunk(p) or curfew
 	var casual:bool = not obvious and game.Casual.observe(self,g,p)
 	# A distant silhouette can blend in. Close inspection reveals the uniform.
 	if g.village:
 		if distance<3.5 or (s.emote=="" and distance<7.0):
-			_accuse(g,p)
+			_accuse(g,p,false,"Prisoner in village")
 			return
 		if s.emote=="" and not g.checking:
 			investigate(g,p.position,true)
 	if not casual:
 		_check_hands(g,p)
-	if g.chase!="" or not ((s.heat>50 and not casual) or obvious):
+	# Heat can worsen a current offense. It is never evidence on its own.
+	if g.chase!="" or not obvious:
 		return
 	if not g.checking:
 		investigate(g,p.position,true)
 	g.alert = maxf(g.alert,3.0)
 	g.interest = p.position
-	game.raise_alarm(1.6)
-	s.heat += 1.3
+	if not _charged_this_scan.has(p):
+		_charged_this_scan[p] = true
+		game.raise_alarm(1.6)
+		s.heat = minf(100,s.heat+1.3)
 	if g.dog and g.sniff<=0:
 		g.sniff = 4.0
 		game.tell(g.label+" smells trouble.","bark")
 	if not g.dog and distance<2 and s.heat>60:
-		_accuse(g,p)
+		_accuse(g,p,false,"Out past curfew" if curfew else "Visibly drunk")
 
 func tick(dt:float):
 	_tick_events(dt)
@@ -856,8 +900,10 @@ func tick(dt:float):
 	perception.tick(dt,inspect)
 	if inspect:
 		sight_clock = 0.2
+		_charged_this_scan.clear()
 		for p in game.players.values():
 			p.state.seen = false
+			p.state.erase("hand_glance")
 	Kennel.dispatch(self)
 	for i in guards.size():
 		var g = guards[i]

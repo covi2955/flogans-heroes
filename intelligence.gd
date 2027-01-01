@@ -125,7 +125,7 @@ func install_mast(id:int,p):
 	var cell:Vector3i = game.terrain.cell_at(p.position)
 	var issue := mast_site(p)
 	if data.antenna==cell and absf(p.position.y)<=0.4:
-		if game.patrol.stop_theft(p):
+		if game.patrol.stop_theft(p,"Removing antenna"):
 			return
 		data.antenna = Vector3i.ZERO
 		game.stock.scrap += MAST_SCRAP
@@ -134,7 +134,7 @@ func install_mast(id:int,p):
 		game.tell(issue,"error",id)
 	elif game.stock.scrap<MAST_SCRAP:
 		game.tell("Antenna   /   %d scrap" % MAST_SCRAP,"error",id)
-	elif not game.patrol.stop_theft(p):
+	elif not game.patrol.stop_theft(p,"Installing antenna"):
 		game.stock.scrap -= MAST_SCRAP
 		data.antenna = cell
 		game.tell("Antenna up! Take the packet to the radio.","hammer")
@@ -169,9 +169,9 @@ func in_view(p) -> bool:
 
 func witnessed_theft(p) -> bool:
 	if Visit.watching(age()):
-		game.patrol.report(p,"The commandant saw the theft!")
+		game.patrol.report(p,"The commandant saw the theft!","Office theft")
 		return true
-	return game.patrol.stop_theft(p)
+	return game.patrol.stop_theft(p,"Office theft")
 
 func pickup_problem(p) -> String:
 	if game.inventory.packet(p)!="":
@@ -282,7 +282,7 @@ func tick(dt:float):
 			s.seen = true
 			s.exposure += dt
 			if s.exposure>=1.5:
-				game.patrol.report(p,"Spotted in the commandant’s office!")
+				game.patrol.report(p,"Spotted in the commandant’s office!","Commandant’s office")
 		else:
 			s.exposure = 0.0
 		_progress(id,p)

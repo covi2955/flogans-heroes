@@ -59,7 +59,7 @@ func source_hint(source:String,p) -> String:
 	if left>0:
 		return "%s   /   Restocks in %ds" % [cargo_title(item),ceili(left)]
 	if item=="scrap":
-		return "F   Salvage %d scrap metal   /   For the workbench" % SCRAP_PER_BIN
+		return "F   Salvage %d scrap metal   /   Alarm if seen" % SCRAP_PER_BIN
 	if item=="ammo" and not game.world.in_bunker(p.position):
 		return "Step inside the bunker to steal ammo"
 	if item=="sugar" and not game.office_restricted(p.position):
@@ -69,7 +69,7 @@ func source_hint(source:String,p) -> String:
 	if item=="scavenge":
 		return "F   Search for a bone   /   %d%% chance" % int(100*BONE_CHANCE)
 	if item in PRICES:
-		return "F   Steal %s   /   Worth $%d at the general store" % [cargo_title(item).to_lower(),PRICES[item]]
+		return "F   Steal %s   /   Worth $%d in town   •   Alarm if seen" % [cargo_title(item).to_lower(),PRICES[item]]
 	return "F   Gather %s   /   Still or bone press" % cargo_title(item).to_lower()
 
 func take(id:int,p,source:String):
@@ -82,7 +82,7 @@ func take(id:int,p,source:String):
 	if item=="sugar":
 		if game.intel.witnessed_theft(p):
 			return
-	elif item in ["ammo","rations","scrap"] and game.patrol.stop_theft(p):
+	elif item in ["ammo","rations","scrap"] and game.patrol.stop_theft(p,"Taking "+cargo_title(item).to_lower()):
 		return
 	stock.loot_at[source] = game.clock.elapsed+SOURCES[item]
 	if item=="scrap":

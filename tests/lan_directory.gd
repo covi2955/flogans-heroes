@@ -9,7 +9,7 @@ var failures := 0
 var changes := 0
 var camp := {
 	"id":"709ace", "name":"Camp 47", "players":1, "capacity":4, "day":2,
-	"security":"LOW", "locked":true, "version":16, "port":27505,
+	"security":"LOW", "locked":true, "version":host.version, "port":27505,
 	"invite":"DK97BM24", "password":"guest lock", "private":false
 }
 
@@ -41,7 +41,10 @@ func run():
 	var noisy := PacketPeerUDP.new()
 	noisy.bind(0,"127.0.0.1")
 	noisy.set_dest_address("127.0.0.1",browser.discovery_port)
-	for packet in ["[broken JSON", '[{},16,"000000000000000000000000",{}]', "[true,{},123,[]]", "[null,16,{},null]"]:
+	for packet in [
+		"[broken JSON", '[{},%d,"000000000000000000000000",{}]' % host.version,
+		"[true,{},123,[]]", "[null,%d,{},null]" % host.version
+	]:
 		noisy.put_packet(packet.to_utf8_buffer())
 	await search()
 	check(noisy.get_available_packet_count()==0,"ignore malformed queries")
@@ -75,7 +78,7 @@ func run():
 	check(rooms.is_empty(),"public discovery hides private camps")
 	await search("invalid1")
 	check(rooms.is_empty(),"wrong code cannot discover private camp")
-	browser.version += 1
+	browser.version -= 1
 	await search(camp.invite)
 	check(rooms.is_empty(),"ignore other game versions")
 	browser.version = host.version

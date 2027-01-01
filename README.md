@@ -1,6 +1,6 @@
 # Flogan’s Heroes
 
-Fox Hearth Games • Camp 47 • 0.1.16 playtest • 1–6 players
+Fox Hearth Games • Camp 47 • 0.1.17 playtest • 1–6 players
 
 You’re an Allied prisoner in a fictional wartime camp. Keep your cover, run a basement business, and smuggle secrets to the Allies. This is a persistent sandbox. Daily field orders offer optional missions and a shared score. There’s no final victory screen.
 
@@ -37,7 +37,7 @@ Hold V online to transmit to nearby players within 18 m. Release to stop. Allow 
 - Each prisoner, guard or dog crossing an unbraced tunnel roof has a 5% chance of bringing that section down. Standing still adds no extra foot traffic risk.
 - At the top of each in-game hour, each section more than three connected blocks from a brace has a 2% chance of caving in. Support follows tunnels and ladders around corners. T spends one plank to brace your current section, or the one you face if yours is already braced. Brace a section directly to protect it from foot traffic too.
 - Push into the ladder or press R to grab it. Hold W to climb up or S to descend. Press F to use the hatch. If trapped, Esc lets you turn yourself in.
-- Soil fills your own pockets. G scatters it on the surface. Full pockets slow you down. Cash, wood, scrap, spare bones, spare drinks, bricks and toys belong to the camp. Tools, components, ingredients and bottled recipes travel in your hands.
+- Soil fills your own pockets. Full pockets slow you down but draw no suspicion. Press G on the surface to scatter soil. Make sure no guard is watching when you do. Cash, wood, scrap, spare bones, spare drinks, bricks and toys belong to the camp. Tools, components, ingredients and bottled recipes travel in your hands.
 - Check the scrap bin outside the northwest corner of the barracks. F takes three pieces for the camp. The bin refills in 50 seconds. Steal out of sight.
 - For a starter workshop, dig a shaft and a side room. Brace the side room, then press H to build a workbench for three more planks. Press F to open the bench, select Shovel and load a plank and two scrap. Hold Space for five seconds, then click the shovel in the output box.
 
@@ -62,9 +62,11 @@ Buying a tool or collecting one from the output box puts it in a free hand. Once
 
 ## What guards see
 
-The two hand panels show each item's base risk. Rations are 5%, ammunition 50%, and the press, still and toy workshop kits are 45%, 60% and 85%. A bone or spoon draws no attention. An exposed shaft or a witnessed theft can still give you away.
+The two hand panels show each item's base risk. Rations are 5%, ammunition 50%, and the press, still and toy workshop kits are 45%, 60% and 85%. Carrying a spoon or bone always has zero risk. An exposed shaft or a witnessed theft can still give you away.
 
-A guard checks each visible hand when they first see you and roughly every 1.25 seconds while watching. Two conspicuous items increase the odds. A wall can hide one hand. Guards get a better look up close, in direct light and when already suspicious. Crouching, shade, night and distance help. A lamp can give you away at night. Holding a tool is enough to catch attention even if you never dig.
+A guard checks each visible hand when they first see you and roughly every 1.25 seconds while watching. Two conspicuous items increase the odds. A wall can hide one hand. Guards get a better look up close, in direct light and when already suspicious. Crouching, shade, night and distance help. A lamp can give you away at night. Holding a shovel or pick can attract attention even if you never dig.
+
+The personal risk panel shows one row per current risk, including the **BASE** percentage for each hand carrying a suspicious item. While guards can see your hands, the heading shows their highest chance of noticing something on their last glance. **WANTED** shows why a chase started, even if you've since dropped the item. Lingering suspicion alone can't get you arrested.
 
 A glimpse makes the guard investigate. If they call **Halt! Show your hands!**, you have about 1.8 seconds before that guard checks again. Drop the suspicious items or get behind cover. They’ll still check the last place they saw you. A clear look at close range can trigger an immediate alarm, roll call and chase. Dropping the item after recognition won't cancel the chase.
 
@@ -207,23 +209,25 @@ It’s safe to sign in at the front desk. The back office and the ammunition bun
 
 ## Camp security
 
-Fresh camps start at **Low**. Saved security carries over. The five marks below suspicion track security for the entire team. Suspicion cools off, but security carries over across days and saves.
+Fresh camps start at **Low**. Suspicion cools off, but the team’s security marks carry over across days and saves. Older saves keep their marks under the new thresholds, so a camp with five marks now loads at **Medium**.
 
 | Security | Marks | Camp guards | Watchtowers | Kennel dogs |
 | --- | ---: | ---: | ---: | ---: |
-| Low | 0–1 | 2 | 2 | 1 |
-| Medium | 2–4 | 3 | 3 | 2 |
-| High | 5 | 4 | 4 | 3 |
+| Low | 0–4 | 2 | 2 | 1 |
+| Medium | 5–14 | 3 | 3 | 2 |
+| High | 15 | 4 | 4 | 3 |
 
-- A guard becoming **Concerned** costs nothing. An **Alert** costs one mark and an **Alarm** costs two in total. For 12 seconds, only the most serious sighting counts. Additional sightings during an emergency roll call or search add nothing.
-- A routine roll call is free if everyone checks in. When the deadline expires, the first missing prisoner adds two marks and each additional absence adds one. That penalty applies once per search.
+- A guard becoming **Concerned** costs nothing. An **Alert** costs one mark and an **Alarm** costs two in total. For 60 real seconds after the first alert or alarm, only the most serious sighting counts, regardless of how many guards see it. Additional sightings during an emergency roll call or search add nothing.
+- A routine roll call is free if everyone checks in. If anyone is missing at the deadline, the whole team gets two marks once, even if several prisoners are missing.
 - Pickles, Biscuit and Pretzel wait in their bays by the south fence. Alert guards can call a dog to join them. An emergency mobilizes all available teams. At High security a concerned guard within six metres can walk over, fetch a dog and resume investigating. Dogs return to their own bays when stood down. A bone buys you 70 seconds and the handler won't immediately take a replacement.
 - Watchtowers sweep the yard from 21:00 to 06:00. **IN SPOTLIGHT** means a guard with a clear view can more easily identify what you’re carrying. Wait for the beam to move or take cover behind a wall or under a roof. Bringing down a tower puts its light out. A new tower waits if its site is occupied or has a tunnel entrance.
 - Bruno still patrols the village. The outside search party joins in only when somebody misses roll call.
 
 ## Keeping out of the Klink
 
-Roll call is at 09:00 and 18:00, when camp suspicion peaks or immediately on a confirmed alarm. Get to the circle in the yard within 40 seconds. Any absences prompt a search until everyone checks in or is accounted for in custody. Curfew starts at 21:00 and lifts at reveille. The yard is still dark then. Later alarms never reset the 40-second deadline.
+Roll call is at 09:00 and 18:00, when camp suspicion peaks or immediately on a confirmed alarm. Get to the circle in the yard within 40 seconds. Later alarms never reset the deadline. Any absences prompt a search until everyone checks in or is accounted for in custody.
+
+Curfew starts at 21:00 and lifts at reveille. Guards suspend curfew for roll call and give you 25 seconds after dismissal to get back to the barracks. Extra duty pauses during assembly and searches. Release from the Klink gives you 15 seconds to return safely after dark. Checking in won't clear an existing chase.
 
 During a search, camp patrols look farther and are more likely to notice disguised entrances. The outside handler sends Pepper and Mustard into the woods. Sneak to shorten your scent trail. Going underground leaves them at your last known surface position. A bark gives you a brief chance to click the hand holding a bone. The dogs can sniff out hidden exits and summon the handler to raid them. Checking everyone in recalls the dogs. An entrance they already found is still in danger.
 
@@ -255,7 +259,7 @@ During a search, camp patrols look farther and are more likely to notice disguis
 - Once spotted, the guard heads down the ladder and blows a whistle twice. Watch the countdown. You have until the guard climbs out to get clear or close off the rest of your base. Covering that entrance or bribing the guard is too late.
 - Face an adjacent tunnel and press B to fit a closed camouflaged bulkhead for two planks. Press B from either side to open or close it for free. Keep the doorway clear. A closed hatch protects a vertical connection.
 - Demolition follows every connected passage and open ladder. A closed bulkhead or covered hatch blocks that route, but a loop around it can still expose your workshop. Braces cannot stop a raid. Every reachable cell, loose item, machine, unfinished batch and adjoining door is lost. Anyone caught inside faces punishment. Shared inventory and rooms isolated from the raid survive.
-- Earlier camp saves still load. Old plank covers become the first disguise tier. Everyone in a co-op session needs 0.1.16.
+- Earlier camp saves still load. Old plank covers become the first disguise tier. Everyone in a co-op session needs 0.1.17.
 
 ## Camp hijinks
 

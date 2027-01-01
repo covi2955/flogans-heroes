@@ -14,7 +14,7 @@ static func steal(game,id:int,p) -> bool:
 		game.tell("The next wash is still in the tub.","error",id)
 	elif game.inventory.free_slot(p)<0:
 		game.tell(game.inventory.FULL,"error",id)
-	elif not game.patrol.stop_theft(p):
+	elif not game.patrol.stop_theft(p,"Stealing a uniform"):
 		game.inventory.give(p,"uniform")
 		game.stock.loot_at[rack] = game.clock.elapsed+DRY_TIME
 		game.tell("Uniform pinched! Click its hand to wear it.","wood",id)

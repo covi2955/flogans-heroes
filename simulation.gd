@@ -14,6 +14,8 @@ var workshops = Workshops.new(self)
 var drive = preload("res://drive.gd").new(self)
 # Only the host applies this duration. Existing sentences retain their time.
 @export_range(1,3600,1,"or_greater","suffix:s") var klink_seconds: int = 60
+const ROLL_CALL_GRACE := 25.0
+const RELEASE_GRACE := 15.0
 const FADE_SECONDS := 0.65
 const BLACK_SECONDS := 0.35
 const CAPTURE_SECONDS := 2.0 * FADE_SECONDS + BLACK_SECONDS
@@ -295,6 +297,9 @@ func punish(p,reason:String):
 	s.excavation = {}
 	s.hands = ["",""]
 	s.wanted = false
+	s.erase("wanted_for")
+	s.erase("hand_glance")
+	s.erase("soil_seen_until")
 	s.erase("fence_wanted")
 	s.fence = {}
 	s.heat = 0.0
@@ -366,7 +371,7 @@ func _schedule(dt:float) -> int:
 		if missing == 0:
 			security.stand_down()
 			clock.phase = "FREE"
-			clock.grace = 25.0
+			clock.grace = ROLL_CALL_GRACE
 			clock.alarm = 12.0
 			tell("All present. Back to doing absolutely nothing.","whistle")
 		elif clock.wait<=0 and clock.phase=="ROLL CALL":
@@ -387,9 +392,10 @@ func _tick_pow(p,dt:float):
 		s.jail = maxf(0,s.jail-dt)
 		if s.jail<=0:
 			s.hands = ["spoon",""]
+			s.released_until = clock.elapsed+RELEASE_GRACE
 			p.warp(world.release_pos)
 			tell(s.name+" has been released.","whistle")
-	if s.duty>0:
+	if s.duty>0 and clock.phase=="FREE":
 		s.duty = maxf(0,s.duty-dt)
 		if s.duty<=0:
 			sound_alarm()

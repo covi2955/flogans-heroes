@@ -15,7 +15,7 @@ const DIRECTIONS := [Vector3i.RIGHT, Vector3i.BACK, Vector3i.LEFT, Vector3i.FORW
 const CROSSING_CHANCE := 0.05
 const HOURLY_CHANCE := 0.02
 const BRACE_REACH := 3
-# Keep a full durability field for older protocol 16 clients. It no longer decays.
+# Keep the legacy durability field for old saves. It no longer decays.
 const LIFE := 100.0
 const DEBRIS_LIMIT := 12
 const EARTH := Color("875238")

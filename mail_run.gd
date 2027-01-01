@@ -87,7 +87,7 @@ func action(id:int,p,key:String) -> bool:
 			game.tell("No dispatch, just socks.","ping",id)
 		elif reason!="":
 			game.tell(reason,"error",id)
-		elif not game.patrol.stop_theft(p) and game.inventory.give(p,"file"):
+		elif not game.patrol.stop_theft(p,"Stealing dispatch") and game.inventory.give(p,"file"):
 			m.packet = false
 			game.tell("Intercepted a dispatch. Take it to the spy or radio.","wood")
 		return true
@@ -98,7 +98,7 @@ func action(id:int,p,key:String) -> bool:
 		return false
 	if m.fuse>0:
 		game.tell("There’s already a ticking parcel.","error",id)
-	elif not game.patrol.stop_theft(p):
+	elif not game.patrol.stop_theft(p,"Rigging the satchel"):
 		game.inventory.take(p,slot)
 		m.fuse = game.clock.elapsed+game.sabotage.selected(p)
 		game.tell("Special delivery! The satchel is ticking.","ping")

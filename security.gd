@@ -3,9 +3,10 @@ extends RefCounted
 ## the suspicion meter can cool off without undoing staffed posts.
 enum Tier { LOW, MEDIUM, HIGH }
 const NAMES := ["LOW","MEDIUM","HIGH"]
-const MEDIUM_AT := 2
-const HIGH_AT := 5
-const INCIDENT_WINDOW := 12.0
+const MEDIUM_AT := 5
+const HIGH_AT := 15
+const INCIDENT_WINDOW := 60.0
+const MISSED_CALL_MARKS := 2
 # Allow for the corners of the 2.6 m tower base plus the pawn radius.
 const SITE_CLEARANCE := 2.3
 var game
@@ -32,7 +33,7 @@ func _incident(severity:int):
 	# active roll call do not keep adding points.
 	if response_active():
 		return
-	if game.clock.elapsed-_last_event>=INCIDENT_WINDOW:
+	if _severity==0 or game.clock.elapsed-_last_event>=INCIDENT_WINDOW:
 		_severity = 0
 		_last_event = game.clock.elapsed
 	if severity>_severity:
@@ -50,8 +51,9 @@ func stand_down():
 	_emergency = false
 
 func missed(missing:int):
-	# Called exactly on the transition from roll call to a search.
-	points = mini(HIGH_AT,points+1+missing)
+	# One penalty for the team when roll call turns into a search.
+	if missing>0:
+		points = mini(HIGH_AT,points+MISSED_CALL_MARKS)
 
 func _occupied(cell:Vector3i) -> bool:
 	if game.terrain.cells.get(cell,{}).get("open",false):
@@ -109,6 +111,10 @@ func receive(data:Dictionary):
 
 func restore(data:Dictionary):
 	receive(data)
+	# Older camps earned reinforcements at two and five marks. Keep the
+	# marks but only retry blocked tower sites earned under the new rules.
+	for i in range(game.world.INITIAL_TOWERS+tier,game.world.TOWER_ORDER.size()):
+		delayed.erase(game.world.TOWER_ORDER[i])
 	_last_event = data.get("event",-INCIDENT_WINDOW)
 	_severity = data.get("severity",0)
 	_retry_at = 0.0

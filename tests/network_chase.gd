@@ -51,7 +51,7 @@ func run():
 			break
 		match stage:
 			Stage.STARTLE:
-				if guard.chase=="startle" and guard.shock>0 and s.wanted and s.capture==0 and s.jail==0:
+				if guard.chase=="startle" and guard.shock>0 and s.wanted and s.capture==0 and s.jail==0 and s.get("wanted_for")=="Stealing wood":
 					stage = Stage.WHISTLE
 			Stage.WHISTLE:
 				if guard.chase=="whistle" and guard.speed==0 and s.wanted:

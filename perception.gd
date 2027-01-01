@@ -52,7 +52,7 @@ func illumination(point:Vector3) -> float:
 
 # The head may be visible over a windowsill while one or both hands are hidden.
 # Combine independent chances so a second item cannot conceal the first.
-func hand_risk(g,p) -> float:
+func hand_risk(g,p,items:Array=[]) -> float:
 	var eye:Vector3 = g.pos+Vector3.UP*(0.58 if g.dog else 1.48)
 	var unnoticed := 1.0
 	for slot in 2:
@@ -61,6 +61,7 @@ func hand_risk(g,p) -> float:
 			continue
 		var offset := Vector3(-0.32 if slot==0 else 0.32,0.74 if p.sneak else 0.96,-0.36)
 		if game.clear_line(eye,p.position+offset.rotated(Vector3.UP,p.yaw)):
+			items.append(p.state.hands[slot])
 			unnoticed *= 1.0-base
 	return 1.0-unnoticed
 
@@ -77,15 +78,17 @@ func clarity(g,p) -> float:
 static func chance(risk:float,view:float,level:int,watch:float) -> float:
 	return clampf(risk*view*FOCUS[level]*(1.0+0.1*minf(watch,4.0)),0.0,1.0)
 
-func observe(g,p,level:int) -> int:
+func observe(g,p,level:int,items:Array) -> int:
 	# The patrol's sight cone and eye ray have already accepted this prisoner.
-	var risk := hand_risk(g,p)
+	var risk := hand_risk(g,p,items)
 	if risk<=0:
 		return Result.NONE
 	var key := [g.label,p.state.name]
 	var memory:Dictionary = previous.get(key,{"first":elapsed,"next":elapsed})
 	contacts[key] = memory
 	if elapsed<memory.next:
+		if memory.get("items",[])==items:
+			_show_glance(p,memory.probability)
 		return Result.NONE
 	memory.next = elapsed+GLANCE_SECONDS
 	var watch:float = elapsed-memory.first
@@ -96,6 +99,9 @@ func observe(g,p,level:int) -> int:
 	if close_check:
 		# Once he's asked to see your hands he knows exactly where to look.
 		probability = maxf(probability,0.4+0.55*view)
+	memory.items = items
+	memory.probability = probability
+	_show_glance(p,probability)
 	var roll := rng.randf()
 	if roll>=probability:
 		return Result.NONE
@@ -111,3 +117,8 @@ func observe(g,p,level:int) -> int:
 		memory.next = elapsed+HALT_SECONDS
 		return Result.HALT
 	return Result.GLIMPSE
+
+# Show the highest actual detection chance among observers still in view.
+# Reuse their last sample, without another random roll or visibility trace.
+func _show_glance(p,probability:float):
+	p.state.hand_glance = maxf(p.state.get("hand_glance",0.0),probability)

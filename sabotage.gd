@@ -99,7 +99,7 @@ func action(id:int,p,key:String) -> bool:
 		return adjust(p,key)
 	if game.clock.destroyed.has(target) or game.clock.charges.has(target):
 		game.tell("Already hit or armed. Save your bomb!","error",id)
-	elif not game.patrol.stop_theft(p):
+	elif not game.patrol.stop_theft(p,"Planting a bomb"):
 		game.inventory.take(p,slot)
 		game.clock.charges[target] = {"at":game.clock.elapsed+selected(p)}
 		game.tell("%s armed   /   %ds"%[game.world.targets[target].title,selected(p)],"ping")

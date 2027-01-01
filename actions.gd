@@ -41,11 +41,11 @@ func describe(id:String,p) -> String:
 		var left = prop.max - damage.get(id,0)
 		if left==0:
 			return prop.title+"   •   Wrecked"
-		return "F   Steal plank   /   %s   •   %s" % [prop.title,"LAST SUPPORT!" if left==1 else str(left)+" supports left"]
+		return "F   Steal plank   /   %s   •   %s   •   Alarm if seen" % [prop.title,"LAST SUPPORT!" if left==1 else str(left)+" supports left"]
 	if prop.kind in economy.SOURCES:
 		return economy.source_hint(id,p)
 	match prop.kind:
-		"stash": return "F   Take daily supplies" if stock.stash else "Supplies return at midnight"
+		"stash": return "F   Take daily supplies   •   Alarm if seen" if stock.stash else "Supplies return at midnight"
 		"intel": return "F   Commandant’s desk"
 		"spy": return "F   American spy"
 		"mess":
@@ -270,7 +270,7 @@ func _prop(id,p,what):
 		var count = damage.get(what,0)
 		if count>=prop.max:
 			return
-		if patrol.stop_theft(p):
+		if patrol.stop_theft(p,"Stealing wood"):
 			return
 		stock.wood += 1
 		damage[what] = count+1
@@ -289,7 +289,7 @@ func _prop(id,p,what):
 		"intel": intel.take(id,p)
 		"spy": tell("Click the hand holding the packet to deliver it.","ping",id)
 		"stash":
-			if stock.stash and not patrol.stop_theft(p):
+			if stock.stash and not patrol.stop_theft(p,"Taking supplies"):
 				stock.wood += 3
 				stock.stash = false
 				tell("Three planks secured.","wood")

@@ -195,7 +195,7 @@ func take(id:int,p):
 	var problem:String = game.intel.pickup_problem(p)
 	if problem!="":
 		game.tell(problem,"error",id)
-	elif not game.patrol.stop_theft(p) and game.inventory.give(p,"dossier"):
+	elif not game.patrol.stop_theft(p,"Taking the dossier") and game.inventory.give(p,"dossier"):
 		state().packet = "taken"
 		game.intel.data.claimed = state().start
 		game.tell("Dossier secured! Deliver to the spy or radio for 400 intel.","wood")
