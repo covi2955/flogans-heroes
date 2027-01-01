@@ -20,12 +20,32 @@ class AndroidExport extends EditorExportPlugin:
 	const DATA := BUILD + "dataLib/src/main/"
 	const SDK := "res://addons/gd-eos/bin/android/eossdk-StaticSTDC-release.aar"
 
+	# EOS requires the Java API backports in the app module, even on API 26+.
+	const DESUGARING := """
+android.compileOptions.coreLibraryDesugaringEnabled = true
+dependencies {
+    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.5"
+}
+"""
+
+	func _prepare_gradle() -> bool:
+		var gradle := FileAccess.open(BUILD + "build.gradle",FileAccess.READ_WRITE)
+		if not gradle or gradle.get_length() == 0:
+			return false
+		if DESUGARING in gradle.get_as_text():
+			return true
+		gradle.seek_end()
+		return gradle.store_string(DESUGARING)
+
 	# Godot 4.8 compiles the launcher in dataLib. Its compileOnly dependencies
 	# and the app's runtime dependencies both include libs/{debug,release}.
 	func _prepare_activity(debug:bool) -> void:
 		var aar := BUILD + ("libs/debug/" if debug else "libs/release/") + SDK.get_file()
 		if DirAccess.copy_absolute(SDK,aar) != OK:
 			push_error("Cannot stage the EOS SDK in the Android build template.")
+			return
+		if not _prepare_gradle():
+			push_error("Cannot enable core library desugaring in the Android Gradle template.")
 			return
 		var path := DATA + "java/com/godot/game/GodotApp.java"
 		var source := FileAccess.get_file_as_string(path)
