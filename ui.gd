@@ -62,10 +62,15 @@ var btn_voice
 var button_font:FontVariation
 var mode := "menu"
 var settings := ConfigFile.new()
+var _graphics_buttons: Array[Button] = []
+var _fps: Label
+var _last_security := -1
+var _last_points := -1
 
 func _ready():
 	game = get_parent()
 	settings.load("user://settings.cfg")
+	game.graphics.setup(settings)
 	game.music.gain = float(settings.get_value("audio","music",0.42))
 	button_font = FontVariation.new()
 	button_font.base_font = ThemeDB.fallback_font
@@ -177,6 +182,10 @@ func _menu():
 	menu.add_child(picker)
 	picker.file_selected.connect(func(path):
 		status.text = "Music saved locally. Adjust it in camp with Esc." if game.music.load_mp3(path,true) else "Choose a valid MP3 smaller than 48 MB.")
+	var display := _graphics_button(menu,0,24,266)
+	display.anchor_left = 1
+	display.anchor_right = 1
+	display.position.x = menu.size.x-580
 	var score_btn = button(menu,"LOAD MUSIC",0,0,156,42,func(): picker.popup_centered_ratio(0.72),PAPER)
 	score_btn.anchor_left = 1
 	score_btn.anchor_right = 1
@@ -188,6 +197,8 @@ func _menu():
 	exit.position.y = 24
 
 func _process(_dt):
+	if pause.visible:
+		_fps.text = "%d FPS" % Engine.get_frames_per_second()
 	if menu.visible:
 		var connecting:bool = game.link.deadline>0
 		if host_btn.disabled!=connecting:
@@ -210,10 +221,32 @@ func remember():
 	settings.set_value("net","port",port.text)
 	settings.save("user://settings.cfg")
 
+func _graphics_button(parent, x:int, y:int, width:int) -> Button:
+	var control: Button = button(parent,"",x,y,width,42,_next_graphics,MINT)
+	control.add_theme_font_size_override("font_size",15)
+	control.tooltip_text = "Click to change graphics on this device. Performance is best for Chromebooks."
+	_graphics_buttons.append(control)
+	_graphics_labels()
+	return control
+
+func _graphics_labels():
+	for control in _graphics_buttons:
+		control.text = "GRAPHICS   /   "+game.graphics.mode.to_upper()
+
+func _next_graphics():
+	var graphics = game.graphics
+	var next: int = (graphics.MODES.find(graphics.mode)+1)%graphics.MODES.size()
+	graphics.apply(graphics.MODES[next])
+	_graphics_labels()
+	settings.set_value("video","preset",graphics.mode)
+	settings.save("user://settings.cfg")
+
 func _pause():
 	pause = layer()
 	var m = panel(pause,-264,-280,528,560,Color("102a35fa"),0.5,0.5)
-	label(m,"BARRACKS   /   SESSION",26,19,480,43,26,GOLD,true)
+	label(m,"SESSION",26,19,130,43,24,GOLD,true)
+	_fps = label(m,"",149,19,86,43,15,MINT,true)
+	_graphics_button(m,239,19,263)
 	sessions = label(m,"",26,68,475,58,16,MINT)
 	sessions.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	invite = button(m,"COPY CODE",26,139,148,44,func():
@@ -431,10 +464,13 @@ func _security_guide() -> Array:
 func _watch_status(p):
 	var level:int = game.security.tier
 	var color:Color = [MINT,GOLD,HOT][level]
-	security_title.text = "SECURITY    "+game.security.NAMES[level]
-	security_title.add_theme_color_override("font_color",color)
-	for i in security_marks.size():
-		security_marks[i].modulate = color if i<game.security.points else Color("455e67")
+	if level!=_last_security or _last_points!=game.security.points:
+		_last_security = level
+		_last_points = game.security.points
+		security_title.text = "SECURITY    "+game.security.NAMES[level]
+		security_title.add_theme_color_override("font_color",color)
+		for i in security_marks.size():
+			security_marks[i].modulate = color if i<game.security.points else Color("455e67")
 	spotlight.visible = mode=="game" and p.state.jail<=0 and p.state.capture<=0 and game.night() and game.world.in_spotlight(p.position+Vector3.UP*(0.74 if p.sneak else 0.96))
 
 func turn_page(direction:=1):
@@ -509,10 +545,12 @@ func update(dt,p):
 	if s.wanted:
 		alert.text = "WANTED    /    PATROL IN PURSUIT"
 	alert.modulate = HOT if halted or s.wanted or c.alarm>=70 else Color.WHITE
-	items.text = "$%d   •   %d wood   %d scrap   %d/8 soil\n%s   %s   %s   %s" % [
+	var totals := "$%d   •   %d wood   %d scrap   %d/8 soil\n%s   %s   %s   %s" % [
 		b.cash,b.wood,b.scrap,s.dirt,_count(b.bones,"bone"),_count(b.booze,"drink"),_count(b.goods,"brick"),_count(b.toys,"toy")]
-	var widest := maxi(items.text.get_slice("\n",0).length(),items.text.get_slice("\n",1).length())
-	items.add_theme_font_size_override("font_size",clampi(605/widest,12,16))
+	if totals!=items.text:
+		items.text = totals
+		var widest := maxi(totals.get_slice("\n",0).length(),totals.get_slice("\n",1).length())
+		items.add_theme_font_size_override("font_size",clampi(605/widest,12,16))
 	var heading = ["N","NE","E","SE","S","SW","W","NW"][posmod(roundi(-p.yaw/(PI/4)),8)]
 	compass.text = "%s   /   %s   /   %s"%[heading,"%.0f m down"%(-p.position.y) if p.position.y < -1 else ("Camp" if game.inside(p.position) else "Country"),"MIC" if game.comms.speaking else str(game.players.size())+" POW"]
 	event.text = ""

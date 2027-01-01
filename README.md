@@ -6,7 +6,9 @@ You’re an Allied prisoner in a fictional wartime camp. Keep your cover, run a 
 
 ## Start here
 
-Extract the entire archive before launching. On Windows, run FlogansHeroes.exe next to its .pck. On Linux x86-64, run ./FlogansHeroes.sh from the extracted folder. If an unzipper drops execute permissions, use `chmod +x FlogansHeroes.sh Godot`. The Linux archive includes a full Godot 4.8 binary and a launcher.
+Extract the entire archive before launching. On Windows, run FlogansHeroes.exe next to its .pck. On Linux x86-64, keep the executable, .pck and shared libraries in the same folder. Open a terminal there and run `chmod +x FlogansHeroes.x86_64 && ./FlogansHeroes.x86_64`. For older archives with a shell launcher, run `chmod +x FlogansHeroes.sh Godot && ./FlogansHeroes.sh`.
+
+Click **Graphics** on the title screen or use **Esc → Graphics** in camp to cycle presets. The game remembers the choice on that device. Try **Performance** first in Chromebook Linux. It lowers 3D resolution, skips sun shadows and simplifies distant scenery while keeping the HUD sharp and the tower searchlights shadowed. **Balanced** brings back nearby sun shadows. **Quality** uses native resolution and 4× MSAA. Players can use different settings in the same camp.
 
 The **Chromebook** playtest APK uses the same keyboard and mouse controls. It includes x86, x86-64, ARMv7 and ARM64 builds in one file. It needs a Chromebook with Android apps, OpenGL ES 3 support and permission to install a local APK. Use a mouse with a wheel and both buttons. For co-op, try hosting on the desktop and joining from the Chromebook. Allow microphone access for optional proximity chat. For installation on a device you manage, follow [Google's ChromeOS instructions for testing an APK](https://developer.android.com/develop/devices/chromeos/learn/development-environment). Managed devices may block installation.
 

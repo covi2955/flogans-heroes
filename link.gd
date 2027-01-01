@@ -13,12 +13,16 @@ class SnapshotStream:
 	var sequence := -1
 	var parts := []
 	var missing := 0
+	var _last_packet := PackedByteArray()
 
 	func _init(limit:int=MAX_UNPACKED):
 		max_unpacked = limit
 
 	static func encode(state:Dictionary) -> Array[PackedByteArray]:
-		var packet := var_to_bytes(state).compress(FileAccess.COMPRESSION_DEFLATE)
+		return compress_chunks(var_to_bytes(state))
+
+	static func compress_chunks(bytes:PackedByteArray) -> Array[PackedByteArray]:
+		var packet := bytes.compress(FileAccess.COMPRESSION_DEFLATE)
 		var chunks:Array[PackedByteArray] = []
 		for start in range(0,packet.size(),CHUNK_BYTES):
 			chunks.append(packet.slice(start,start+CHUNK_BYTES))
@@ -26,7 +30,7 @@ class SnapshotStream:
 
 	# Parts of one update may arrive in any order. Retain only the newest
 	# update in flight, so a lost part never holds up later snapshots.
-	func accept(number:int,index:int,count:int,part:PackedByteArray) -> Dictionary:
+	func accept(number:int,index:int,count:int,part:PackedByteArray,skip_unchanged:=false) -> Dictionary:
 		if number<sequence or index<0 or index>=count or count>max_unpacked/CHUNK_BYTES or part.size()>CHUNK_BYTES:
 			return {}
 		if number>sequence:
@@ -40,15 +44,23 @@ class SnapshotStream:
 		missing -= 1
 		if missing>0:
 			return {}
-		var packet:PackedByteArray = parts[0]
+		var packet:PackedByteArray = parts[0] if count==1 else parts[0].duplicate()
 		for i in range(1,count):
 			packet.append_array(parts[i])
 		parts.clear()
+		# Advance the sequence even on repeated frames. An older, different
+		# frame arriving late must not roll back an idle machine or conveyor.
+		if skip_unchanged and packet==_last_packet:
+			return {}
 		var decoded := packet.decompress_dynamic(max_unpacked,FileAccess.COMPRESSION_DEFLATE)
 		if decoded.is_empty():
 			return {}
 		var state = bytes_to_var(decoded)
-		return state if state is Dictionary else {}
+		if not state is Dictionary:
+			return {}
+		if skip_unchanged:
+			_last_packet = packet
+		return state
 
 var host := false
 var online := false
@@ -72,6 +84,8 @@ var _voice_number := 0
 var _voices := {}
 var _world := SnapshotStream.new()
 var _factory := SnapshotStream.new()
+var _factory_bytes := PackedByteArray()
+var _factory_packets:Array[PackedByteArray] = []
 
 func _ready():
 	game = get_parent()
@@ -206,12 +220,21 @@ func transfer(number:int,index:int,count:int,part:PackedByteArray):
 	else:
 		game.apply_map(data.map)
 
+# Retain bytes, not live job dictionaries. In-place edits to a bin or belt
+# must invalidate the cache. Still resend at the normal rate for packet loss.
+func _factory_update(jobs:Dictionary,links:Array) -> Array[PackedByteArray]:
+	var bytes := var_to_bytes({"jobs":jobs,"links":links})
+	if bytes!=_factory_bytes:
+		_factory_bytes = bytes
+		_factory_packets = SnapshotStream.compress_chunks(bytes)
+	return _factory_packets
+
 func publish(map_changed:bool):
 	if not host or ready_ids.size() == 1:
 		return
 	var changes:Array = SnapshotStream.encode({"map":game.map_data()}) if map_changed else []
 	var state:Dictionary = game.snapshot()
-	var factory := SnapshotStream.encode({"jobs":state.jobs,"links":state.links})
+	var factory := _factory_update(state.jobs,state.links)
 	state.erase("jobs")
 	state.erase("links")
 	var world := SnapshotStream.encode(state)
@@ -235,7 +258,7 @@ func frame(number:int,index:int,count:int,part:PackedByteArray):
 @rpc("authority","call_remote","unreliable",5)
 func factory_frame(number:int,index:int,count:int,part:PackedByteArray):
 	if online:
-		var state := _factory.accept(number,index,count,part)
+		var state := _factory.accept(number,index,count,part,true)
 		if not state.is_empty():
 			game.receive_factory(state)
 

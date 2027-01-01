@@ -31,20 +31,30 @@ const METAL := Color("4e5350")
 
 var cells: Dictionary = {}
 var _chunks: Dictionary = {}
+var _open_shafts: Dictionary[Vector3i, Vector2] = {}
 var _material := StandardMaterial3D.new()
 var _traffic: Dictionary = {}
 var _supported: Dictionary = {}
 var _support_dirty := true
+var _ground_colors: Dictionary[Vector3, Color] = {}
 var _cave_rng := RandomNumberGenerator.new()
 
 
 # Decorative details can share a draw call with solid geometry, while only
 # the marked faces enter the physics engine.
 class Batch:
+	# Screen-space error thresholds. Roughly 28 m and 54 m at the default
+	# gameplay FOV, 720p and a 1 px viewport mesh LOD threshold.
+	const THIN_GRASS := 0.058
+	const GROUND_ONLY := 0.112
+
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var collision := PackedVector3Array()
+	var _middle := PackedInt32Array()
+	var _far := PackedInt32Array()
+	var _end_scatter := 0
 
 	func tri(a: Vector3, b: Vector3, c: Vector3, tint: Color, solid := false) -> void:
 		var normal := (c - a).cross(b - a).normalized()
@@ -85,14 +95,43 @@ class Batch:
 		quad(b, c, c + up, hi, tint)
 		quad(c, lo, lo + up, c + up, tint)
 
+	# Keep road markings, boards and the entire walkable slab at every range.
+	# Only scattered flecks and grass can be skipped. These index lists share
+	# one vertex buffer and the renderer selects one per chunk and camera.
+	func retain_ground() -> void:
+		var indices := PackedInt32Array(range(_end_scatter, vertices.size()))
+		_middle.append_array(indices)
+		_far.append_array(indices)
+		_end_scatter = vertices.size()
+
+	func retain_blade(start: int) -> void:
+		_middle.append_array(PackedInt32Array(range(start, vertices.size())))
+
+	func finish_scatter() -> void:
+		_end_scatter = vertices.size()
+
+	func ground_lods() -> Dictionary:
+		if _end_scatter == 0:
+			return {}
+		retain_ground()
+		if _middle.size() == vertices.size():
+			return {}
+		var lods := {THIN_GRASS: _middle}
+		if _far.size() < _middle.size():
+			lods[GROUND_ONLY] = _far
+		return lods
+
 	func mesh() -> ArrayMesh:
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX] = vertices
 		arrays[Mesh.ARRAY_NORMAL] = normals
 		arrays[Mesh.ARRAY_COLOR] = colors
+		var lods := ground_lods()
+		if not lods.is_empty():
+			arrays[Mesh.ARRAY_INDEX] = PackedInt32Array(range(vertices.size()))
 		var result := ArrayMesh.new()
-		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
 		return result
 
 
@@ -104,8 +143,13 @@ func _ready() -> void:
 	for x in count:
 		for z in count:
 			_rebuild(Vector3i(x, 0, z))
-	if not cells.is_empty():
-		_rebuild_dirty(cells.keys())
+	# Surface sections already include all saved shaft openings.
+	var caves := {}
+	for cell: Vector3i in cells:
+		caves[_section_for(cell)] = true
+		_track_shaft(cell,cells[cell])
+	for section in caves:
+		_rebuild(section)
 	_boundary()
 
 
@@ -122,36 +166,40 @@ func can_dig(cell: Vector3i) -> bool:
 func dig(cell: Vector3i, open: bool) -> void:
 	if not can_dig(cell) or (open and cell.y < -1 and not cells.has(cell + Vector3i.UP)):
 		return
+	if cells.has(cell) and (not open or cells[cell].open):
+		return
+	var previous: Dictionary = cells.get(cell, {}).duplicate()
 	if cells.has(cell):
-		if not open or cells[cell].open:
-			return
 		cells[cell].open = true
 	else:
 		cells[cell] = {"open": open, "braced": false, "hidden": false, "disguise": 0, "life": LIFE}
-	_refresh([cell])
+	_refresh({cell: previous})
 
 
 func install(cell: Vector3i, tier: int) -> void:
 	if not cells.has(cell) or not cells[cell].open or Disguises.cost(tier) == 0:
 		return
+	var previous: Dictionary = cells[cell].duplicate()
 	cells[cell].disguise = tier
 	cells[cell].hidden = true
-	_refresh([cell])
+	_refresh({cell: previous})
 
 
 func cover(cell: Vector3i, hidden: bool) -> void:
 	if cells.has(cell) and cells[cell].open and cells[cell].get("hidden", false) != hidden:
+		var previous: Dictionary = cells[cell].duplicate()
 		if hidden and not cells[cell].get("disguise", 0):
 			cells[cell].disguise = 1
 		cells[cell].hidden = hidden
-		_refresh([cell])
+		_refresh({cell: previous})
 
 
 func brace(cell: Vector3i) -> void:
 	if cells.has(cell) and not cells[cell].braced:
+		var previous: Dictionary = cells[cell].duplicate()
 		cells[cell].braced = true
 		cells[cell].life = LIFE
-		_refresh([cell])
+		_refresh({cell: previous})
 
 
 func collapse(cell: Vector3i) -> void:
@@ -159,20 +207,23 @@ func collapse(cell: Vector3i) -> void:
 
 
 func collapse_many(removed: Array) -> void:
-	var dirty := []
+	var dirty := {}
 	for cell: Vector3i in removed:
-		if cells.erase(cell):
-			dirty.append(cell)
-	for cell: Vector3i in dirty:
+		if cells.has(cell):
+			dirty[cell] = cells[cell]
+			cells.erase(cell)
+	var lost := dirty.keys()
+	for cell: Vector3i in lost:
 		# A severed shaft now terminates at intact soil.
 		var under := cell + Vector3i.DOWN
 		if cells.has(under):
+			dirty[under] = cells[under].duplicate()
 			cells[under].open = false
 			cells[under].hidden = false
 			cells[under].disguise = 0
 	_refresh(dirty)
-	for i in mini(dirty.size(), DEBRIS_LIMIT):
-		_debris(dirty[i])
+	for i in mini(lost.size(), DEBRIS_LIMIT):
+		_debris(lost[i])
 
 
 func _debris(cell: Vector3i) -> void:
@@ -279,10 +330,10 @@ func tick(feet: Dictionary, hours: int) -> Array:
 
 
 func sync(data: Dictionary) -> void:
-	var dirty := []
+	var dirty := {}
 	for cell in cells:
 		if not data.has(cell):
-			dirty.append(cell)
+			dirty[cell] = cells[cell]
 			if dirty.size() <= DEBRIS_LIMIT:
 				_debris(cell)
 	for cell in data:
@@ -290,7 +341,7 @@ func sync(data: Dictionary) -> void:
 			or cells[cell].get("hidden", false) != data[cell].get("hidden", false) \
 			or cells[cell].get("disguise", 0) != data[cell].get("disguise", 0) \
 			or cells[cell].braced != data[cell].braced:
-			dirty.append(cell)
+			dirty[cell] = cells.get(cell, {})
 	cells = data.duplicate(true)
 	_traffic.clear()
 	# Legacy saves had a single removable plank cover.
@@ -301,33 +352,70 @@ func sync(data: Dictionary) -> void:
 	_refresh(dirty)
 
 
-func _refresh(dirty: Array) -> void:
-	if dirty.is_empty():
-		return
-	_support_dirty = true
-	if is_node_ready():
-		_rebuild_dirty(dirty)
-
-
 # A section covers CHUNK × CHUNK horizontal cells and a single vertical
 # level. Deep digging never visits, meshes, or allocates intervening earth.
 func _section_for(cell: Vector3i) -> Vector3i:
 	return Vector3i((cell.x + LIMIT) / CHUNK, cell.y, (cell.z + LIMIT) / CHUNK)
 
 
-func _rebuild_dirty(dirty: Array) -> void:
+# Only an open ladder or its surface camouflage changes the floor above it.
+func _landing(state: Dictionary, surface: bool) -> int:
+	if not state.get("open", false):
+		return 0
+	if not state.get("hidden", false):
+		return -1
+	return state.get("disguise", 1) if surface else 0
+
+
+# Compare the same old and new cell shapes on both host edits and replicas.
+# Bracing changes just its own section. A newly dug passage may also open
+# a wall in the next section, but never disturbs the unbroken turf above.
+func _refresh(previous: Dictionary) -> void:
+	if previous.is_empty():
+		return
+	_support_dirty = true
+	if not is_node_ready():
+		return
 	var sections := {}
-	for cell: Vector3i in dirty:
+	for cell: Vector3i in previous:
+		var before: Dictionary = previous[cell]
+		var after: Dictionary = cells.get(cell, {})
+		_track_shaft(cell,after)
 		sections[_section_for(cell)] = true
-		if cell.y == -1 or cells.has(cell + Vector3i.UP):
-			sections[_section_for(cell + Vector3i.UP)] = true
-		if cells.has(cell + Vector3i.DOWN):
-			sections[_section_for(cell + Vector3i.DOWN)] = true
-		for side in DIRECTIONS:
-			if cells.has(cell + side):
-				sections[_section_for(cell + side)] = true
+		var above := cell + Vector3i.UP
+		if (above.y == 0 or cells.has(above)) and _landing(before, above.y == 0) != _landing(after, above.y == 0):
+			sections[_section_for(above)] = true
+		if before.is_empty() != after.is_empty():
+			for side in DIRECTIONS:
+				if cells.has(cell + side):
+					sections[_section_for(cell + side)] = true
 	for section in sections:
 		_rebuild(section)
+
+
+func _track_shaft(cell: Vector3i, state: Dictionary) -> void:
+	if cell.y != -1:
+		return
+	if _landing(state,true) == -1:
+		_open_shafts[cell] = Vector2(cell.x,cell.z)*CELL
+	else:
+		_open_shafts.erase(cell)
+
+
+# Every line of sight to the sky must pass through both ends of a shaft.
+# In each axis it can travel at most the shaft width through the thickness
+# of the roof. Project that bound down to the camera, leaving a cell of
+# margin for the hatch trim, lantern and near plane. Ignore view direction
+# so looking up or turning around at a ladder never exposes a missing camp.
+func can_see_surface(eye: Vector3) -> bool:
+	if eye.y >= ROOF:
+		return true
+	var reach := SHAFT + CELL + 2.0*SHAFT*(ROOF-eye.y)/(-ROOF)
+	for cell: Vector3i in _open_shafts:
+		var center := _open_shafts[cell]
+		if absf(center.x-eye.x) <= reach and absf(center.y-eye.z) <= reach:
+			return true
+	return false
 
 
 func _rebuild(section: Vector3i) -> void:
@@ -350,20 +438,34 @@ func _rebuild(section: Vector3i) -> void:
 			old.queue_free()
 			_chunks.erase(section)
 		return
-	if not _chunks.has(section):
-		var body := StaticBody3D.new()
-		body.name = "Tile_%d_%d_%d" % [section.x, section.y, section.z]
-		var view := MeshInstance3D.new()
-		view.material_override = _material
-		var collider := CollisionShape3D.new()
-		body.add_child(view)
-		body.add_child(collider)
-		add_child(body)
-		_chunks[section] = [view, collider]
+	if _chunks.has(section):
+		# Bracing changes the mesh, but the same floor should stay in the
+		# physics tree so a tool dropped on this tick still lands on it.
+		var collider: CollisionShape3D = _chunks[section][1]
+		if collider.shape.get_faces() != batch.collision:
+			collider.shape = _collision_shape(batch)
+		_chunks[section][0].mesh = batch.mesh()
+		return
+	var body := StaticBody3D.new()
+	body.name = "Tile_%d_%d_%d" % [section.x, section.y, section.z]
+	var view := MeshInstance3D.new()
+	view.mesh = batch.mesh()
+	view.material_override = _material
+	if section.y == 0:
+		view.layers = preload("res://graphics.gd").SURFACE_MASK
+	var floor_shape := CollisionShape3D.new()
+	# Register a complete body, ready for queries as soon as it enters.
+	floor_shape.shape = _collision_shape(batch)
+	body.add_child(view)
+	body.add_child(floor_shape)
+	add_child(body)
+	_chunks[section] = [view, floor_shape]
+
+
+func _collision_shape(batch: Batch) -> ConcavePolygonShape3D:
 	var shape := ConcavePolygonShape3D.new()
 	shape.set_faces(batch.collision)
-	_chunks[section][0].mesh = batch.mesh()
-	_chunks[section][1].shape = shape
+	return shape
 
 
 func _boundary() -> void:
@@ -434,8 +536,13 @@ func _surface(batch: Batch, p: Vector3, below: Dictionary, rng: RandomNumberGene
 	# without revealing the square collision grid.
 	for i in range(start, batch.vertices.size()):
 		var v := batch.vertices[i]
+		if _ground_colors.has(v):
+			batch.colors[i] = _ground_colors[v]
+			continue
 		var moss := TURF.lerp(GRASS, 0.5 + 0.3 * sin(v.x * 0.51 + v.z * 0.39))
 		batch.colors[i] = TRACK.lerp(moss, _road(v))
+		if not hole: # Cache only shared grid corners, never one-off shaft cuts.
+			_ground_colors[v] = batch.colors[i]
 	var building := 0.0
 	if absf(absf(p.z) - 9.0) < 4.5:
 		building = 12.0
@@ -447,6 +554,7 @@ func _surface(batch: Batch, p: Vector3, below: Dictionary, rng: RandomNumberGene
 			return
 	# Keep the ground detailed near the huts. Trees and undergrowth
 	# supply most of the silhouette outside camp.
+	batch.retain_ground()
 	for i in (15 if absf(p.x) < 27 and absf(p.z) < 21 else 6):
 		var offset := Vector3(rng.randf_range(-1.38, 1.38), 0.004 + i * 0.00025, rng.randf_range(-1.38, 1.38))
 		if skip_grass and maxf(absf(offset.x), absf(offset.z)) < SHAFT + 0.28:
@@ -464,6 +572,7 @@ func _surface(batch: Batch, p: Vector3, below: Dictionary, rng: RandomNumberGene
 		else:
 			batch.quad(at + Vector3(-r, 0, -0.04), at + Vector3(0.02, 0, -r * 0.6),
 				at + Vector3(r, 0, 0.02), at + Vector3(0, 0, r * 0.57), mark)
+	batch.finish_scatter()
 	if not hole:
 		_wheel_tracks(batch, p)
 
@@ -504,6 +613,7 @@ func _floorboards(batch: Batch, p: Vector3, building: float, hole: bool, rng: Ra
 
 
 func _tuft(batch: Batch, at: Vector3, rng: RandomNumberGenerator, scale: float) -> void:
+	var start := batch.vertices.size()
 	var angle := rng.randf_range(0.0, PI)
 	for i in 3:
 		var dir := Vector3(cos(angle), 0, sin(angle))
@@ -513,6 +623,8 @@ func _tuft(batch: Batch, at: Vector3, rng: RandomNumberGenerator, scale: float) 
 		var color := GRASS.lerp(Color("cee372"), rng.randf())
 		batch.tri(base - right, tip, base + right, color)
 		batch.tri(base + right, tip, base - right, color)
+		if i == 0:
+			batch.retain_blade(start) # One two-sided blade represents the tuft at midrange.
 		angle += 2.094
 
 

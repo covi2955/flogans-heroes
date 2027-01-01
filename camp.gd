@@ -16,6 +16,7 @@ var music = preload("res://score.gd").new()
 var band_audio = preload("res://band_audio.gd").new()
 var sounds = preload("res://sounds.gd").new()
 var comms = preload("res://comms.gd").new()
+var graphics = preload("res://graphics.gd").new(self)
 var cam = Camera3D.new()
 var sun = DirectionalLight3D.new()
 var env = Environment.new()
@@ -119,10 +120,7 @@ func _lighting():
 	add_child(sun)
 	sun.rotation_degrees = Vector3(-46,-30,0)
 	sun.light_color = Color("ffedcf")
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 70
 	sun.shadow_bias = 0.05
-	sun.directional_shadow_blend_splits = true
 	var environment = WorldEnvironment.new()
 	environment.environment = env
 	add_child(environment)
@@ -133,18 +131,30 @@ func _lighting():
 	var cloud_mat = StandardMaterial3D.new()
 	cloud_mat.albedo_color = Color("fff9e7")
 	rng.seed = 26
+	# Clouds share geometry and material, grouped by direction so the
+	# renderer can reject whole groups outside the current view.
+	var puff := SphereMesh.new()
+	puff.radial_segments = 7
+	puff.rings = 4
+	puff.material = cloud_mat
+	var quadrants := [[],[],[],[]]
 	for i in 18:
 		var pivot = Vector3(sin(i*2.4)*74, rng.randf_range(14,29), cos(i*2.4)*74)
 		for j in 4:
-			var m = MeshInstance3D.new()
-			m.mesh = SphereMesh.new()
-			m.mesh.radial_segments = 7
-			m.mesh.rings = 4
-			m.material_override = cloud_mat
-			m.position = pivot + Vector3(j*3,-absf(j-1.5)*1.3,0)
-			m.scale = Vector3(10,2.3,6)
-			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(m)
+			var at = pivot + Vector3(j*3,-absf(j-1.5)*1.3,0)
+			quadrants[int(pivot.x>0)+2*int(pivot.z>0)].append(at)
+	for positions in quadrants:
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.mesh = puff
+		batch.instance_count = positions.size()
+		for i in positions.size():
+			batch.set_instance_transform(i,Transform3D(Basis.from_scale(Vector3(10,2.3,6)),positions[i]))
+		var clouds := MultiMeshInstance3D.new()
+		clouds.multimesh = batch
+		clouds.layers = graphics.SURFACE_MASK
+		clouds.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(clouds)
 
 func _light_time(daylight:float):
 	env.background_color = Color("223653").lerp(Color("8acae4"),daylight)
@@ -434,6 +444,7 @@ func _process(dt):
 		system.render(dt)
 	# Apply recoil after vehicle and periscope poses. Never feed it into aiming or movement.
 	cam.rotation += patrol.fx.tremor
+	graphics.update_visibility()
 	balls.render(dt)
 	ui.update(dt,me)
 

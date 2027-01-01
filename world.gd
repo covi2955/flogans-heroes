@@ -38,6 +38,10 @@ var _gate_body: StaticBody3D
 var _gate_tween: Tween
 var gate_open := false
 var _batches: Dictionary = {}
+var _forest := preload("res://forest_detail.gd").new()
+var _grove_trees := {}
+var _small_details: Array[GeometryInstance3D] = []
+var _medium_details: Array[GeometryInstance3D] = []
 var _meshes: Dictionary = {}
 var _random := RandomNumberGenerator.new()
 var _dispatch: Node3D
@@ -174,7 +178,35 @@ func _flush() -> void:
 	for n in _batches:
 		for kind in _batches[n]:
 			_make_batch(n, kind)
+	for grove: StaticBody3D in _grove_trees:
+		if not _grove_trees[grove].is_empty():
+			_forest.add_grove(grove,_grove_trees[grove],_meshes.pine.surface_get_material(0))
 	_batches.clear()
+	_forest.set_distance(80.0)
+	# Classify scenery once. Never hide a gameplay node, just limit the
+	# draw distance of its small geometry (bolts, tools, crops and trim).
+	for part: GeometryInstance3D in find_children("*","GeometryInstance3D",true,false):
+		part.layers = preload("res://graphics.gd").SURFACE_MASK
+		if _grove_trees.has(part.get_parent()) or part is Label3D or part is CPUParticles3D or part is Sprite3D:
+			continue
+		var span := (part.global_transform*part.get_aabb()).get_longest_axis_size()
+		if span<=0.0:
+			continue
+		if span<1.5:
+			_small_details.append(part)
+		elif span<5.0:
+			_medium_details.append(part)
+	_grove_trees.clear()
+
+
+func set_render_detail(mode: String) -> void:
+	var fast := mode=="performance"
+	var full := mode=="quality"
+	_forest.set_distance(43.0 if fast else (80.0 if full else 58.0))
+	for part in _small_details:
+		part.visibility_range_end = 25.0 if fast else (62.0 if full else 42.0)
+	for part in _medium_details:
+		part.visibility_range_end = 40.0 if fast else (100.0 if full else 66.0)
 
 
 func _solid(n: Node3D, p: Vector3, size: Vector3) -> StaticBody3D:
@@ -254,8 +286,8 @@ func _landscape() -> void:
 	var trunk := CylinderShape3D.new()
 	trunk.radius = 0.255
 	trunk.height = 3.0
-	var radius := ceili((Region.EXTENT + 10.0) / STEP)
 	var groves := {}
+	var radius := ceili((Region.EXTENT + 10.0) / STEP)
 	for x in range(-radius, radius + 1):
 		for z in range(-radius, radius + 1):
 			var p := Vector3(x * STEP + _random.randf_range(-1.22, 1.22), 0, z * STEP + _random.randf_range(-1.22, 1.22))
@@ -267,6 +299,7 @@ func _landscape() -> void:
 				sector.name = "Grove_%d_%d" % [key.x, key.y]
 				add_child(sector)
 				groves[key] = sector
+				_grove_trees[sector] = []
 			var grove: StaticBody3D = groves[key]
 			# Preserve the existing RNG stream when a new landmark replaces
 			# a tree, so old saves keep the same paths through the woods.
@@ -303,6 +336,8 @@ func _fir(n: Node3D, p: Vector3, h: float) -> void:
 		var turn := Basis(UP, _random.randf())
 		if n:
 			_shape(n, "pine", p + UP * crown_y, Vector3(w, 0.45, w) * h, shade, turn)
+			if i==2 and _grove_trees.has(n):
+				_grove_trees[n].append([Transform3D(turn.scaled_local(Vector3.ONE*h),p),shade])
 	if n and not n is StaticBody3D:
 		_solid(n, p + UP * h * 0.26, Vector3(0.52, 0.52 * h, 0.52))
 

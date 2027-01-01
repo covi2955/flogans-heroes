@@ -23,7 +23,10 @@ var security_tier := 0
 var guards := []
 var paths := []
 const EDGE = preload("res://region.gd").EXTENT
+const WALK_HEIGHT := 0.48
+const WALK_RADIUS := 0.41
 var grid := AStarGrid2D.new()
+var _shafts: Array[Vector3i] = []
 var routes := [
 	[Vector2(4,0),Vector2(19,0),Vector2(19,-14),Vector2(0,-14),Vector2(0,0),Vector2(12,0),Vector2(12,-6),Vector2(14,-8),Vector2(12,0)],
 	[Vector2(-18,-1),Vector2(-19,14),Vector2(0,14),Vector2(0,0),Vector2(-19,0),Vector2(-12,0),Vector2(-12,-6),Vector2(-10,-8),Vector2(-12,0)],
@@ -114,17 +117,53 @@ func build_grid():
 	grid.region = Rect2i(-EDGE,-EDGE,EDGE*2+1,EDGE*2+1)
 	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	grid.update()
-	var shape = SphereShape3D.new()
-	shape.radius = 0.41
-	var query = PhysicsShapeQueryParameters3D.new()
+	grid.fill_solid_region(grid.region,false)
+	var shape := SphereShape3D.new()
+	shape.radius = WALK_RADIUS
+	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = shape
 	query.collision_mask = 1
-	for x in range(-EDGE,EDGE+1):
-		for z in range(-EDGE,EDGE+1):
-			query.transform = Transform3D(Basis.IDENTITY,Vector3(x,0.48,z))
-			var blocked = not game.get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()
-			grid.set_point_solid(Vector2i(x,z),blocked)
+	var space:PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
+	for cell in _obstacle_cells():
+		query.transform = Transform3D(Basis.IDENTITY,Vector3(cell.x,WALK_HEIGHT,cell.y))
+		if not space.intersect_shape(query,1).is_empty():
+			grid.set_point_solid(cell)
 	initialized = true
+
+# Only query the physics engine where an obstacle could touch the guard's
+# probe. Keep the exact sphere test for rotated walls, trees and rubble.
+func _obstacle_cells() -> Dictionary:
+	var cells := {}
+	for body:PhysicsBody3D in game.find_children("*","PhysicsBody3D",true,false):
+		if (body.collision_layer & 1)==0:
+			continue
+		for owner in body.get_shape_owners():
+			if body.is_shape_owner_disabled(owner):
+				continue
+			var pose := body.global_transform*body.shape_owner_get_transform(owner)
+			for index in body.shape_owner_get_shape_count(owner):
+				var shape := body.shape_owner_get_shape(owner,index)
+				var size:Vector3
+				if shape is BoxShape3D:
+					size = shape.size
+				elif shape is CylinderShape3D:
+					size = Vector3(shape.radius*2,shape.height,shape.radius*2)
+				elif shape is ConcavePolygonShape3D and body.get_parent()==game.terrain:
+					# Flat terrain and cave collision never rise above the surface.
+					continue
+				else:
+					# Future obstacle types must never create a gap in the grid.
+					for x in range(-EDGE,EDGE+1):
+						for z in range(-EDGE,EDGE+1):
+							cells[Vector2i(x,z)] = true
+					return cells
+				var bounds := (pose*AABB(-size*0.5,size)).grow(WALK_RADIUS+0.01)
+				if bounds.position.y>WALK_HEIGHT or bounds.end.y<WALK_HEIGHT:
+					continue
+				for x in range(maxi(-EDGE,ceili(bounds.position.x)),mini(EDGE,floori(bounds.end.x))+1):
+					for z in range(maxi(-EDGE,ceili(bounds.position.z)),mini(EDGE,floori(bounds.end.z))+1):
+						cells[Vector2i(x,z)] = true
+	return cells
 
 ## Only the host resolves a hit. A prisoner can interrupt a pursuit or a raid,
 ## but does not erase a wanted notice by knocking down the pursuer.
@@ -543,6 +582,8 @@ func crime(p, amount:float):
 
 func _nearest(point:Vector3):
 	var center = Vector2i(clampi(roundi(point.x),-EDGE,EDGE),clampi(roundi(point.z),-EDGE,EDGE))
+	if not grid.is_point_solid(center):
+		return center
 	var best = center
 	var distance = INF
 	for x in range(-2,3):
@@ -596,10 +637,12 @@ func _advance(i:int,dt:float):
 		dest = game.center(g.shaft)
 	elif search:
 		var candidates = []
-		for cell in game.terrain.cells:
-			var hole = game.terrain.cells[cell]
+		for cell in _shafts:
+			var hole:Dictionary = game.terrain.cells.get(cell,{})
+			if hole.is_empty() or hole.hidden:
+				continue
 			var point = game.center(cell)
-			if cell.y == -1 and hole.open and not hole.hidden and game.inside(point) and not claimed(cell):
+			if game.inside(point) and not claimed(cell):
 				candidates.append(point)
 		if not candidates.is_empty():
 			dest = candidates[i % candidates.size()]
@@ -675,11 +718,9 @@ func _inspect_shafts(g):
 	var closest = INF
 	var prior = inspections.get(g.label,{})
 	var current = {}
-	for cell in game.terrain.cells:
-		if cell.y != -1:
-			continue
-		var h = game.terrain.cells[cell]
-		if not h.open or claimed(cell):
+	for cell in _shafts:
+		var h:Dictionary = game.terrain.cells.get(cell,{})
+		if h.is_empty() or claimed(cell):
 			continue
 		var pos = game.center(cell)
 		if not on_beat(g,pos) or not visible(g,pos,reach,true):
@@ -898,6 +939,13 @@ func tick(dt:float):
 	sight_clock -= dt
 	var inspect = sight_clock <= 0
 	perception.tick(dt,inspect)
+	# Share the surface scan across patrols. Cover, claims and even the
+	# existence of a shaft can change as earlier guards act this tick.
+	if inspect or game.clock.phase=="SEARCH":
+		_shafts.clear()
+		for cell:Vector3i in game.terrain.cells:
+			if cell.y==-1 and game.terrain.cells[cell].open:
+				_shafts.append(cell)
 	if inspect:
 		sight_clock = 0.2
 		_charged_this_scan.clear()

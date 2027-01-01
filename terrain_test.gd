@@ -42,8 +42,14 @@ func _run() -> void:
 	_check(not ground.can_dig(Vector3i(35, -1, 0)), "Excavation bounds")
 	_check(_ray(Vector3.UP, Vector3.DOWN).is_equal_approx(Vector3.ZERO), "Unbroken surface")
 	_check(_ray(Vector3.UP * 2, Vector3(110, 2, 0)).is_equal_approx(Vector3(105, 2, 0)), "Boundary")
+	_surface_lods()
+	var intact: Mesh = ground._chunks[ground._section_for(Vector3i.ZERO)][0].mesh
 	ground.dig(shaft, true)
+	var opening: Mesh = ground._chunks[ground._section_for(Vector3i.ZERO)][0].mesh
+	_check(opening != intact, "Opening the shaft updates the landing")
+	var next_surface: Mesh = ground._chunks[ground._section_for(next + Vector3i.UP)][0].mesh
 	ground.dig(next, false)
+	_check(next_surface == ground._chunks[ground._section_for(next + Vector3i.UP)][0].mesh, "Tunneling leaves intact turf alone")
 	await physics_frame
 	_check(_ray(Vector3.UP, Vector3.DOWN * 4).is_equal_approx(Vector3.DOWN * 3), "Open shaft")
 	_check(_ray(left + Vector3.UP, left + Vector3.DOWN * 4).is_equal_approx(left), "Covered terrain")
@@ -66,7 +72,13 @@ func _run() -> void:
 	ground.sync(snapshot)
 	await physics_frame
 	_check(_ray(Vector3.DOWN, left + Vector3.DOWN) == Vector3.INF, "Sync restores connection")
+	var shaft_mesh: Mesh = ground._chunks[ground._section_for(shaft)][0].mesh
+	var floor_shape: Shape3D = ground._chunks[ground._section_for(next)][1].shape
 	ground.brace(next)
+	_check(floor_shape == ground._chunks[ground._section_for(next)][1].shape, "Bracing retains floor collision")
+	_check(_ray(left + Vector3.DOWN, left + Vector3.DOWN * 4).is_equal_approx(left + Vector3.DOWN * 3), "Can drop tools immediately")
+	_check(shaft_mesh == ground._chunks[ground._section_for(shaft)][0].mesh, "Shoring leaves the adjacent section alone")
+	_check(next_surface == ground._chunks[ground._section_for(next + Vector3i.UP)][0].mesh, "Collapse, sync and shoring preserve unbroken turf")
 	_check(not snapshot[next].braced, "Replicated snapshot is independent")
 	_check(ground.tick({1: left}, 24).is_empty(), "Timbers prevent cave-ins")
 	_risks()
@@ -74,6 +86,29 @@ func _run() -> void:
 	await _vertical()
 	print("Terrain checks complete. Failures: ", failures)
 	quit(int(failures > 0))
+
+
+func _surface_lods() -> void:
+	var batch := Ground.Batch.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 23
+	ground._surface(batch, Vector3(39, 0, 12), {}, rng)
+	ground._surface(batch, Vector3.ZERO, {"open": true, "hidden": false}, rng)
+	ground._surface(batch, Vector3(-12, 0, -9), {}, rng)
+	ground._surface(batch, Vector3(-81, 0, -90), {}, rng)
+	var lods := batch.ground_lods()
+	_check(lods.size() == 2, "Both grass simplification levels exist")
+	for indices: PackedInt32Array in lods.values():
+		var slabs := PackedVector3Array()
+		var markings := 0
+		for i in indices:
+			var v := batch.vertices[i]
+			if v.y == 0:
+				slabs.append(v)
+			elif v.x < -6:
+				markings += 1
+		_check(slabs == batch.collision, "LOD retains exact walkable triangles and shaft cutouts")
+		_check(markings == (10 + 3) * 6, "LOD preserves floorboards and runway stripes")
 
 
 func _vertical() -> void:

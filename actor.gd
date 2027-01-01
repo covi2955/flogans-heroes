@@ -3,6 +3,7 @@ extends Node3D
 ## Each wrist has an independent prop and animation. Only changed props rebuild.
 
 const Gear = preload("res://gear.gd")
+const ActorDetail = preload("res://actor_detail.gd")
 const InstrumentPose = preload("res://instrument_pose.gd")
 ## Compress the view model around the optical center to fit within the player capsule.
 const VIEW_SCALE := 0.4
@@ -26,6 +27,7 @@ var _skin: Color
 var _hair: Color
 var _shirt: Color
 var _mesh: Gear
+var _detail: ActorDetail
 var _body: Node3D
 var _head: Node3D
 var _legs: Array[Node3D] = []
@@ -67,7 +69,12 @@ func build(kind: String, variant: int, wearing:=false, whiskers:=false) -> void:
 	_hair = Color(HAIR[_variant])
 	_shirt = Color("696c64") if uniform else Color(JACKETS[_variant])
 	_clock = _variant * 1.18
-	_mesh = Gear.new(kind == "hands")
+	# Special costumes built by subclasses have their own animation channels.
+	if kind in ["guard","pow","dog"] and get_script().get_base_script() == null:
+		_detail = ActorDetail.new(self,kind)
+		_mesh = _detail
+	else:
+		_mesh = Gear.new(kind == "hands")
 	_body = _pivot(self, "Root", Vector3.ZERO)
 	match kind:
 		"dog":
@@ -83,6 +90,8 @@ func build(kind: String, variant: int, wearing:=false, whiskers:=false) -> void:
 				_shirt = Color("9e5836")
 			_person()
 	_mesh.finish()
+	if _detail:
+		_mesh = Gear.new()
 	if kind == "hands":
 		# Share the right arm's mesh, while giving each wrist its own motion.
 		_offhand = _pivot(self, "Left", Vector3.ZERO)
@@ -165,10 +174,11 @@ func _face() -> void:
 		var sx := 2*i-1
 		_mesh.bulb(_head, Vector3(0.247*sx,0.01,-0.038),Vector3(0.119,0.131,0.119),_skin,Vector3(0.24,0,0.18*sx))
 		_mesh.bulb(_head, Vector3(0.215*sx,0.132,-0.044),Vector3(0.068,0.182,0.224),_hair,Vector3(0.16,0,0))
-		var eye := _pivot(_head,"Eye%d" % i,Vector3(0.105*sx,0.058,-0.243))
+		var eye := _pivot(_head,"Eye%d" % i,Vector3(0.097*sx,0.058,-0.184))
 		_eyes.append(eye)
 		var white := _pivot(eye,"White",Vector3.ZERO)
 		_eye_whites.append(white)
+		white.hide()
 		_mesh.bulb(white,Vector3.ZERO,Vector3(0.153,0.171,0.135),ECRU)
 		_mesh.bulb(eye,Vector3(0,0,-0.061), Vector3(0.048,0.079,0.036),INK)
 		if guard:
@@ -289,6 +299,8 @@ func animate_hands(dt: float, speed: float, drunk: float, hands: Array, active_s
 		_animate(dt, speed, false, drunk, hands[0], hands[1], active_slot)
 
 func _hand_swing(slot: int, active: int, dt: float) -> float:
+	if active != slot and _swing[slot] == 0:
+		return 0.0
 	if active == slot:
 		if _swing[slot] <= 0:
 			_swing_phase[slot] = 0
@@ -337,15 +349,19 @@ func _animate(dt: float, speed: float, shocked: bool, drunk: float, left: String
 	var left_swing := _hand_swing(0, active, dt)
 	var right_swing := _hand_swing(1, active, dt)
 	var swing := left_swing + right_swing
-	var step := cos(_stride)*_pace
+	var stride_cos := cos(_stride)
+	var step := stride_cos*_pace
 	var sway := sin(_clock*3.4)*drunk
 	if _kind == "hands":
 		_view_hand(0,left_swing,-step,-sway)
 		_view_hand(1,right_swing,step,sway)
 		return
+	var reacting := _alarm > 0.0 or shocked
 	_shock_time = _shock_time+dt if shocked else 0.0
 	_alarm = move_toward(_alarm,1.0 if shocked else 0.0,dt*(11 if shocked else 4))
-	var pop := _alarm*(1.0+sin(27*_shock_time)*exp(-6*_shock_time)*0.53)
+	if _detail and is_inside_tree():
+		_detail.update(reacting)
+	var pop := _alarm*(1.0+sin(27*_shock_time)*exp(-6*_shock_time)*0.53) if reacting else 0.0
 	var blink := 1.0-clampf(1.0-absf(fmod(_clock,3.1)-1.56)*13.0,0.0,0.95)*(1.0-_alarm)
 	if _kind == "dog":
 		_body.position.y = 0.36+absf(step)*0.047
@@ -358,17 +374,17 @@ func _animate(dt: float, speed: float, shocked: bool, drunk: float, left: String
 		for i in 4:
 			_legs[i].rotation.x = (1 if i==0 or i==3 else -1)*step*0.84
 		return
-	_walk(travel, cadence, swing)
+	_walk(travel, cadence, swing, stride_cos * stride_cos)
 	_body.rotation = Vector3(_alarm*0.17-_pace*0.083-0.26*swing,0.083*step,0.038*step+0.21*sway)
 	_head.rotation = Vector3(0.043*sin(_clock*2.15)+drunk*0.135,0.067*sin(_clock*1.92)-0.086*step,-sway*0.46-_alarm*0.087)
 	_mouth.scale.y = 0.12+0.88*pop if _kind == "guard" else 1.0+0.48*drunk
 	for i in 2:
 		var sx := 2*i-1
 		_eyes[i].scale = Vector3(1.0+0.45*pop,blink*(1.0+0.54*pop),1.0+1.01*pop)
-		_eye_whites[i].visible = pop > 0.08
-		_eye_whites[i].scale = Vector3.ONE*minf(1,0.6+pop*0.5)
-		_eyes[i].position.z = -0.184-0.136*pop
-		_eyes[i].position.x = sx*(0.097+0.024*pop)
+		if reacting:
+			_eye_whites[i].visible = pop > 0.08
+			_eye_whites[i].scale = Vector3.ONE*minf(1,0.6+pop*0.5)
+			_eyes[i].position = Vector3(sx*(0.097+0.024*pop),0.058,-0.184-0.136*pop)
 		var carrying := _items[i]!=""
 		var lift := 0.66 if carrying else 0.0
 		var bend := 0.88 if carrying else 0.18
@@ -376,8 +392,9 @@ func _animate(dt: float, speed: float, shocked: bool, drunk: float, left: String
 		var reach := stroke if carrying else stroke-(swing-stroke)*0.47
 		_arms[i].rotation = Vector3(lift+0.96*_alarm-step*sx*(0.16 if carrying else 0.67)*(1.0-_alarm)-reach*0.34,0,sx*(0.143+_alarm*0.659+drunk*0.29))
 		_elbows[i].rotation.x = bend+1.16*_alarm+drunk*0.306-reach*0.42
-		_palms[i].rotation.x = 0.75*_alarm
-		_palms[i].rotation.y = -sx*0.71*_alarm
+		_palms[i].rotation = Vector3(0.75*_alarm,-sx*0.71*_alarm,0.0)
+		if not carrying and _detail:
+			continue
 		var wrist := Basis.from_euler(Vector3(-1.57-0.48*stroke,0,-0.18))
 		if i==0:
 			_left_grip.basis = wrist.scaled(Vector3(-1,1,1))
@@ -652,12 +669,11 @@ func _climb(progress: float, up: bool) -> void:
 ## Feet travel at ground speed during the stance portion of the stride. Shorten
 ## stance when running so the legs can still reach. Solve the knee and ankle
 ## separately to keep the boot sole flat during a drunk or startled lean.
-func _walk(speed: float, cadence: float, swing: float) -> void:
+func _walk(speed: float, cadence: float, swing: float, bounce: float) -> void:
 	var stride_length := speed * TAU / cadence
 	var stance := minf(0.5,0.59/maxf(stride_length,0.001))
 	var reach := stride_length*stance*0.5
 	var run := clampf((speed-2.6)/2.4,0.0,1.0)
-	var bounce: float = pow(cos(_stride),2)
 	_body.position.y = 0.653 + sin(_clock*3.0)*0.005 - reach*reach*bounce*(1.0-run*0.49) - 0.048*swing
 	for i in 2:
 		var phase := fposmod(_stride/TAU + 0.5*(1-i),1.0)
@@ -678,6 +694,11 @@ func _pose_leg(i: int, forward: float, rise: float, roll: float, weight := 1.0) 
 	var cosine := (forward*forward+down*down-THIGH*THIGH-CALF*CALF)/(2.0*THIGH*CALF)
 	var knee := -acos(clampf(cosine,-1.0,1.0))
 	var hip := atan2(forward,down)-atan2(CALF*sin(knee),THIGH+CALF*cos(knee))
-	_legs[i].rotation.x = lerpf(_legs[i].rotation.x,hip,weight)
-	_knees[i].rotation.x = lerpf(_knees[i].rotation.x,knee,weight)
-	_boots[i].rotation.x = lerpf(_boots[i].rotation.x,roll-hip-knee,weight)
+	var boot := roll-hip-knee
+	if weight != 1.0:
+		hip = lerpf(_legs[i].rotation.x,hip,weight)
+		knee = lerpf(_knees[i].rotation.x,knee,weight)
+		boot = lerpf(_boots[i].rotation.x,boot,weight)
+	_legs[i].rotation.x = hip
+	_knees[i].rotation.x = knee
+	_boots[i].rotation.x = boot
