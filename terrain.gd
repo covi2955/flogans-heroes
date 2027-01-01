@@ -1,5 +1,5 @@
 extends Node3D
-## The host simulates the lifetime of each excavation. Both host and clients
+## The host rolls for cave-ins. Both host and clients
 ## build the same small collision and render chunks from the replicated cells.
 
 const Region = preload("res://region.gd")
@@ -12,6 +12,10 @@ const SHAFT := 0.9
 const LIMIT := int(Region.EXTENT / CELL)
 const CHUNK := 5
 const DIRECTIONS := [Vector3i.RIGHT, Vector3i.BACK, Vector3i.LEFT, Vector3i.FORWARD]
+const CROSSING_CHANCE := 0.05
+const HOURLY_CHANCE := 0.02
+const BRACE_REACH := 3
+# Keep a full durability field for older protocol 16 clients. It no longer decays.
 const LIFE := 100.0
 const DEBRIS_LIMIT := 12
 const EARTH := Color("875238")
@@ -29,6 +33,9 @@ var cells: Dictionary = {}
 var _chunks: Dictionary = {}
 var _material := StandardMaterial3D.new()
 var _traffic: Dictionary = {}
+var _supported: Dictionary = {}
+var _support_dirty := true
+var _cave_rng := RandomNumberGenerator.new()
 
 
 # Decorative details can share a draw call with solid geometry, while only
@@ -156,7 +163,6 @@ func collapse_many(removed: Array) -> void:
 	for cell: Vector3i in removed:
 		if cells.erase(cell):
 			dirty.append(cell)
-			_traffic.erase(cell)
 	for cell: Vector3i in dirty:
 		# A severed shaft now terminates at intact soil.
 		var under := cell + Vector3i.DOWN
@@ -202,35 +208,74 @@ func _debris(cell: Vector3i) -> void:
 	puff.emitting = true
 
 
-func tick(dt: float, feet: Array) -> Array:
-	var pressure := {}
-	for pos: Vector3 in feet:
+# An open voxel owns a ladder even when disguised. Its upper landing must
+# survive too, since removing it would sever the ladder in collapse_many().
+func is_entrance(cell: Vector3i) -> bool:
+	return cells.get(cell, {}).get("open", false) or cells.get(cell + Vector3i.DOWN, {}).get("open", false)
+
+
+# Spread support along the excavated passages, never through solid earth.
+# A lid or bulkhead can hide a route without removing its structural support.
+func has_support(cell: Vector3i) -> bool:
+	if _support_dirty:
+		_rebuild_support()
+	return _supported.has(cell)
+
+
+func _rebuild_support() -> void:
+	_supported.clear()
+	_support_dirty = false
+	var frontier: Array[Vector3i] = []
+	for cell: Vector3i in cells:
+		if cells[cell].braced:
+			_supported[cell] = true
+			frontier.append(cell)
+	for step in BRACE_REACH:
+		var next: Array[Vector3i] = []
+		for cell in frontier:
+			for side: Vector3i in [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.FORWARD, Vector3i.BACK, Vector3i.DOWN, Vector3i.UP]:
+				var neighbor := cell + side
+				if _supported.has(neighbor) or not cells.has(neighbor):
+					continue
+				if side.y != 0:
+					var lower := cell if side.y > 0 else neighbor
+					if not cells[lower].open:
+						continue
+				_supported[neighbor] = true
+				next.append(neighbor)
+		frontier = next
+
+
+func _roll(chance: float) -> bool:
+	return _cave_rng.randf() < chance
+
+
+# Track individual walkers, including over intact soil. Standing still,
+# loading a save or digging beneath a stationary guard isn't a new crossing.
+func tick(feet: Dictionary, hours: int) -> Array:
+	var current := {}
+	var failing := {}
+	for actor in feet:
+		var pos: Vector3 = feet[actor]
 		var level := roundi(pos.y / DEPTH)
 		if absf(pos.y - level * DEPTH) > 0.25:
+			current[actor] = Vector3i.ZERO  # Airborne, no roof underfoot.
 			continue
-		var key := cell_at(pos)
-		key.y = level - 1
-		if cells.has(key) and (not cells[key].open or cells[key].get("hidden", false)):
-			pressure[key] = pressure.get(key, 0) + 1
-	var failing := []
-	var dirty := []
-	for cell: Vector3i in cells:
-		var state: Dictionary = cells[cell]
-		if state.braced:
+		var roof := cell_at(pos)
+		roof.y = level - 1
+		current[actor] = roof
+		if _traffic.get(actor, roof) == roof or not cells.has(roof) or failing.has(roof):
 			continue
-		var stage := _wear(state)
-		# A new footfall on the thin roof hurts immediately. Standing on it
-		# adds continuous load. Small simulation steps keep the same result.
-		var load_count: int = pressure.get(cell, 0)
-		var impacts := maxi(0, load_count - int(_traffic.get(cell, 0)))
-		state.life = maxf(0.0, state.life - dt * (1.0 + 17.0 * load_count) - impacts * 28.0)
-		if state.life <= 0.0:
-			failing.append(cell)
-		elif stage != _wear(state):
-			dirty.append(cell)
-	_traffic = pressure
-	_refresh(dirty)
-	return failing
+		if not cells[roof].braced and not is_entrance(roof) and _roll(CROSSING_CHANCE):
+			failing[roof] = true
+	_traffic = current
+	for hour in hours:
+		for cell: Vector3i in cells:
+			if failing.has(cell) or is_entrance(cell) or has_support(cell):
+				continue
+			if _roll(HOURLY_CHANCE):
+				failing[cell] = true
+	return failing.keys()
 
 
 func sync(data: Dictionary) -> void:
@@ -244,24 +289,24 @@ func sync(data: Dictionary) -> void:
 		if not cells.has(cell) or cells[cell].open != data[cell].open \
 			or cells[cell].get("hidden", false) != data[cell].get("hidden", false) \
 			or cells[cell].get("disguise", 0) != data[cell].get("disguise", 0) \
-			or cells[cell].braced != data[cell].braced or _wear(cells[cell]) != _wear(data[cell]):
+			or cells[cell].braced != data[cell].braced:
 			dirty.append(cell)
 	cells = data.duplicate(true)
+	_traffic.clear()
 	# Legacy saves had a single removable plank cover.
 	for state in cells.values():
+		state.life = LIFE
 		if not state.has("disguise"):
 			state.disguise = 1 if state.get("hidden", false) else 0
 	_refresh(dirty)
 
 
-func _wear(state: Dictionary) -> int:
-	return int(state.life < 50.0) + int(state.life < 20.0)
-
-
 func _refresh(dirty: Array) -> void:
-	if not is_node_ready() or dirty.is_empty():
+	if dirty.is_empty():
 		return
-	_rebuild_dirty(dirty)
+	_support_dirty = true
+	if is_node_ready():
+		_rebuild_dirty(dirty)
 
 
 # A section covers CHUNK × CHUNK horizontal cells and a single vertical
@@ -495,8 +540,6 @@ func _cave(batch: Batch, p: Vector3, cell: Vector3i, state: Dictionary, rng: Ran
 			Disguises.draw(batch, p, cell, state.disguise)
 	if state.braced:
 		_frame(batch, p, cell)
-	elif _wear(state) > 0:
-		_cracks(batch, p, state)
 	for i in 13:
 		var at := p + Vector3(rng.randf_range(-1.36, 1.36), -DEPTH + 0.004 + 0.0002 * i, rng.randf_range(-1.36, 1.36))
 		if ladder_below and maxf(absf(at.x - p.x), absf(at.z - p.z)) < SHAFT + 0.13:
@@ -567,21 +610,3 @@ func _frame(batch: Batch, p: Vector3, cell: Vector3i) -> void:
 	for side in [-1, 1]:
 		var rail: Vector3 = p + across * (side * 1.2) + Vector3.UP * (ROOF - 0.2)
 		batch.box(rail, forward.abs() * 3.0 + across.abs() * 0.14 + Vector3.UP * 0.12, BOARDS.darkened(0.12))
-
-
-func _cracks(batch: Batch, p: Vector3, state: Dictionary) -> void:
-	var count := _wear(state) * 2
-	for i in count:
-		var dir := Vector3(cos(i * 1.74), 0, sin(i * 1.74))
-		var across := dir.cross(Vector3.UP)
-		var start := p + dir * (1.1 if state.open else 0.19)
-		var end := p + dir * 1.35 + across * 0.11
-		var middle := (start + end) * 0.5 - across * 0.14
-		for h in [0.014, ROOF - 0.01]:
-			var shift: Vector3 = Vector3.UP * h
-			var width := across * 0.055
-			for point: Vector3 in [start, end]:
-				var a := middle + shift - width
-				var b := middle + shift + width
-				batch.tri(a, b, point + shift, DARK)
-				batch.tri(b, a, point + shift, DARK)

@@ -16,11 +16,11 @@ func check(condition:bool,message:String):
 func calendar():
 	check(g.night() and g.daylight()==0 and g.clock.time==270,"dark reveille")
 	var first:Dictionary = g.clock.duplicate(true)
-	g._schedule(300)
+	check(g._schedule(300)==7,"04:30 to 11:00 crosses seven hourly checks")
 	check(not g.night() and g.daylight()==1 and g.clock.day==1,"sun comes up")
-	g._schedule(550)
+	check(g._schedule(550)==11,"one check per full hour crossed")
 	check(g.night() and g.daylight()==0 and g.clock.day==1,"night before midnight")
-	g._schedule(50)
+	check(g._schedule(50)==2,"23:00 and midnight count, skipped hours do not")
 	check(g.clock.day==2 and is_equal_approx(g.clock.time,270) and g.clock.elapsed==900,"15 minute cycle")
 	var orders := {}
 	for i in range(2,16):
@@ -132,7 +132,8 @@ func mail_and_pool():
 	check(g.load_game() and g.clock.destroyed.size()==4 and g.world.targets.bridge.ruins.visible,"daily damage saved")
 	var points:int = g.intel.data.score
 	g.clock.time = 1439.99
-	g._schedule(.1)
+	check(g._schedule(.1)==1,"midnight checks once")
+	check(g._schedule(.1)==0,"no extra check after the clock resets")
 	check(g.clock.destroyed.is_empty() and g.world.targets.values().all(func(t):return t.intact.visible),"rebuild at midnight")
 	check(g.intel.data.score==points,"repair keeps the team score")
 

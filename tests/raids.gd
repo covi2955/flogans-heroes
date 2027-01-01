@@ -230,7 +230,11 @@ func test_discovery():
 	game.terrain.dig(SHAFT,true)
 	game.tunnels.set_door(EDGE,true)
 	game.cave_in(SHAFT)
-	check(game.tunnels.doors.is_empty() and game.machines.has(HALL),"natural collapse clears doors without demolishing neighbors")
+	check(game.terrain.cells.has(SHAFT) and game.tunnels.doors.has(EDGE),"natural cave-ins cannot destroy a ladder")
+	game.terrain.dig(SIDE,false)
+	game.tunnels.set_door(SHAFT+SIDE,true)
+	game.cave_in(SIDE)
+	check(not game.tunnels.doors.has(SHAFT+SIDE) and game.tunnels.doors.has(EDGE) and game.machines.has(HALL),"natural collapse clears only adjoining doors")
 
 func test_legacy_save():
 	game.save_game()

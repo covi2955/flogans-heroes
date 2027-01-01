@@ -52,7 +52,6 @@ var dirty := true
 var active := false
 var save_timer := 0.0
 var net_timer := 0.0
-var wear_timer := 0.0
 var resume_state := {}
 var machine_views := {}
 var host_save := true
@@ -338,9 +337,11 @@ func at_roll_call(p) -> bool:
 		"coat": return trick.has("offer")
 	return true
 
-func _schedule(dt:float):
+func _schedule(dt:float) -> int:
 	var before = clock.time
 	clock.time += dt*Missions.RATE
+	# Count the hours played before midnight skips ahead to reveille.
+	var hours := floori(clock.time/60.0) - floori(before/60.0)
 	clock.elapsed += dt
 	clock.grace = maxf(0,clock.grace-dt)
 	if clock.time>=1440:
@@ -372,6 +373,7 @@ func _schedule(dt:float):
 			security.missed(missing)
 			clock.phase = "SEARCH"
 			tell("Search parties out! Missing prisoners must check in.","alarm")
+	return hours
 
 func _tick_pow(p,dt:float):
 	var s = p.state
@@ -450,6 +452,8 @@ func demolish(entrance:Vector3i):
 	raise_alarm(30)
 
 func cave_in(cell:Vector3i):
+	if not terrain.cells.has(cell) or terrain.is_entrance(cell):
+		return
 	for g in patrol.guards:
 		if not patrol.unconscious(g) and cell.y==-1 and terrain.cell_at(g.pos)==cell and g.phase=="":
 			g.bounce = 0.75
@@ -461,16 +465,16 @@ func cave_in(cell:Vector3i):
 		raise_alarm(10)
 
 func simulate(dt:float):
-	_schedule(dt)
+	var hours := _schedule(dt)
 	security.apply()
 	world.update_lights(clock.elapsed,night())
-	var feet = []
+	var feet := {}
 	for p in players.values():
 		_tick_pow(p,dt)
 	for system in tricks.values():
 		system.tick(dt)
-	for p in players.values():
-		feet.append(p.position)
+	for id in players:
+		feet[id] = players[id].position
 	band.trim()
 	balls.tick(dt)
 	patrol.tick(dt)
@@ -480,12 +484,12 @@ func simulate(dt:float):
 	security.apply()
 	for g in patrol.guards:
 		if g.pos.y >= 0 and not patrol.unconscious(g):
-			feet.append(g.pos)
+			feet[g.label] = g.pos
 	if not search.data.is_empty():
 		for member in search.data.dogs+[search.data.handler]:
 			if member.pos.y>=0 and (not member.dog or clock.phase=="SEARCH"):
-				feet.append(member.pos)
-	for cell in terrain.tick(dt,feet):
+				feet[member.label] = member.pos
+	for cell in terrain.tick(feet,hours):
 		cave_in(cell)
 	drive.tick(dt)
 	workshops.tick(dt)
@@ -494,12 +498,8 @@ func simulate(dt:float):
 		save_timer = 0
 		save_game()
 	net_timer += dt
-	wear_timer += dt
 	if net_timer >= 1.0/15:
 		net_timer = 0
-		if wear_timer >= 1.5:
-			dirty = dirty or terrain.cells.values().any(func(v): return not v.braced)
-			wear_timer = 0
 		link.publish(dirty)
 		dirty = false
 

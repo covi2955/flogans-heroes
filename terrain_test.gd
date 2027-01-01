@@ -2,7 +2,16 @@ extends SceneTree
 ## Run with godot --headless --path game --script terrain_test.gd
 
 const Ground = preload("res://terrain.gd")
-var ground := Ground.new()
+# Force the outcome without depending on a particular engine RNG sequence.
+class TestGround extends Ground:
+	var rolls := []
+	var fail_roll := true
+
+	func _roll(chance: float) -> bool:
+		rolls.append(chance)
+		return fail_roll
+
+var ground := TestGround.new()
 var failures := 0
 
 
@@ -47,20 +56,21 @@ func _run() -> void:
 	ground.cover(shaft, false)
 	await physics_frame
 	_check(_ray(Vector3.UP, Vector3.DOWN * 4).is_equal_approx(Vector3.DOWN * 3), "Hatch re-opened")
-	ground.brace(shaft)
+	ground.tick({1: Vector3.ZERO}, 0)
+	_check(ground.tick({1: left}, 0) == [next], "A crossing can break an unbraced roof")
 	var snapshot := ground.cells.duplicate(true)
-	ground.tick(0.1, [left])
-	_check(ground.cells[next].life < 75, "Unbraced roof loses strength underfoot")
-	_check(ground.tick(5.0, [left]).has(next), "Unbraced section collapses")
 	ground.collapse(next)
-	_check(ground.tick(180.0, [Vector3.ZERO]).is_empty(), "Timbers prevent cave-in")
+	_check(ground.tick({1: Vector3.ZERO}, 24).is_empty(), "An open entrance never fails")
 	await physics_frame
 	_check(_ray(Vector3.DOWN, left + Vector3.DOWN).is_equal_approx(Vector3(-1.5, -1, 0)), "Tunnel sealed")
 	ground.sync(snapshot)
 	await physics_frame
 	_check(_ray(Vector3.DOWN, left + Vector3.DOWN) == Vector3.INF, "Sync restores connection")
-	ground.tick(1.0, [])
-	_check(snapshot[next].life == Ground.LIFE, "Replicated snapshot is independent")
+	ground.brace(next)
+	_check(not snapshot[next].braced, "Replicated snapshot is independent")
+	_check(ground.tick({1: left}, 24).is_empty(), "Timbers prevent cave-ins")
+	_risks()
+	_support()
 	await _vertical()
 	print("Terrain checks complete. Failures: ", failures)
 	quit(int(failures > 0))
@@ -73,8 +83,8 @@ func _vertical() -> void:
 	_check(not ground.cells.has(third), "Prevent ladder into solid rock")
 	ground.dig(second, false)
 	ground.dig(third, false)
-	ground.tick(0.1, [Vector3.DOWN * 3])
-	_check(ground.cells[second].life < 75 and ground.cells[third].life > 99, "Load only hits the floor underneath")
+	ground.tick({1: Vector3.ZERO}, 0)
+	_check(ground.tick({1: Vector3.DOWN * 3}, 0) == [second], "Only the roof directly underfoot is at risk")
 	ground.dig(second, true)
 	ground.dig(third, true)
 	await physics_frame
@@ -102,3 +112,64 @@ func _vertical() -> void:
 	ground.collapse(deep)
 	await physics_frame
 	_check(ground._chunks.size() == before, "Reclaimed empty chunk")
+
+func _risks() -> void:
+	var cave := TestGround.new()
+	var roof := Vector3i.DOWN
+	var start := Vector3.RIGHT * Ground.CELL
+	cave.dig(roof, false)
+	cave.fail_roll = false
+	cave.tick({1: start, "Otto": Vector3.ZERO}, 0)
+	_check(cave.tick({1: Vector3.ZERO, "Otto": start}, 0).is_empty(), "A crossing can be lucky")
+	for i in 180:
+		cave.tick({1: Vector3.ZERO, "Otto": start}, 0)
+	_check(cave.rolls == [Ground.CROSSING_CHANCE], "Swapping walkers rolls once, standing never repeats")
+	cave.rolls.clear()
+	cave.tick({1: Vector3.ZERO, "Otto": Vector3.ZERO}, 2)
+	_check(cave.rolls == [Ground.CROSSING_CHANCE, Ground.HOURLY_CHANCE, Ground.HOURLY_CHANCE], "A second walker and two hours each roll separately")
+	cave.fail_roll = true
+	cave.tick({1: start, "Otto": start}, 0)
+	_check(cave.tick({1: Vector3.ZERO, "Otto": Vector3.ZERO}, 1) == [roof], "Only one collapse for simultaneous failures")
+	cave.dig(roof, true)
+	cave.cover(roof, true)
+	var old := cave.cells.duplicate(true)
+	old[roof].life = 0.01
+	cave.sync(old)
+	cave.rolls.clear()
+	cave.tick({1: start}, 0)
+	_check(cave.tick({1: Vector3.ZERO}, 48).is_empty() and cave.rolls.is_empty(), "Even an old damaged concealed entrance is immune")
+	cave.free()
+
+
+func _support() -> void:
+	var cave := TestGround.new()
+	var origin := Vector3i.DOWN
+	var path := [origin, origin + Vector3i.RIGHT, origin + Vector3i.RIGHT * 2]
+	var third: Vector3i = path.back() + Vector3i.BACK
+	var fourth := third + Vector3i.BACK
+	for cell in path + [third, fourth]:
+		cave.dig(cell, false)
+	_check(cave.tick({}, 1).size() == 5, "Isolated unbraced rooms each get an hourly check")
+	cave.brace(origin)
+	_check(cave.tick({}, 1) == [fourth], "Support reaches three connected blocks, including around a corner")
+	cave.tick({1: Vector3.ZERO}, 0)
+	_check(cave.tick({1: Vector3(third + Vector3i.UP) * Ground.CELL}, 0) == [third], "Nearby bracing only prevents hourly failure")
+	cave.collapse(path[1])
+	_check(not cave.has_support(third), "A gap breaks support")
+	cave.dig(path[1], false)
+	_check(cave.has_support(third), "Digging restores the support path")
+	var lower := origin + Vector3i.DOWN
+	cave.dig(lower, false)
+	_check(not cave.has_support(lower), "Support cannot pass through a solid floor")
+	cave.dig(lower, true)
+	cave.cover(lower, true)
+	cave.dig(lower + Vector3i.LEFT, false)
+	_check(cave.has_support(lower + Vector3i.LEFT), "Support passes down a connected ladder")
+	cave.collapse(origin)
+	_check(not cave.has_support(lower), "Losing a brace removes support")
+	cave.dig(origin, false)
+	cave.dig(lower, true)
+	cave.cover(lower, true)
+	var failures_now := cave.tick({}, 1)
+	_check(not failures_now.has(origin) and not failures_now.has(lower), "An underground hatch protects both ends of its ladder")
+	cave.free()

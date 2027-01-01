@@ -33,11 +33,13 @@ Hold V online to transmit to nearby players within 18 m. Release to stop. Allow 
 - Hold Tab to see the field book and scroll the mouse wheel for recipes, gathering locations and automation. Use WASD and mouse, Shift to run, Ctrl to sneak and Space to jump. F interacts with what you face.
 - Get three planks from the supplies chest by the barracks door. The chest refills at midnight. F on a bunk, watchtower, bench or drying rack removes wood. Leave at least one support. Taking the last one brings it down and lands you in trouble. If an unbribed guard sees you take wood, even from the supply chest, the guard interrupts the theft, reacts, blows a whistle and gives chase. You can still run. An arrest requires the guard to reach you.
 - Start with your spoon in your left hand. Hold the left mouse button on a clear patch of barracks floor until the circle fills. Release early or change the target to cancel. Below ground the direction of your view picks a side, floor or ceiling. Each 3 m voxel is excavated separately. The ground is a sparse grid with finite horizontal map boundaries and no preset depth limit.
-- T shores your current voxel with a plank, then the one you face if yours is already safe. Unsupported earth lasts up to 100 seconds. Footfalls above can bring it down much sooner. This applies to other prisoners, guards and dogs too.
+- Entrances and ladder landings are safe from natural cave-ins, even with a disguised hatch closed. Guards can still raid them.
+- Each prisoner, guard or dog crossing an unbraced tunnel roof has a 5% chance of bringing that section down. Standing still adds no extra foot traffic risk.
+- At the top of each in-game hour, each section more than three connected blocks from a brace has a 2% chance of caving in. Support follows tunnels and ladders around corners. T spends one plank to brace your current section, or the one you face if yours is already braced. Brace a section directly to protect it from foot traffic too.
 - Push into the ladder or press R to grab it. Hold W to climb up or S to descend. Press F to use the hatch. If trapped, Esc lets you turn yourself in.
 - Soil fills your own pockets. G scatters it on the surface. Full pockets slow you down. Cash, wood, scrap, spare bones, spare drinks, bricks and toys belong to the camp. Tools, components, ingredients and bottled recipes travel in your hands.
 - Check the scrap bin outside the northwest corner of the barracks. F takes three pieces for the camp. The bin refills in 50 seconds. Steal out of sight.
-- For a starter workshop, dig a shaft and a side room. Brace both. In the side room, press H to build a workbench for three more planks. Press F to open the bench, select Shovel and load a plank and two scrap. Hold Space for five seconds, then click the shovel in the output box.
+- For a starter workshop, dig a shaft and a side room. Brace the side room, then press H to build a workbench for three more planks. Press F to open the bench, select Shovel and load a plank and two scrap. Hold Space for five seconds, then click the shovel in the output box.
 
 ## Two hands
 
@@ -252,7 +254,7 @@ During a search, camp patrols look farther and are more likely to notice disguis
 - Patrols can spot an uncovered shaft inside camp on an ordinary round. Search parties look farther. A dog on duty barks and draws guards to the opening. Cover your entrance before a guard sees it.
 - Once spotted, the guard heads down the ladder and blows a whistle twice. Watch the countdown. You have until the guard climbs out to get clear or close off the rest of your base. Covering that entrance or bribing the guard is too late.
 - Face an adjacent tunnel and press B to fit a closed camouflaged bulkhead for two planks. Press B from either side to open or close it for free. Keep the doorway clear. A closed hatch protects a vertical connection.
-- Demolition follows every connected passage and open ladder. A closed bulkhead or covered hatch blocks that route, but a loop around it can still expose your workshop. Braces protect against foot traffic only. Every reachable cell, loose item, machine, unfinished batch and adjoining door is lost. Anyone caught inside faces punishment. Shared inventory and rooms isolated from the raid survive.
+- Demolition follows every connected passage and open ladder. A closed bulkhead or covered hatch blocks that route, but a loop around it can still expose your workshop. Braces cannot stop a raid. Every reachable cell, loose item, machine, unfinished batch and adjoining door is lost. Anyone caught inside faces punishment. Shared inventory and rooms isolated from the raid survive.
 - Earlier camp saves still load. Old plank covers become the first disguise tier. Everyone in a co-op session needs 0.1.16.
 
 ## Camp hijinks

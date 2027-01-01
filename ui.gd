@@ -553,7 +553,12 @@ func update(dt,p):
 				bulkhead = "B   Open disguised bulkhead" if game.tunnels.doors[edge] else "B   Shut bulkhead"
 			else:
 				bulkhead = "B   Fit bulkhead (%d wood)" % game.tunnels.COST
-		hint.text = ("BRACED" if cell.braced else "UNSUPPORTED  %d%%   /   T   Brace"%cell.life)+"     •     Dig "+text+"     •     TAB   Field book\nH   Bench    J   Bin    /    3 wood each      R   Ladder      "+bulkhead
+		var support := "BRACED"
+		if game.terrain.is_entrance(here):
+			support = "LADDER   /   Safe from cave-ins"
+		elif not cell.braced:
+			support = "Foot traffic risk   /   T   Brace" if game.terrain.has_support(here) else "Hourly + foot traffic risk   /   T   Brace"
+		hint.text = support+"     •     Dig "+text+"     •     TAB   Field book\nH   Bench    J   Bin    /    3 wood each      R   Ladder      "+bulkhead
 	else:
 		hint.text = "F   Interact     T   Brace     G   Scatter soil     TAB   Field book\n9   Take bone     0   Take drink     X   Whistle     ESC   Session"
 	if show_hatch:

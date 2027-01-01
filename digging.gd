@@ -62,4 +62,7 @@ func tick(p,dt:float):
 	s.dirt += 1
 	game.stock.dug += 1
 	game.dirty = true
-	game.tell("Fresh excavation   /   T to shore with one plank","dig",id)
+	if dig.above or dig.target.y != dig.here.y:
+		game.tell("Ladder ready   /   Safe from cave-ins","dig",id)
+	else:
+		game.tell("Fresh excavation   /   T to shore with one plank","dig",id)
